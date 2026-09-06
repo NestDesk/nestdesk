@@ -53,6 +53,7 @@ import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { formatDateInIndia, toIndianDateString } from "../../../lib/date";
+import { getStatusChipClass } from "../../../lib/status-theme";
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_MODES,
@@ -140,14 +141,6 @@ type ExpenseDraft = {
   is_recurring: boolean;
   recurring_frequency: ExpenseRecurringFrequency | "";
   next_due_date: string;
-};
-
-const STATUS_CHIP: Record<ExpenseStatus, string> = {
-  paid: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  pending:
-    "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-  disputed:
-    "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
 };
 
 const EMPTY_DRAFT: ExpenseDraft = {
@@ -563,7 +556,7 @@ export default function OwnerExpensesPage() {
         cell: ({ getValue }) => {
           const status = getValue();
           return (
-            <Badge className={cn("h-5 text-[11px]", STATUS_CHIP[status])}>
+            <Badge className={cn("h-5 text-[11px]", getStatusChipClass(status))}>
               {EXPENSE_STATUS_LABEL[status]}
             </Badge>
           );

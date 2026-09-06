@@ -14,7 +14,7 @@ import {
   Loader2,
   MapPin,
   Trash2,
-  XCircle,
+  XCircle
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -36,7 +36,10 @@ import { OtpVerificationDialog } from "../../../components/ui/otp-verification-d
 import { EmailOtpVerificationDialog } from "../../../components/ui/email-otp-verification-dialog";
 import { ValidationChecklist } from "../../../components/auth/ValidationChecklist";
 import { UploadDocType, processImageForUpload } from "../../../lib/image-upload";
-import { cn } from "../../../lib/utils";
+import {
+  PasswordStrength,
+  type StrengthRule,
+} from "../../../components/auth/PasswordStrength";
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
@@ -102,11 +105,6 @@ type TenantRegisterForm = z.infer<typeof tenantRegisterSchema>;
 
 // ── Password strength ─────────────────────────────────────────────────────────
 
-interface StrengthRule {
-  label: string;
-  test: (v: string) => boolean;
-}
-
 const STRENGTH_RULES: StrengthRule[] = [
   { label: "At least 8 characters", test: (v) => v.length >= 8 },
   { label: "Uppercase letter (A–Z)", test: (v) => /[A-Z]/.test(v) },
@@ -126,45 +124,6 @@ function normalizePhoneNumber(value: string) {
   return String(value ?? "")
     .replace(/\D/g, "")
     .slice(0, 10);
-}
-
-function PasswordStrength({ password }: { password: string }) {
-  if (!password) return null;
-  const passed = STRENGTH_RULES.filter((r) => r.test(password)).length;
-  return (
-    <div className="mt-2 space-y-2">
-      <div className="flex gap-1">
-        {STRENGTH_RULES.map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              "h-1 flex-1 rounded-full transition-all duration-300",
-              i < passed ? STRENGTH_COLORS[passed] : "bg-muted-foreground/20",
-            )}
-          />
-        ))}
-      </div>
-      <ul className="space-y-1">
-        {STRENGTH_RULES.map((rule) => {
-          const ok = rule.test(password);
-          return (
-            <li key={rule.label} className="flex items-center gap-1.5 text-xs">
-              {ok ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <XCircle className="h-3.5 w-3.5 text-muted-foreground/40" />
-              )}
-              <span
-                className={ok ? "text-muted-foreground" : "text-muted-foreground/70"}
-              >
-                {rule.label}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
 }
 
 // ── Hostel info banner ────────────────────────────────────────────────────────
@@ -1158,7 +1117,14 @@ function TenantRegisterPageContent() {
                 {errors.password ? (
                   <p className="text-xs text-red-400">{errors.password.message}</p>
                 ) : (
-                  <PasswordStrength password={passwordValue} />
+                  <PasswordStrength
+                    password={passwordValue}
+                    rules={STRENGTH_RULES}
+                    filledClassByScore={STRENGTH_COLORS}
+                    emptyClassName="bg-muted-foreground/20"
+                    validIconClassName="text-emerald-400"
+                    invalidIconClassName="text-muted-foreground/40"
+                  />
                 )}
               </div>
 

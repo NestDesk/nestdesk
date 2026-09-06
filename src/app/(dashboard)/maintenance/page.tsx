@@ -18,6 +18,7 @@ import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
 import { formatDateInIndia } from "../../../lib/date";
+import { getStatusChipClass } from "../../../lib/status-theme";
 import { cn } from "../../../lib/utils";
 
 type OwnerComment = {
@@ -38,20 +39,6 @@ type MaintenanceRequest = {
   tenant_name: string;
   room_number: string | null;
   owner_comments: OwnerComment[];
-};
-
-const STATUS_CHIP_CLASS: Record<string, string> = {
-  open: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-  in_progress:
-    "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300",
-  completed:
-    "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  rejected:
-    "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-  resolved:
-    "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
-  closed:
-    "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
 };
 
 const STATUS_OPTIONS = [
@@ -282,7 +269,7 @@ export default function OwnerMaintenancePage() {
                         <Badge
                           className={cn(
                             "text-[11px]",
-                            STATUS_CHIP_CLASS[request.status],
+                            getStatusChipClass(request.status),
                           )}
                         >
                           {request.status.replace("_", " ")}
