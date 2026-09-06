@@ -4,88 +4,110 @@
 
 @layer base {
   :root {
-    /* Core */
-    --background: 0 0% 99%;
-    --foreground: 224 47% 10%;
+    /* Core — light */
+    --background: 220 30% 98.5%;
+    --foreground: 222 40% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 224 47% 10%;
+    --card-foreground: 222 40% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 224 47% 10%;
+    --popover-foreground: 222 40% 11%;
 
-    /* Brand: blue */
-    --primary: 221 83% 53%;
+    /* Brand: fresh blue */
+    --primary: 217 91% 55%;
     --primary-foreground: 0 0% 100%;
 
     /* Accent: indigo */
-    --accent-brand: 234 89% 60%;
+    --accent-brand: 239 84% 63%;
 
-    --secondary: 220 20% 96%;
-    --secondary-foreground: 224 47% 10%;
+    --secondary: 220 24% 95%;
+    --secondary-foreground: 222 40% 13%;
 
-    --muted: 220 20% 97%;
-    --muted-foreground: 218 14% 48%;
+    --muted: 220 24% 96%;
+    --muted-foreground: 218 14% 44%;
 
-    --accent: 220 20% 96%;
-    --accent-foreground: 224 47% 10%;
+    --accent: 217 60% 94%;
+    --accent-foreground: 217 91% 30%;
 
-    --destructive: 0 84% 60%;
+    /* Status hues */
+    --success: 158 76% 34%;
+    --warning: 38 92% 44%;
+    --info: 217 91% 55%;
+
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 16% 90%;
-    --input: 220 16% 90%;
-    --ring: 221 83% 53%;
+    --border: 220 18% 90%;
+    --input: 220 18% 88%;
+    --ring: 217 91% 55%;
 
     /* Sidebar (light mode) */
-    --sidebar-background: 220 30% 98%;
-    --sidebar-foreground: 224 30% 22%;
+    --sidebar-background: 222 34% 97.5%;
+    --sidebar-foreground: 222 30% 17%;
     --sidebar-border: 220 18% 88%;
-    --sidebar-accent: 221 70% 92%;
-    --sidebar-accent-foreground: 224 47% 12%;
+    --sidebar-accent: 217 70% 92%;
+    --sidebar-accent-foreground: 217 91% 25%;
 
-    --radius: 0.75rem;
+    --radius: 0.875rem;
 
     /* Brand gradient stops (used in CSS vars) */
-    --gradient-from: #6256f6; /* indigo */
-    --gradient-via: #3b82f6; /* blue-500 */
-    --gradient-to: #60a5fa; /* blue-400 */
+    --gradient-from: #2563eb; /* blue-600 */
+    --gradient-via: #4f46e5; /* indigo-600 */
+    --gradient-to: #38bdf8; /* sky-400 */
+
+    /* Soft shadows */
+    --shadow-soft: 0 1px 2px hsl(222 40% 11% / 0.04);
+    --shadow-lift: 0 4px 16px -4px hsl(222 40% 11% / 0.1);
+    --shadow-glow: 0 0 0 3px hsl(217 91% 55% / 0.12);
   }
 
   .dark {
-    --background: 224 50% 6%;
+    --background: 224 44% 7%;
     --foreground: 213 28% 92%;
 
-    --card: 224 44% 9%;
+    --card: 224 38% 10%;
     --card-foreground: 213 28% 92%;
 
-    --popover: 224 44% 9%;
+    --popover: 224 38% 10%;
     --popover-foreground: 213 28% 92%;
 
-    --primary: 221 83% 60%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 217 91% 62%;
+    --primary-foreground: 224 60% 8%;
 
-    --secondary: 222 30% 15%;
+    --secondary: 222 26% 15%;
     --secondary-foreground: 213 28% 92%;
 
-    --muted: 222 30% 14%;
-    --muted-foreground: 218 14% 58%;
+    --muted: 222 26% 14%;
+    --muted-foreground: 216 14% 60%;
 
-    --accent: 222 30% 15%;
-    --accent-foreground: 213 28% 92%;
+    --accent: 222 34% 16%;
+    --accent-foreground: 217 90% 76%;
 
-    --destructive: 0 63% 50%;
+    --success: 158 64% 46%;
+    --warning: 38 92% 55%;
+    --info: 217 91% 62%;
+
+    --destructive: 0 68% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 222 30% 16%;
-    --input: 222 30% 16%;
-    --ring: 221 83% 60%;
+    --border: 222 24% 17%;
+    --input: 222 24% 18%;
+    --ring: 217 91% 62%;
 
-    --sidebar-background: 224 50% 4%;
-    --sidebar-foreground: 214 38% 80%;
-    --sidebar-border: 222 36% 11%;
-    --sidebar-accent: 221 60% 20%;
-    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-background: 226 48% 5.5%;
+    --sidebar-foreground: 216 24% 80%;
+    --sidebar-border: 222 30% 13%;
+    --sidebar-accent: 222 50% 17%;
+    --sidebar-accent-foreground: 214 60% 94%;
+
+    --gradient-from: #3b82f6; /* blue-500 */
+    --gradient-via: #6366f1; /* indigo-500 */
+    --gradient-to: #7dd3fc; /* sky-300 */
+
+    --shadow-soft: 0 1px 2px hsl(0 0% 0% / 0.25);
+    --shadow-lift: 0 4px 16px -4px hsl(0 0% 0% / 0.4);
+    --shadow-glow: 0 0 0 3px hsl(217 91% 62% / 0.14);
   }
 }
 
@@ -103,6 +125,17 @@
     font-feature-settings:
       "rlig" 1,
       "calt" 1;
+  }
+
+  /* App surfaces stay flat for theme consistency */
+  .dark body {
+    background-image: none;
+  }
+
+  /* Consistent focus ring */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.6);
+    outline-offset: 2px;
   }
 
   /* Polished scrollbar */
@@ -139,46 +172,58 @@
     background-clip: text;
   }
 
-  /* Glass morphism surface */
-  .glass {
-    @apply border border-white/20 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-white/5;
+  /* Brand fill — solid brand color (gradient stops kept for text-gradient only) */
+  .bg-brand-gradient {
+    background-color: hsl(var(--primary));
   }
 
-  /* Brand mesh gradient backgrounds */
+  /* Glass morphism surface */
+  .glass {
+    @apply border border-border/70 bg-background/80 backdrop-blur-xl;
+  }
+
+  /* Subtle brand mesh backgrounds for app surfaces */
   .bg-mesh-light {
-    background-color: hsl(0 0% 99%);
+    background-color: hsl(var(--background));
   }
 
   .bg-mesh-dark {
-    background-color: hsl(224 50% 6%);
+    background-color: hsl(var(--background));
   }
 
   /* Auth page branded background */
   .bg-auth {
-    background-color: hsl(222 60% 8%);
+    background-color: hsl(224 52% 8%);
     background-image:
       radial-gradient(
         ellipse 90% 60% at 30% 0%,
-        hsl(221 83% 50% / 0.35) 0%,
+        hsl(217 91% 55% / 0.35) 0%,
         transparent 60%
       ),
       radial-gradient(
         ellipse 70% 55% at 80% 100%,
-        hsl(200 90% 50% / 0.2) 0%,
+        hsl(239 84% 63% / 0.22) 0%,
         transparent 60%
       ),
       radial-gradient(
         ellipse 50% 40% at 10% 80%,
-        hsl(200 80% 50% / 0.15) 0%,
+        hsl(199 89% 55% / 0.18) 0%,
         transparent 55%
       );
   }
 
-  /* Glow ring around icon/logo */
+  /* Subtle brand ring around icon/logo */
   .glow-ring {
-    box-shadow:
-      0 0 0 4px hsl(var(--primary) / 0.18),
-      0 0 24px hsl(var(--primary) / 0.25);
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.12);
+  }
+
+  /* Soft elevation tokens */
+  .shadow-soft {
+    box-shadow: var(--shadow-soft);
+  }
+
+  .shadow-lift {
+    box-shadow: var(--shadow-lift);
   }
 
   .sidebar-surface {
@@ -187,9 +232,12 @@
     border-color: hsl(var(--sidebar-border));
   }
 
-  /* Card hover lift */
+  /* Card hover lift micro-interaction */
   .card-hover {
-    @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-sm;
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/25;
+  }
+  .card-hover:hover {
+    box-shadow: var(--shadow-lift);
   }
 }
 

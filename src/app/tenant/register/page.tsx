@@ -823,8 +823,8 @@ function TenantRegisterPageContent() {
         <Card className="w-full max-w-md rounded-3xl border border-border bg-card shadow-2xl shadow-black/10 backdrop-blur-2xl dark:shadow-black/30">
           <CardHeader className="space-y-4 pb-4 pt-8">
             <div className="flex justify-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-blue-400 glow-ring">
-                <Home className="h-7 w-7 text-white drop-shadow" />
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
+                <Home className="h-7 w-7 text-primary-foreground" />
               </div>
             </div>
             <div className="text-center">
@@ -1250,7 +1250,7 @@ function TenantRegisterPageContent() {
               <Button
                 type="submit"
                 disabled={isSubmitting || registeringTenant || !phoneVerified || !emailVerified || !govtIdFrontFile || !govtIdBackFile}
-                className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:brightness-110"
+                className="w-full rounded-xl font-semibold shadow-soft"
               >
                 {isSubmitting || registeringTenant ? (
                   <>

@@ -34,7 +34,7 @@ export function Navbar({
   return (
     <header
       className={cn(
-        "sticky top-0 inset-x-0 z-50 w-full border-b border-border bg-background/90 backdrop-blur-md shadow-sm",
+        "sticky top-0 inset-x-0 z-50 w-full border-b border-border/70 bg-background/75 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60",
         zIndex,
         className,
       )}
@@ -72,8 +72,8 @@ interface NavbarLogoProps {
 export function NavbarLogo({ href = "/", subtitle }: NavbarLogoProps) {
   return (
     <Link href={href} className="flex items-center gap-2">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
-        <Building2 className="h-4 w-4" />
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary shadow-soft">
+        <Building2 className="h-4 w-4 text-primary-foreground" />
       </div>
       <div>
         <p className="text-base font-semibold leading-none text-foreground">NestDesk</p>

@@ -179,8 +179,8 @@ export function Sidebar({
         )}
       >
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="glow-ring flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-blue-400">
-            <Building2 className="h-4 w-4 text-white" />
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary shadow-soft">
+            <Building2 className="h-4 w-4 text-primary-foreground" />
           </div>
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
@@ -221,8 +221,8 @@ export function Sidebar({
                   "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
                   collapsed && !mobile && "mx-auto w-10 justify-center px-0",
                   pathname === href
-                    ? "bg-gradient-to-r from-primary/85 to-blue-500/75 text-white shadow-md shadow-primary/20"
-                    : "text-sidebar-foreground/90 hover:bg-[hsl(var(--sidebar-accent))]/90 hover:text-sidebar-accent-foreground",
+                    ? "bg-primary text-primary-foreground shadow-soft"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   isRestricted && "opacity-60",
                 )}
                 aria-current={pathname === href ? "page" : undefined}

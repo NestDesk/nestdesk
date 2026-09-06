@@ -141,10 +141,10 @@ export function TopBar({
 
     const badgeClass =
       status === "Active"
-        ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-400 ring-1 ring-emerald-500/20 shadow-sm"
+        ? "bg-success/15 text-emerald-700 ring-1 ring-inset ring-success/25 dark:text-emerald-400"
         : status === "Grace period"
-          ? "bg-amber-500/15 text-amber-800"
-          : "bg-rose-500/15 text-rose-800";
+          ? "bg-warning/15 text-amber-700 ring-1 ring-inset ring-warning/25 dark:text-amber-400"
+          : "bg-destructive/15 text-rose-700 ring-1 ring-inset ring-destructive/25 dark:text-rose-400";
 
     return {
       planLabel: `Plan: ${plan}`,
@@ -214,7 +214,7 @@ export function TopBar({
       right={
         <>
           <ThemeToggle />
-          {portal === "owner" ? <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/80 px-3 py-1 text-xs text-foreground md:inline-flex">
+          {portal === "owner" ? <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs text-foreground shadow-sm backdrop-blur-sm md:inline-flex">
             <span className="font-semibold text-foreground">
               {statusPill.planLabel}
             </span>

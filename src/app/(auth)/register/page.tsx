@@ -560,7 +560,7 @@ function RegisterPageBody() {
 
           <Button
             type="submit"
-            className="mt-2 w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:shadow-primary/50 hover:brightness-110"
+            className="mt-2 w-full rounded-xl font-semibold shadow-soft"
             disabled={isSubmitting || !allPasswordRulesMet || !emailVerified}
           >
             {isSubmitting ? (

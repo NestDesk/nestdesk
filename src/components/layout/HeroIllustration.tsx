@@ -154,7 +154,7 @@ export function HeroIllustration() {
       {/* Floating: New tenant */}
       <div className="absolute -left-6 bottom-14 rounded-xl border border-border bg-card px-3 py-2 shadow-xl shadow-black/10 dark:shadow-black/30">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-primary to-blue-400 text-[10px] font-bold text-white shadow shadow-primary/30">
+          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-soft">
             RS
           </div>
           <div>
