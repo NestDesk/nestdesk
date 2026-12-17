@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 
 import {
   LayoutDashboard,
@@ -64,6 +63,7 @@ interface SidebarProps {
   onNavigate?: () => void;
   isPhoneVerified?: boolean;
   currentPlan?: OwnerPlan;
+  propertyWarning?: string | null;
   portal?: PortalType;
 }
 
@@ -89,79 +89,11 @@ export function Sidebar({
   onNavigate,
   isPhoneVerified = true,
   currentPlan,
+  propertyWarning,
   portal = "owner",
 }: SidebarProps) {
   const pathname = usePathname();
-  const [propertyWarning, setPropertyWarning] = useState<string | null>(null);
   const navItems = portal === "tenant" ? tenantNavItems : ownerNavItems;
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadPropertyWarning(forceRefresh = false) {
-      if (portal === "tenant") return;
-
-      try {
-        const res = await fetch("/api/hostels", {
-          cache: forceRefresh ? "no-store" : "default",
-        });
-        if (!res.ok) {
-          setPropertyWarning(null);
-          return;
-        }
-
-        const json = await res.json();
-        const hostels = Array.isArray(json.hostels)
-          ? (json.hostels as Array<{ is_active?: boolean }>)
-          : [];
-
-        if (hostels.length === 0) {
-          if (mounted) {
-            setPropertyWarning(
-              "You don’t have any properties yet. Add one to start managing rooms, tenants, and payments.",
-            );
-          }
-          return;
-        }
-
-        const allInactive =
-          hostels.length > 0 &&
-          hostels.every((hostel) => hostel.is_active === false);
-        if (allInactive) {
-          if (mounted) {
-            setPropertyWarning(
-              "All your properties are inactive. Activate one to start accepting tenants and managing rooms.",
-            );
-          }
-          return;
-        }
-
-        if (mounted) {
-          setPropertyWarning(null);
-        }
-      } catch {
-        if (mounted) {
-          setPropertyWarning(null);
-        }
-      }
-    }
-
-    loadPropertyWarning();
-
-    const handleHostelStatusChanged = () => {
-      loadPropertyWarning(true);
-    };
-
-    window.addEventListener("hostel-status-changed", handleHostelStatusChanged);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener(
-        "hostel-status-changed",
-        handleHostelStatusChanged,
-      );
-    };
-  }, [portal]);
 
   return (
     <aside
@@ -179,8 +111,8 @@ export function Sidebar({
         )}
       >
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="glow-ring flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-blue-400">
-            <Building2 className="h-4 w-4 text-white" />
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary shadow-soft">
+            <Building2 className="h-4 w-4 text-primary-foreground" />
           </div>
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
@@ -221,8 +153,8 @@ export function Sidebar({
                   "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
                   collapsed && !mobile && "mx-auto w-10 justify-center px-0",
                   pathname === href
-                    ? "bg-gradient-to-r from-primary/85 to-blue-500/75 text-white shadow-md shadow-primary/20"
-                    : "text-sidebar-foreground/90 hover:bg-[hsl(var(--sidebar-accent))]/90 hover:text-sidebar-accent-foreground",
+                    ? "bg-primary text-primary-foreground shadow-soft"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   isRestricted && "opacity-60",
                 )}
                 aria-current={pathname === href ? "page" : undefined}

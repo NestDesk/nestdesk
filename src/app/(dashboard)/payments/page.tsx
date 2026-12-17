@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowUpDown,
   Download,
@@ -46,18 +46,19 @@ import { Label } from "../../../components/ui/label";
 import { PaymentsFilterPopover } from "../../../components/payments/PaymentsFilterPopover";
 import { PaymentsSummary, type PaymentSummaryData } from "../../../components/payments/PaymentsSummary";
 import { PaymentsTabs } from "../../../components/payments/PaymentsTabs";
-import { PaymentsLedger } from "../../../components/payments/PaymentsLedger";
+import { PaymentsLedger, type PaymentLedgerRow } from "../../../components/payments/PaymentsLedger";
+import { ListPagination } from "../../../components/ui/list-pagination";
 import { PaymentsLedgerSkeleton } from "../../../components/payments/PaymentsLedgerSkeleton";
 import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
   SortingState,
   useReactTable,
 } from "@tanstack/react-table";
 import { formatDateInIndia, toIndianDateString } from "../../../lib/date";
 import { printInvoice } from "../../../lib/invoice";
+import { getStatusChipClass } from "../../../lib/status-theme";
 
 type PaymentRow = {
   id: string;
@@ -90,6 +91,8 @@ type PaymentRow = {
   updated_at: string;
 };
 
+type PaymentMethodTotal = { method: PaymentMethod | null; row_count: number; paid_count: number; disputed_count: number; amount: number };
+
 type TenantOption = RecordPaymentTenantOption;
 
 type HostelOption = {
@@ -115,11 +118,7 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
   other: "Other",
 };
 
-const STATUS_CHIP: Record<PaymentStatus, string> = {
-  paid: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  disputed:
-    "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300",
-};
+const PAYMENTS_PER_PAGE = 30;
 
 const columnHelper = createColumnHelper<PaymentRow>();
 
@@ -218,6 +217,13 @@ export default function OwnerPaymentsPage() {
   const [tenants, setTenants] = useState<TenantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [tenantsLoading, setTenantsLoading] = useState(false);
+  const [ledger, setLedger] = useState<PaymentLedgerRow[]>([]);
+  const [methods, setMethods] = useState<PaymentMethodTotal[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [revision, refresh] = useState(0);
+  const [readError, setReadError] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -267,7 +273,7 @@ export default function OwnerPaymentsPage() {
         toast.error(json.error ?? "Could not delete payment.");
         return;
       }
-      setPayments((prev) => prev.filter((p) => p.id !== deletingId));
+      refresh((current) => current + 1);
       toast.success("Payment deleted.");
       setDeleteDialogOpen(false);
     } catch {
@@ -277,175 +283,83 @@ export default function OwnerPaymentsPage() {
     }
   }
 
-  async function loadPayments() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/payments", { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not load payments.");
-        return;
-      }
-
-      const rows = (json.payments ?? []) as PaymentRow[];
-      setPayments(rows);
-
-      const uniqueHostels = Array.from(
-        new Map(
-          rows.map((row) => [
-            row.hostel_id,
-            {
-              id: row.hostel_id,
-              name: row.hostel_name,
-              location: row.hostel_location,
-            },
-          ]),
-        ).values(),
-      );
-
-      setHostels(uniqueHostels);
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+  const ledgerRange = thisMonthRange();
+  const query = new URLSearchParams({ view: activeTab === "payments" ? "page" : activeTab });
+  const property = activeTab === "ledger" ? ledgerHostelId : activeTab === "summary" ? summaryHostelId : filterHostelId;
+  const start = activeTab === "ledger" ? ledgerRange.startDate : activeTab === "summary" ? summaryFromDate : fromDate;
+  const end = activeTab === "ledger" ? ledgerRange.endDate : activeTab === "summary" ? summaryToDate : toDate;
+  if (property !== "all") query.set("hostel_id", property);
+  if (start) query.set("from", start);
+  if (end) query.set("to", end);
+  if (activeTab === "payments") {
+    if (filterStatus !== "all") query.set("status", filterStatus);
+    if (searchQuery.trim()) query.set("q", searchQuery.trim());
+    if (sorting.length) query.set("sort", JSON.stringify(sorting));
   }
+  const queryKey = query.toString();
 
-  const loadTenants = useCallback(async function loadTenants() {
+  useEffect(() => {
+    const request = new AbortController();
+    const params = new URLSearchParams(queryKey);
+    params.set("offset", String((page - 1) * PAYMENTS_PER_PAGE));
+    params.set("limit", String(PAYMENTS_PER_PAGE));
+    setLoading(true);
+    setReadError(false);
+    async function load() {
+      try {
+        const response = await fetch("/api/payments?" + params, { cache: "no-store", signal: request.signal });
+        if (!response.ok) throw new Error("Could not load payments.");
+        const payload = await response.json() as {
+          payments?: PaymentRow[]; ledger?: PaymentLedgerRow[]; methods?: PaymentMethodTotal[];
+          total?: number; hostels: HostelOption[];
+        };
+        if (request.signal.aborted) return;
+        const totalRows = payload.total ?? 0;
+        const lastPage = Math.max(1, Math.ceil(totalRows / PAYMENTS_PER_PAGE));
+        if (page > lastPage) { setPage(lastPage); return; }
+        setPayments(payload.payments ?? []);
+        setLedger(payload.ledger ?? []);
+        setMethods(payload.methods ?? []);
+        setHostels(payload.hostels);
+        setTotal(totalRows);
+      } catch {
+        if (!request.signal.aborted) setReadError(true);
+      } finally {
+        if (!request.signal.aborted) setLoading(false);
+      }
+    }
+    const timer = window.setTimeout(load, params.has("q") ? 250 : 0);
+    return () => { window.clearTimeout(timer); request.abort(); };
+  }, [queryKey, page, revision]);
+
+  async function loadTenants() {
     setTenantsLoading(true);
     try {
-      const res = await fetch("/api/tenants", { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) return;
-      type TenantApiRow = {
-        id: string;
-        full_name: string;
-        hostel_id: string;
-        hostel_name: string;
-        room_number: string | null;
-        agreed_rent_amount: number | null;
-        status: string;
-        rent_start_date?: string | null;
-        join_date?: string | null;
-        move_out_date?: string | null;
-      };
-      const tenantRows = (json.tenants ?? []) as TenantApiRow[];
-      setTenants(
-        tenantRows.map((t) => ({
-          id: t.id,
-          full_name: t.full_name,
-          hostel_id: t.hostel_id,
-          hostel_name: t.hostel_name,
-          room_number: t.room_number,
-          agreed_rent_amount: t.agreed_rent_amount,
-          status: t.status,
-          rent_start_date: t.rent_start_date,
-          join_date: t.join_date,
-          move_out_date: t.move_out_date ?? null,
-        })),
-      );
-
-      const seenH = new Set<string>(hostels.map((h) => h.id));
-      const extra: HostelOption[] = [];
-      for (const t of tenantRows) {
-        if (!seenH.has(t.hostel_id)) {
-          seenH.add(t.hostel_id);
-          extra.push({ id: t.hostel_id, name: t.hostel_name, location: null });
-        }
-      }
-      if (extra.length) {
-        setHostels((prev) =>
-          Array.from(new Map([...prev, ...extra].map((h) => [h.id, h])).values()),
-        );
-      }
+      const response = await fetch("/api/payments?view=picker", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load tenants.");
+      const { tenants: options } = await response.json() as { tenants: TenantOption[] };
+      setTenants(options);
     } catch {
-      // silent
+      toast.error("Could not load tenants. Reopen the form to try again.");
     } finally {
       setTenantsLoading(false);
     }
-  }, [hostels]);
+  }
 
-  useEffect(() => {
-    loadPayments().catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "ledger" && tenants.length === 0) {
-      loadTenants().catch(() => {});
-    }
-  }, [activeTab, loadTenants, tenants.length]);
-
-  /* ------------------------------------------------------------------ */
-  /* Derived data                                                         */
-  /* ------------------------------------------------------------------ */
-  const filtered = useMemo(() => {
-    return payments.filter((p) => {
-      if (filterHostelId !== "all" && p.hostel_id !== filterHostelId) return false;
-      if (filterStatus !== "all" && p.status !== filterStatus) return false;
-      if (fromDate && p.paid_on < fromDate) return false;
-      if (toDate && p.paid_on > toDate) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        if (
-          !p.tenant_name.toLowerCase().includes(q) &&
-          !(p.room_number ?? "").toLowerCase().includes(q) &&
-          !(p.receipt_number ?? "").toLowerCase().includes(q)
-        )
-          return false;
-      }
-      return true;
-    });
-  }, [payments, filterHostelId, filterStatus, fromDate, toDate, searchQuery]);
-
-  const summaryPayments = useMemo(() => {
-    return payments.filter((payment) => {
-      if (summaryHostelId !== "all" && payment.hostel_id !== summaryHostelId) return false;
-      if (summaryFromDate && payment.paid_on < summaryFromDate) return false;
-      if (summaryToDate && payment.paid_on > summaryToDate) return false;
-      return true;
-    });
-  }, [payments, summaryHostelId, summaryFromDate, summaryToDate]);
-
-  const paymentSummary = useMemo<PaymentSummaryData>(() => {
-    const byMethod: PaymentSummaryData["byMethod"] = {};
-    let totalAmount = 0;
-    let paidCount = 0;
-    let disputedCount = 0;
-
-    for (const payment of summaryPayments) {
-      const amount = Number(payment.amount) || 0;
-      totalAmount += amount;
-      if (payment.status === "paid") paidCount += 1;
-      if (payment.status === "disputed") disputedCount += 1;
-      const method = payment.method ?? "other";
-      const label = payment.method ? METHOD_LABEL[payment.method] : "Not specified";
-      byMethod[method] ??= { label, count: 0, amount: 0 };
-      byMethod[method].count += 1;
-      byMethod[method].amount += amount;
-    }
-
-    return {
-      totalCount: summaryPayments.length,
-      totalAmount,
-      paidCount,
-      disputedCount,
-      averageAmount: summaryPayments.length ? totalAmount / summaryPayments.length : 0,
-      byMethod,
-    };
-  }, [summaryPayments]);
-
-  const ledgerPayments = useMemo(() => {
-    const { endDate } = thisMonthRange();
-    return payments
-      .filter((payment) => {
-        if (ledgerHostelId !== "all" && payment.hostel_id !== ledgerHostelId) return false;
-        if (payment.paid_on > endDate) return false;
-        return true;
-      })
-      .sort((a, b) => b.paid_on.localeCompare(a.paid_on));
-  }, [ledgerHostelId, payments]);
-
-  const ledgerRange = thisMonthRange();
+  const paymentSummary: PaymentSummaryData = {
+    totalCount: 0, totalAmount: 0, paidCount: 0, disputedCount: 0, averageAmount: 0, byMethod: {},
+  };
+  for (const { method, row_count, paid_count, disputed_count, amount } of methods) {
+    const key = method ?? "other";
+    paymentSummary.byMethod[key] ??= { label: method ? METHOD_LABEL[method] : "Not specified", count: 0, amount: 0 };
+    paymentSummary.byMethod[key].count += Number(row_count);
+    paymentSummary.byMethod[key].amount += Number(amount);
+    paymentSummary.totalCount += Number(row_count);
+    paymentSummary.totalAmount += Number(amount);
+    paymentSummary.paidCount += Number(paid_count);
+    paymentSummary.disputedCount += Number(disputed_count);
+  }
+  if (paymentSummary.totalCount) paymentSummary.averageAmount = paymentSummary.totalAmount / paymentSummary.totalCount;
 
   const columns = [
     columnHelper.accessor("hostel_name", {
@@ -491,7 +405,7 @@ export default function OwnerPaymentsPage() {
               {formatAmount(Number(info.getValue()))}
             </span>
             <Badge
-              className={`inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-semibold uppercase ${STATUS_CHIP[payment.status]}`}
+              className={`inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-semibold uppercase ${getStatusChipClass(payment.status)}`}
             >
               {payment.status}
             </Badge>
@@ -556,18 +470,44 @@ export default function OwnerPaymentsPage() {
   ];
 
   const table = useReactTable({
-    data: filtered,
+    data: payments,
     columns,
     state: {
       sorting,
     },
-    onSortingChange: setSorting,
+    onSortingChange: (update) => { setSorting(update); setPage(1); },
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    manualSorting: true,
   });
 
-  function downloadExcel() {
-    const rows = table.getRowModel().rows.map((row) => row.original);
+  async function loadExportRows() {
+    setExporting(true);
+    try {
+      const params = new URLSearchParams(queryKey);
+      const rows: PaymentRow[] = [];
+      let totalRows: number;
+      do {
+        params.set("offset", String(rows.length));
+        params.set("limit", "100");
+        const response = await fetch("/api/payments?" + params, { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not export payments.");
+        const batch = await response.json() as { payments: PaymentRow[]; total: number };
+        rows.push(...batch.payments);
+        totalRows = batch.total;
+        if (batch.payments.length === 0) break;
+      } while (rows.length < totalRows);
+      return rows;
+    } catch {
+      toast.error("Could not export payments. Please try again.");
+      return null;
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function downloadExcel() {
+    const rows = await loadExportRows();
+    if (!rows) return;
     const header = [
       "Property Name",
       "Property Address",
@@ -626,8 +566,13 @@ export default function OwnerPaymentsPage() {
   // Place the delete confirmation dialog at the root of the component render
   // ...existing code...
 
-  function downloadPdf() {
-    const rows = table.getRowModel().rows.map((row) => row.original);
+  async function downloadPdf() {
+    const win = window.open("", "_blank");
+    if (!win) { toast.error("Pop-up blocked. Please allow pop-ups and try again."); return; }
+    win.opener = null;
+    win.document.body.textContent = "Preparing payment export...";
+    const rows = await loadExportRows();
+    if (!rows) { win.close(); return; }
     const htmlRows = rows
       .map(
         (payment) => `
@@ -699,11 +644,6 @@ export default function OwnerPaymentsPage() {
 </body>
 </html>`;
 
-    const win = window.open("", "_blank");
-    if (!win) {
-      toast.error("Pop-up blocked — please allow pop-ups and try again.");
-      return;
-    }
     win.document.write(html);
     win.document.close();
     win.focus();
@@ -714,7 +654,8 @@ export default function OwnerPaymentsPage() {
   /* Actions                                                              */
   /* ------------------------------------------------------------------ */
   function openRecordModal() {
-    loadTenants().catch(() => {});
+    setTenants([]);
+    void loadTenants();
     setRecordOpen(true);
   }
   function closeRecordModal() {
@@ -803,10 +744,7 @@ export default function OwnerPaymentsPage() {
         toast.error(json.error ?? "Could not update payment.");
         return;
       }
-      const updated = json.payment as PaymentRow;
-      setPayments((prev) =>
-        prev.map((p) => (p.id === editingId ? { ...p, ...updated } : p)),
-      );
+      refresh((current) => current + 1);
       toast.success("Payment updated.");
       setEditOpen(false);
     } catch {
@@ -850,9 +788,13 @@ export default function OwnerPaymentsPage() {
       </Dialog>
       {/* â”€â”€ Header â”€â”€ */}
 
-      <PaymentsTabs activeTab={activeTab} onTabChange={setActiveTab} />
+      <PaymentsTabs activeTab={activeTab} onTabChange={(tab) => { setActiveTab(tab); setPage(1); }} />
 
-      {activeTab === "summary" ? (
+      {readError ? (
+        <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Could not load payments. Retry</Button>
+      ) : activeTab === "summary" && loading ? (
+        <PaymentsLedgerSkeleton />
+      ) : activeTab === "summary" ? (
         <PaymentsSummary
           summary={paymentSummary}
           formatAmount={formatAmount}
@@ -872,27 +814,28 @@ export default function OwnerPaymentsPage() {
           }}
         />
       ) : activeTab === "ledger" ? (
-        <Suspense fallback={<PaymentsLedgerSkeleton />}>
-          {loading || tenantsLoading ? (
+        <>
+          {loading ? (
             <PaymentsLedgerSkeleton />
           ) : (
             <PaymentsLedger
-              payments={ledgerPayments}
-              tenants={tenants}
+              rows={ledger}
               hostels={hostels}
               hostelFilter={ledgerHostelId}
               fromDate={ledgerRange.startDate}
               toDate={ledgerRange.endDate}
               hasActiveFilters={ledgerHostelId !== "all"}
-              onHostelChange={setLedgerHostelId}
+              onHostelChange={(value) => { setLedgerHostelId(value); setPage(1); }}
               onClear={() => {
                 setLedgerHostelId("all");
+                setPage(1);
               }}
               formatAmount={formatAmount}
               formatDate={formatDateShort}
             />
           )}
-        </Suspense>
+          {!loading && <ListPagination page={page} total={total} pageSize={PAYMENTS_PER_PAGE} onPageChange={setPage} label="Ledger pagination" />}
+        </>
       ) : (
         <div id="payments-panel" role="tabpanel" aria-labelledby="payments-tab" className="space-y-4">
           <div className="flex flex-nowrap items-center justify-between gap-2">
@@ -915,7 +858,7 @@ export default function OwnerPaymentsPage() {
                   placeholder="Search payments"
                   aria-label="Search payments"
                   value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
                 />
               </div>
             </div>
@@ -927,8 +870,8 @@ export default function OwnerPaymentsPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onSelect={downloadExcel}>Download Excel</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={downloadPdf}>Download PDF</DropdownMenuItem>
+                  <DropdownMenuItem disabled={exporting || loading} onSelect={downloadExcel}>Download Excel</DropdownMenuItem>
+                  <DropdownMenuItem disabled={exporting || loading} onSelect={downloadPdf}>Download PDF</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <PaymentsFilterPopover
@@ -938,11 +881,12 @@ export default function OwnerPaymentsPage() {
                 toDate={toDate}
                 hostels={hostels}
                 hasActiveFilters={filterHostelId !== "all" || filterStatus !== "all" || fromDate !== thisMonthRange().startDate || toDate !== thisMonthRange().endDate}
-                onHostelChange={setFilterHostelId}
-                onStatusChange={setFilterStatus}
-                onFromDateChange={setFromDate}
-                onToDateChange={setToDate}
+                onHostelChange={(value) => { setFilterHostelId(value); setPage(1); }}
+                onStatusChange={(value) => { setFilterStatus(value); setPage(1); }}
+                onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
+                onToDateChange={(value) => { setToDate(value); setPage(1); }}
                 onClear={() => {
+                  setPage(1);
                   setSearchQuery("");
                   setFilterHostelId("all");
                   setFilterStatus("all");
@@ -981,7 +925,7 @@ export default function OwnerPaymentsPage() {
             Record Payment
           </Button>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : payments.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <ArrowUpDown className="h-8 w-8 text-muted-foreground/50" />
           <p className="text-sm text-muted-foreground">
@@ -995,6 +939,7 @@ export default function OwnerPaymentsPage() {
               setFilterStatus("all");
               setFromDate("");
               setToDate("");
+              setPage(1);
             }}
             className="text-xs text-primary hover:underline"
           >
@@ -1063,6 +1008,10 @@ export default function OwnerPaymentsPage() {
         </div>
       )}
         </div>
+      )}
+
+      {!loading && !readError && activeTab === "payments" && (
+        <ListPagination page={page} total={total} pageSize={PAYMENTS_PER_PAGE} onPageChange={setPage} label="Payments pagination" />
       )}
 
       {detailOpen && detailPayment && (
@@ -1216,10 +1165,7 @@ export default function OwnerPaymentsPage() {
         onClose={closeRecordModal}
         tenants={tenants}
         tenantsLoading={tenantsLoading}
-        payments={payments}
-        onRecorded={(payment) => {
-          setPayments((prev) => [payment as PaymentRow, ...prev]);
-        }}
+        onRecorded={() => refresh((current) => current + 1)}
       />
 
       {/* â”€â”€ Edit Payment Modal â”€â”€ */}

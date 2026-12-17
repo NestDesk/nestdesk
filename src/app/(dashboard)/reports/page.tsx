@@ -14,6 +14,7 @@ import {
   getCoreRowModel,
   getSortedRowModel,
   getFilteredRowModel,
+  getPaginationRowModel,
   type ColumnDef,
   type SortingState,
   useReactTable,
@@ -42,8 +43,10 @@ import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { DatePicker } from "../../../components/ui/DatePicker";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
-import { ReportChart } from "../../../components/reports/ReportChart";
+import dynamic from "next/dynamic";
+import { ListPagination } from "../../../components/ui/list-pagination";
 import { exportToCSV } from "../../../lib/reports/exportUtils";
+import { getStatusChipClass, getStatusLabel } from "../../../lib/status-theme";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Suspense } from "react";
 
@@ -234,12 +237,15 @@ function monthLabel(s: string) {
   });
 }
 
-async function fetchReport(endpoint: string, filters: Filters) {
+const ReportChart = dynamic(() => import("../../../components/reports/ReportChart").then((module) => module.ReportChart), { ssr: false });
+
+async function fetchReport(endpoint: string, filters: Filters, options?: { view: string; signal: AbortSignal }) {
   const p = new URLSearchParams();
   if (filters.startDate) p.set("startDate", filters.startDate);
   if (filters.endDate) p.set("endDate", filters.endDate);
   if (filters.hostelIds.length) p.set("hostelIds", filters.hostelIds.join(","));
-  const res = await fetch(`/api/reports/${endpoint}?${p}`);
+  if (options) p.set("view", options.view);
+  const res = await fetch(`/api/reports/${endpoint}?${p}`, { signal: options?.signal });
   if (!res.ok) throw new Error(`Failed to load ${endpoint} report`);
   return res.json();
 }
@@ -277,35 +283,6 @@ function KPICard({
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
-const STATUS_COLORS: Record<string, string> = {
-  paid: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  pending:
-    "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-  disputed:
-    "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-  open: "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300",
-  in_progress:
-    "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300",
-  completed:
-    "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  rejected:
-    "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-  resolved:
-    "border-teal-300 bg-teal-50 text-teal-700 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300",
-  closed:
-    "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-500/40 dark:bg-zinc-500/15 dark:text-zinc-300",
-  occupied_full:
-    "border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300",
-  occupied_partial:
-    "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300",
-  vacant:
-    "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  maintenance:
-    "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-  inactive:
-    "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-500/40 dark:bg-zinc-500/15 dark:text-zinc-300",
-};
-
 const STATUS_LABELS: Record<string, string> = {
   occupied_full: "Fully occupied",
   occupied_partial: "Partially occupied",
@@ -319,10 +296,10 @@ function StatusBadge({ status }: { status: string }) {
     <span
       className={cn(
         "inline-block rounded-full border px-2 py-0.5 text-xs font-medium capitalize",
-        STATUS_COLORS[status] ?? "border-zinc-200 bg-zinc-50 text-zinc-600",
+        getStatusChipClass(status),
       )}
     >
-      {STATUS_LABELS[status] ?? status.replace(/_/g, " ")}
+      {getStatusLabel(status, STATUS_LABELS)}
     </span>
   );
 }
@@ -361,6 +338,8 @@ function ReportTable<T extends object>({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageIndex: 0, pageSize: 30 } },
   });
 
   return (
@@ -456,6 +435,7 @@ function ReportTable<T extends object>({
       <div className="border-t px-4 py-2.5 text-xs text-muted-foreground">
         {table.getFilteredRowModel().rows.length} row
         {table.getFilteredRowModel().rows.length !== 1 ? "s" : ""}
+        <ListPagination page={table.getState().pagination.pageIndex + 1} total={table.getFilteredRowModel().rows.length} pageSize={30} onPageChange={(page) => table.setPageIndex(page - 1)} label="Report pagination" />
       </div>
     </section>
   );
@@ -489,36 +469,53 @@ const finCols = [
   }),
 ];
 
-function FinancialTab({ isDark }: { isDark: boolean }) {
+function useReportSections<KPI, Point, Row>(endpoint: "financial" | "expenses") {
   const { filters } = useFilters();
-  const [loading, setLoading] = useState(false);
-  const [kpis, setKpis] = useState<FinancialKPI | null>(null);
-  const [chart, setChart] = useState<FinancialChartRow[]>([]);
-  const [rows, setRows] = useState<FinancialRow[]>([]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = (await fetchReport("financial", filters)) as {
-        data: {
-          kpis: FinancialKPI;
-          chart: FinancialChartRow[];
-          table: FinancialRow[];
-        };
-      };
-      setKpis(res.data.kpis);
-      setChart(res.data.chart);
-      setRows(res.data.table);
-    } catch {
-      toast.error("Failed to load financial report");
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [revision, retry] = useState(0);
+  const [kpis, setKpis] = useState<KPI | null>(null);
+  const [chart, setChart] = useState<Point[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [showRows, setShowRows] = useState(false);
+  const [rowsLoading, setRowsLoading] = useState(false);
+  const [rowsError, setRowsError] = useState(false);
+  const [rowsRevision, retryRows] = useState(0);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const abort = new AbortController();
+    setLoading(true);
+    setError(false);
+    fetchReport(endpoint, filters, { view: "summary", signal: abort.signal })
+      .then(({ data }) => {
+        if (abort.signal.aborted) return;
+        setKpis(data.kpis);
+        setChart(data.chart);
+      })
+      .catch(() => { if (!abort.signal.aborted) setError(true); })
+      .finally(() => { if (!abort.signal.aborted) setLoading(false); });
+    return () => abort.abort();
+  }, [endpoint, filters, revision]);
+
+  useEffect(() => {
+    if (!showRows) return;
+    const abort = new AbortController();
+    setRowsLoading(true);
+    setRowsError(false);
+    fetchReport(endpoint, filters, { view: "rows", signal: abort.signal })
+      .then(({ data }) => { if (!abort.signal.aborted) setRows(data.table); })
+      .catch(() => { if (!abort.signal.aborted) setRowsError(true); })
+      .finally(() => { if (!abort.signal.aborted) setRowsLoading(false); });
+    return () => abort.abort();
+  }, [endpoint, filters, showRows, rowsRevision]);
+
+  return { loading, error, retry, kpis, chart, rows, showRows, setShowRows, rowsLoading, setRowsLoading, rowsError, retryRows };
+}
+
+function FinancialTab({ isDark }: { isDark: boolean }) {
+  const { loading, error, retry, kpis, chart, rows, showRows, setShowRows, rowsLoading, setRowsLoading, rowsError, retryRows } = useReportSections<FinancialKPI, FinancialChartRow, FinancialRow>("financial");
+  if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (error || !kpis) return <Button variant="outline" onClick={() => retry((value) => value + 1)}>Could not load financial report. Retry</Button>;
 
   const noi = kpis?.netOperatingIncome ?? 0;
 
@@ -572,10 +569,12 @@ function FinancialTab({ isDark }: { isDark: boolean }) {
         </div>
       )}
 
-      {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {!showRows ? (
+        <Button type="button" variant="outline" onClick={() => { setRowsLoading(true); setShowRows(true); }}>View payment records</Button>
+      ) : rowsLoading ? (
+        <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+      ) : rowsError ? (
+        <Button type="button" variant="outline" onClick={() => retryRows((value) => value + 1)}>Could not load payment records. Retry</Button>
       ) : (
         <ReportTable columns={finCols} data={rows} fileName="financial-report" />
       )}
@@ -850,36 +849,9 @@ const expCols = [
 ];
 
 function ExpensesTab({ isDark }: { isDark: boolean }) {
-  const { filters } = useFilters();
-  const [loading, setLoading] = useState(false);
-  const [kpis, setKpis] = useState<ExpensesKPI | null>(null);
-  const [chart, setChart] = useState<ExpensesChartRow[]>([]);
-  const [rows, setRows] = useState<ExpensesRow[]>([]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = (await fetchReport("expenses", filters)) as {
-        data: {
-          kpis: ExpensesKPI;
-          chart: ExpensesChartRow[];
-          table: ExpensesRow[];
-        };
-      };
-      setKpis(res.data.kpis);
-      setChart(res.data.chart);
-      setRows(res.data.table);
-    } catch {
-      toast.error("Failed to load expenses report");
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
+  const { loading, error, retry, kpis, chart, rows, showRows, setShowRows, rowsLoading, setRowsLoading, rowsError, retryRows } = useReportSections<ExpensesKPI, ExpensesChartRow, ExpensesRow>("expenses");
+  if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (error || !kpis) return <Button variant="outline" onClick={() => retry((value) => value + 1)}>Could not load expenses report. Retry</Button>;
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -904,10 +876,12 @@ function ExpensesTab({ isDark }: { isDark: boolean }) {
         </div>
       )}
 
-      {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {!showRows ? (
+        <Button type="button" variant="outline" onClick={() => { setRowsLoading(true); setShowRows(true); }}>View expense records</Button>
+      ) : rowsLoading ? (
+        <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+      ) : rowsError ? (
+        <Button type="button" variant="outline" onClick={() => retryRows((value) => value + 1)}>Could not load expense records. Retry</Button>
       ) : (
         <ReportTable columns={expCols} data={rows} fileName="expenses-report" />
       )}

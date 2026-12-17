@@ -23,6 +23,8 @@ export type RecordPaymentTenantOption = {
   rent_start_date?: string | null;
   join_date?: string | null;
   move_out_date?: string | null;
+  latest_billing_end?: string | null;
+  latest_payment_month?: string | null;
 };
 
 type RecordPaymentDraft = {
@@ -42,6 +44,8 @@ type ExistingPayment = {
   month: string;
   billing_end?: string | null;
 };
+
+const NO_EXISTING_PAYMENTS: ExistingPayment[] = [];
 
 const EMPTY_DRAFT: RecordPaymentDraft = {
   tenant_id: "",
@@ -117,8 +121,9 @@ function getNextBillingPeriod(
         : current;
     }, null);
 
-  if (lastPaymentByBillingEnd?.billing_end) {
-    const lastEnd = new Date(lastPaymentByBillingEnd.billing_end);
+  const billingEnd = lastPaymentByBillingEnd?.billing_end ?? tenant.latest_billing_end;
+  if (billingEnd) {
+    const lastEnd = new Date(billingEnd);
     if (!Number.isNaN(lastEnd.getTime())) {
       const nextStart = new Date(lastEnd);
       nextStart.setDate(nextStart.getDate() + 1);
@@ -134,13 +139,12 @@ function getNextBillingPeriod(
     /^\d{4}-\d{2}-\d{2}$/.test(payment.month),
   );
 
-  if (tenantMonthPayments.length > 0) {
-    const latest = tenantMonthPayments.reduce(
-      (current, payment) => (payment.month > current.month ? payment : current),
-      tenantMonthPayments[0],
-    );
-
-    const [year, month] = latest.month.split("-").map(Number);
+  const latestMonth = tenantMonthPayments.reduce(
+    (current, payment) => payment.month > current ? payment.month : current,
+    tenant.latest_payment_month ?? "",
+  );
+  if (latestMonth) {
+    const [year, month] = latestMonth.split("-").map(Number);
     const nextStart = new Date(year, month, 1);
     const startDate = toLocalISO(nextStart);
     return {
@@ -182,7 +186,7 @@ export function RecordPaymentModal({
   onClose,
   tenants,
   tenantsLoading = false,
-  payments = [],
+  payments = NO_EXISTING_PAYMENTS,
   initialTenantId = null,
   tenantLocked = false,
   onRecorded,

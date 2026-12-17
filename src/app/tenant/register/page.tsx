@@ -6,15 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
-  CheckCircle2,
   Eye,
   EyeOff,
   Home,
   InfoIcon,
   Loader2,
-  MapPin,
-  Trash2,
-  XCircle,
+  XCircle
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -35,8 +32,15 @@ import { TenantConsentLink } from "../../../components/legal/TenantConsentLink";
 import { OtpVerificationDialog } from "../../../components/ui/otp-verification-dialog";
 import { EmailOtpVerificationDialog } from "../../../components/ui/email-otp-verification-dialog";
 import { ValidationChecklist } from "../../../components/auth/ValidationChecklist";
+import { PropertyBanner } from "../../../components/auth/PropertyBanner";
+import { DocumentUploadCard } from "../../../components/ui/document-upload-card";
+import { VerifiedBadge } from "../../../components/ui/verified-badge";
+import { PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
 import { UploadDocType, processImageForUpload } from "../../../lib/image-upload";
-import { cn } from "../../../lib/utils";
+import {
+  PasswordStrength,
+  type StrengthRule,
+} from "../../../components/auth/PasswordStrength";
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
@@ -102,11 +106,6 @@ type TenantRegisterForm = z.infer<typeof tenantRegisterSchema>;
 
 // ── Password strength ─────────────────────────────────────────────────────────
 
-interface StrengthRule {
-  label: string;
-  test: (v: string) => boolean;
-}
-
 const STRENGTH_RULES: StrengthRule[] = [
   { label: "At least 8 characters", test: (v) => v.length >= 8 },
   { label: "Uppercase letter (A–Z)", test: (v) => /[A-Z]/.test(v) },
@@ -128,45 +127,6 @@ function normalizePhoneNumber(value: string) {
     .slice(0, 10);
 }
 
-function PasswordStrength({ password }: { password: string }) {
-  if (!password) return null;
-  const passed = STRENGTH_RULES.filter((r) => r.test(password)).length;
-  return (
-    <div className="mt-2 space-y-2">
-      <div className="flex gap-1">
-        {STRENGTH_RULES.map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              "h-1 flex-1 rounded-full transition-all duration-300",
-              i < passed ? STRENGTH_COLORS[passed] : "bg-muted-foreground/20",
-            )}
-          />
-        ))}
-      </div>
-      <ul className="space-y-1">
-        {STRENGTH_RULES.map((rule) => {
-          const ok = rule.test(password);
-          return (
-            <li key={rule.label} className="flex items-center gap-1.5 text-xs">
-              {ok ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <XCircle className="h-3.5 w-3.5 text-muted-foreground/40" />
-              )}
-              <span
-                className={ok ? "text-muted-foreground" : "text-muted-foreground/70"}
-              >
-                {rule.label}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 // ── Hostel info banner ────────────────────────────────────────────────────────
 
 type HostelInfo = {
@@ -176,13 +136,6 @@ type HostelInfo = {
   address: string;
   city: string;
   state: string;
-};
-
-const PROPERTY_TYPE_LABELS: Record<string, string> = {
-  pg: "PG / Paying Guest",
-  hostel: "Hostel",
-  coliving: "Co-living Space",
-  rental: "Rental Property",
 };
 
 const OCCUPATION_LABELS: Record<string, string> = {
@@ -205,106 +158,6 @@ const GOVT_ID_OPTIONS = [
   "Passport",
   "Driving license",
 ];
-
-function PropertyBanner({ hostel }: { hostel: HostelInfo }) {
-  const address = [hostel.address, hostel.city, hostel.state]
-    .filter(Boolean)
-    .join(", ");
-
-  return (
-    <div className="flex items-start gap-3 rounded-xl border border-border bg-popover/80 p-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-primary">
-        <Home className="h-4 w-4" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground leading-snug">
-          {hostel.name}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {PROPERTY_TYPE_LABELS[hostel.property_type] ?? hostel.property_type}
-        </p>
-        <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground/70">
-          <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-          <span className="break-words">{address}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function DocumentUploadCard({
-  label,
-  required = false,
-  value,
-  preview,
-  error,
-  onChange,
-  onRemove,
-}: {
-  label: string;
-  required?: boolean;
-  value: File | null;
-  preview: string | null;
-  error?: string | null;
-  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <Label className="text-foreground/80">
-        {label}
-        {required ? <span className="text-red-400"> *</span> : null}
-      </Label>
-
-      <div className="group relative">
-        <label className="relative block cursor-pointer overflow-hidden rounded-2xl border border-dashed border-border bg-background/80 p-2 transition-all duration-200 hover:border-primary/60 hover:bg-primary/5">
-          <input type="file" accept="image/*" onChange={onChange} className="sr-only" />
-
-          {preview ? (
-            <div className="relative h-32 overflow-hidden rounded-xl bg-muted/40">
-              <img
-                src={preview}
-                alt={label}
-                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-              />
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center bg-gradient-to-t from-slate-950/75 via-slate-900/25 to-transparent px-3 py-2 text-center text-[11px] font-medium text-white">
-                {value ? "Replace image" : "Upload image"}
-              </div>
-            </div>
-          ) : (
-            <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border border-border/60 bg-muted/20 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                  <path d="M12 16V4m0 0 3.5 3.5M12 4 8.5 7.5M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-foreground">Upload image</p>
-                <p className="text-xs text-muted-foreground">PNG, JPG, or JPEG</p>
-              </div>
-            </div>
-          )}
-        </label>
-
-        {preview ? (
-          <button
-            type="button"
-            aria-label={`Remove ${label}`}
-            onClick={(event) => {
-              event.preventDefault();
-              onRemove();
-            }}
-            className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-slate-950/70 text-white shadow-lg backdrop-blur-sm transition hover:scale-105 hover:bg-red-500"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        ) : null}
-      </div>
-
-      {error ? <p className="text-xs text-red-400">{error}</p> : null}
-    </div>
-  );
-}
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -823,8 +676,8 @@ function TenantRegisterPageContent() {
         <Card className="w-full max-w-md rounded-3xl border border-border bg-card shadow-2xl shadow-black/10 backdrop-blur-2xl dark:shadow-black/30">
           <CardHeader className="space-y-4 pb-4 pt-8">
             <div className="flex justify-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-blue-400 glow-ring">
-                <Home className="h-7 w-7 text-white drop-shadow" />
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
+                <Home className="h-7 w-7 text-primary-foreground" />
               </div>
             </div>
             <div className="text-center">
@@ -856,7 +709,7 @@ function TenantRegisterPageContent() {
                   {...register("fullName")}
                 />
                 {errors.fullName && (
-                  <p className="text-xs text-red-400">{errors.fullName.message}</p>
+                  <p className="field-error">{errors.fullName.message}</p>
                 )}
               </div>
 
@@ -888,14 +741,11 @@ function TenantRegisterPageContent() {
                   />
                 </div>
                 {errors.phone && (
-                  <p className="text-xs text-red-400">{errors.phone.message}</p>
+                  <p className="field-error">{errors.phone.message}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {phoneVerified ? (
-                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Phone verified
-                    </span>
+                    <VerifiedBadge label="Phone verified" />
                   ) : (
                     <>
                       <Button
@@ -936,7 +786,7 @@ function TenantRegisterPageContent() {
                   ))}
                 </select>
                 {errors.occupationType && (
-                  <p className="text-xs text-red-400">
+                  <p className="field-error">
                     {errors.occupationType.message}
                   </p>
                 )}
@@ -955,7 +805,7 @@ function TenantRegisterPageContent() {
                   {...register("institutionName")}
                 />
                 {errors.institutionName && (
-                  <p className="text-xs text-red-400">
+                  <p className="field-error">
                     {errors.institutionName.message}
                   </p>
                 )}
@@ -978,7 +828,7 @@ function TenantRegisterPageContent() {
                   ))}
                 </select>
                 {errors.gender && (
-                  <p className="text-xs text-red-400">{errors.gender.message}</p>
+                  <p className="field-error">{errors.gender.message}</p>
                 )}
               </div>
 
@@ -1001,7 +851,7 @@ function TenantRegisterPageContent() {
                   ))}
                 </select>
                 {errors.govtIdType && (
-                  <p className="text-xs text-red-400">{errors.govtIdType.message}</p>
+                  <p className="field-error">{errors.govtIdType.message}</p>
                 )}
               </div>
 
@@ -1028,7 +878,7 @@ function TenantRegisterPageContent() {
                   })}
                 />
                 {errors.govtIdNumber && (
-                  <p className="text-xs text-red-400">{errors.govtIdNumber.message}</p>
+                  <p className="field-error">{errors.govtIdNumber.message}</p>
                 )}
               </div>
 
@@ -1098,14 +948,11 @@ function TenantRegisterPageContent() {
                   {...register("email")}
                 />
                 {errors.email && (
-                  <p className="text-xs text-red-400">{errors.email.message}</p>
+                  <p className="field-error">{errors.email.message}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {emailVerified ? (
-                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Email verified
-                    </span>
+                    <VerifiedBadge label="Email verified" />
                   ) : (
                     <>
                       <Button
@@ -1156,9 +1003,16 @@ function TenantRegisterPageContent() {
                   </button>
                 </div>
                 {errors.password ? (
-                  <p className="text-xs text-red-400">{errors.password.message}</p>
+                  <p className="field-error">{errors.password.message}</p>
                 ) : (
-                  <PasswordStrength password={passwordValue} />
+                  <PasswordStrength
+                    password={passwordValue}
+                    rules={STRENGTH_RULES}
+                    filledClassByScore={STRENGTH_COLORS}
+                    emptyClassName="bg-muted-foreground/20"
+                    validIconClassName="text-emerald-400"
+                    invalidIconClassName="text-muted-foreground/40"
+                  />
                 )}
               </div>
 
@@ -1190,7 +1044,7 @@ function TenantRegisterPageContent() {
                   </button>
                 </div>
                 {errors.confirmPassword && (
-                  <p className="text-xs text-red-400">
+                  <p className="field-error">
                     {errors.confirmPassword.message}
                   </p>
                 )}
@@ -1215,7 +1069,7 @@ function TenantRegisterPageContent() {
                 </Label>
               </div>
               {errors.consentGiven && (
-                <p className="text-xs text-red-400">{errors.consentGiven.message}</p>
+                <p className="field-error">{errors.consentGiven.message}</p>
               )}
 
               {/* Validation Checklist */}
@@ -1250,7 +1104,7 @@ function TenantRegisterPageContent() {
               <Button
                 type="submit"
                 disabled={isSubmitting || registeringTenant || !phoneVerified || !emailVerified || !govtIdFrontFile || !govtIdBackFile}
-                className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:brightness-110"
+                className="w-full rounded-xl font-semibold shadow-soft"
               >
                 {isSubmitting || registeringTenant ? (
                   <>

@@ -17,7 +17,10 @@ import {
   Phone,
   IndianRupee,
 } from "lucide-react";
-import { createClient } from "../../../lib/supabase/server";
+import { getOwnerAccount } from "../../../lib/auth";
+import { getAuthenticatedUser } from "../../../lib/supabase/server";
+import { readAllPages, readPages } from "../../../lib/supabase/read-all-pages";
+import { summarizeDashboardBilling, summarizeDashboardOccupancy } from "../../../lib/dashboard-totals";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { formatDateInIndia } from "../../../lib/date";
 import {
@@ -54,12 +57,8 @@ type HostelOccupancyRow = {
 };
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
+  const user = await getAuthenticatedUser();
   const admin = createAdminClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   // Fetch owner's properties with floor counts
   let setupRequired = false;
@@ -108,11 +107,7 @@ export default async function DashboardPage() {
   })}`;
 
   if (user) {
-    const { data: owner } = await admin
-      .from("owners")
-      .select("id, plan, phone_verified")
-      .eq("user_id", user.id)
-      .maybeSingle<{ id: string; plan: string; phone_verified: boolean }>();
+    const owner = await getOwnerAccount(user.id);
 
     if (owner) {
       const [subscriptionResult, hostelsResult] = await Promise.all([
@@ -172,231 +167,80 @@ export default async function DashboardPage() {
         activeCount = hostels.filter((h) => h.is_active).length;
         inactiveCount = hostels.filter((h) => !h.is_active).length;
 
-        // Check if there's any property without floors set up
-        const firstHostel = hostels[0];
-        const { count: floorCount } = await admin
-          .from("floors")
-          .select("id", { count: "exact", head: true })
-          .eq("hostel_id", firstHostel.id)
-          .is("deleted_at", null);
-
-        if (!floorCount || floorCount === 0) {
-          setupRequired = true;
-          setupProperty = { id: firstHostel.id, name: firstHostel.name };
-        }
-
         const hostelIds = hostels.map((h) => h.id);
         if (hostelIds.length > 0) {
-          const [roomsResult, tenantsResult] = await Promise.all([
+          const firstHostel = hostels[0];
+          const residentsQuery = admin.from("tenants")
+            .select("id, hostel_id, room_id, status, agreed_rent_amount, join_date, rent_start_date, move_out_date")
+            .eq("owner_id", owner.id).in("hostel_id", hostelIds).is("deleted_at", null).order("id");
+          const residents = readAllPages((from, to) => residentsQuery.range(from, to));
+          const roomsQuery = admin.from("rooms").select("id, hostel_id, capacity, status")
+            .in("hostel_id", hostelIds).is("deleted_at", null).order("id");
+          const paidQuery = admin.from("payments").select("tenant_id, hostel_id, paid_on, billing_end, amount")
+            .in("hostel_id", hostelIds).eq("status", "paid").lte("paid_on", monthEnd).order("id");
+          const expenseQuery = admin.from("expenses").select("amount")
+            .eq("owner_id", owner.id).in("hostel_id", hostelIds).is("deleted_at", null)
+            .gte("expense_date", monthStart).lt("expense_date", nextMonthStart).order("id");
+          async function sumExpenses() {
+            let total = 0;
+            for await (const rows of readPages((from, to) => expenseQuery.range(from, to))) {
+              for (const row of rows) total += Number(row.amount);
+            }
+            return total;
+          }
+          const [
+            floorsResult,
+            occupancy,
+            maintenanceResult,
+            billing,
+            expenses,
+          ] = await Promise.all([
             admin
-              .from("rooms")
-              .select("id, hostel_id, capacity, rent_amount, status")
-              .in("hostel_id", hostelIds)
+              .from("floors")
+              .select("id", { count: "exact", head: true })
+              .eq("hostel_id", firstHostel.id)
               .is("deleted_at", null),
+            Promise.all([residents, readAllPages((from, to) => roomsQuery.range(from, to))])
+              .then(([tenants, rooms]) => summarizeDashboardOccupancy(hostels, tenants, rooms)),
             admin
-              .from("tenants")
-              .select(
-                "id, hostel_id, room_id, status, created_at, agreed_rent_amount, join_date, rent_start_date, move_out_date",
-              )
+              .from("maintenance_requests")
+              .select("id", { count: "exact", head: true })
               .in("hostel_id", hostelIds)
+              .eq("status", "open")
               .is("deleted_at", null),
+            residents.then((tenants) => summarizeDashboardBilling(
+              tenants, readPages((from, to) => paidQuery.range(from, to)), monthStart, monthEnd, nextMonthStart,
+            )),
+            sumExpenses(),
           ]);
 
-          const { data: rooms, error: roomsError } = roomsResult;
-          const { data: tenants, error: tenantsError } = tenantsResult;
-
-          if (roomsError) {
-            console.error(
-              "[dashboard] failed to load rooms for occupancy",
-              roomsError,
-            );
+          if (!floorsResult.count) {
+            setupRequired = true;
+            setupProperty = { id: firstHostel.id, name: firstHostel.name };
           }
 
-          if (tenantsError) {
-            console.error(
-              "[dashboard] failed to load tenants for occupancy",
-              tenantsError,
-            );
+          activeTenantsCount = occupancy.activeTenants;
+          for (const row of occupancy.properties) {
+            occupancySummary.totalRooms += row.totalRooms;
+            occupancySummary.occupiedRooms += row.occupiedRooms;
+            occupancySummary.vacantRooms += row.vacantRooms;
+            occupancySummary.maintenanceRooms += row.maintenanceRooms;
+            occupancySummary.inactiveRooms += row.inactiveRooms;
+            occupancySummary.totalBeds += row.totalBeds;
+            occupancySummary.occupiedBeds += row.occupiedBeds;
           }
-
-          const activeTenants = (tenants ?? []).filter(
-            (tenant) => tenant.status === "active",
-          );
-          activeTenantsCount = activeTenants.length;
-
-          // KPI definitions:
-          // - Rent Collected = sum of payment rows with status "paid" in the current month.
-          // - Expected Rent = current-month paid receipts plus the agreed rent for tenants
-          //   whose latest paid billing_end does not cover the current month.
-          const roomRentById = new Map<string, number>();
-          for (const room of rooms ?? []) {
-            roomRentById.set(room.id, Number(room.rent_amount) || 0);
-          }
-
-          const tenantCountByRoom = new Map<string, number>();
-          for (const tenant of activeTenants ?? []) {
-            if (!tenant.room_id) continue;
-            tenantCountByRoom.set(
-              tenant.room_id,
-              (tenantCountByRoom.get(tenant.room_id) ?? 0) + 1,
-            );
-          }
-
-          const byHostel = new Map<string, HostelOccupancyRow>();
-          for (const hostel of hostels) {
-            byHostel.set(hostel.id, {
-              id: hostel.id,
-              name: hostel.name,
-              totalRooms: 0,
-              occupiedRooms: 0,
-              totalBeds: 0,
-              occupiedBeds: 0,
-            });
-          }
-
-          for (const room of rooms ?? []) {
-            const roomCapacity = Number(room.capacity) || 0;
-            const activeInRoom = tenantCountByRoom.get(room.id) ?? 0;
-            const occupiedBedsInRoom = Math.min(activeInRoom, roomCapacity);
-            const roomIsOccupied =
-              activeInRoom > 0 ||
-              room.status === "occupied" ||
-              room.status === "occupied_partial";
-            const roomIsInactive = room.status === "inactive";
-            const roomIsMaintenance = room.status === "maintenance";
-
-            occupancySummary.totalRooms += 1;
-
-            if (roomIsInactive) {
-              occupancySummary.inactiveRooms += 1;
-            } else if (roomIsMaintenance) {
-              occupancySummary.maintenanceRooms += 1;
-            } else if (roomIsOccupied) {
-              occupancySummary.occupiedRooms += 1;
-            } else {
-              occupancySummary.vacantRooms += 1;
-            }
-
-            if (!roomIsInactive) {
-              occupancySummary.totalBeds += roomCapacity;
-              occupancySummary.occupiedBeds += occupiedBedsInRoom;
-            }
-
-            const row = byHostel.get(room.hostel_id);
-            if (!row) continue;
-
-            row.totalRooms += 1;
-            if (roomIsOccupied && !roomIsInactive && !roomIsMaintenance) {
-              row.occupiedRooms += 1;
-            }
-            if (!roomIsInactive) {
-              row.totalBeds += roomCapacity;
-              row.occupiedBeds += occupiedBedsInRoom;
-            }
-          }
-
-          occupancySummary.vacantBeds = Math.max(
-            occupancySummary.totalBeds - occupancySummary.occupiedBeds,
-            0,
-          );
-
-          hostelOccupancy = Array.from(byHostel.values())
-            .filter((row) => row.totalRooms > 0)
-            .sort((a, b) => {
-              const aRate = a.totalBeds > 0 ? a.occupiedBeds / a.totalBeds : 0;
-              const bRate = b.totalBeds > 0 ? b.occupiedBeds / b.totalBeds : 0;
-              return bRate - aRate;
-            });
-
-          const [maintenanceResult, paymentsResult, expensesResult] =
-            await Promise.all([
-              admin
-                .from("maintenance_requests")
-                .select("id", { count: "exact", head: true })
-                .in("hostel_id", hostelIds)
-                .eq("status", "open")
-                .is("deleted_at", null),
-              admin
-                .from("payments")
-                .select(
-                  "tenant_id, hostel_id, amount, billing_end, paid_on, status",
-                )
-                .in("hostel_id", hostelIds)
-                .lte("paid_on", monthEnd),
-              admin
-                .from("expenses")
-                .select("amount")
-                .in("hostel_id", hostelIds)
-                .is("deleted_at", null)
-                .gte("expense_date", monthStart)
-                .lt("expense_date", nextMonthStart),
-            ]);
+          occupancySummary.vacantBeds = Math.max(occupancySummary.totalBeds - occupancySummary.occupiedBeds, 0);
+          hostelOccupancy = occupancy.properties.sort((a, b) => {
+            const aRate = a.totalBeds > 0 ? a.occupiedBeds / a.totalBeds : 0;
+            const bRate = b.totalBeds > 0 ? b.occupiedBeds / b.totalBeds : 0;
+            return bRate - aRate;
+          });
 
           openMaintenanceCount = maintenanceResult.count ?? 0;
 
-          const paidPayments = (paymentsResult.data ?? []).filter(
-            (payment) => payment.status === "paid",
-          );
-          thisMonthRentPaid = paidPayments
-            .filter(
-              (payment) =>
-                payment.paid_on >= monthStart &&
-                payment.paid_on < nextMonthStart,
-            )
-            .reduce(
-            (acc, row) => acc + Number(row.amount),
-              0,
-            );
-
-          thisMonthRevenueExpected = (tenants ?? []).reduce((sum, tenant) => {
-            const agreed = Number(tenant.agreed_rent_amount) || 0;
-            if (agreed <= 0) return sum;
-
-            const tenantStart = tenant.rent_start_date ?? tenant.join_date;
-            const tenantEnd = tenant.move_out_date;
-            if (
-              (tenantStart && tenantStart > monthEnd) ||
-              (tenantEnd && tenantEnd < monthStart)
-            ) {
-              return sum;
-            }
-
-            const tenantPayments = paidPayments.filter(
-              (payment) =>
-                payment.tenant_id === tenant.id &&
-                payment.hostel_id === tenant.hostel_id &&
-                (!tenantStart || payment.paid_on >= tenantStart),
-            );
-            const hasPaidThisMonth = paidPayments.some(
-              (payment) =>
-                payment.tenant_id === tenant.id &&
-                payment.hostel_id === tenant.hostel_id &&
-                payment.paid_on >= monthStart &&
-                payment.paid_on < nextMonthStart,
-            );
-            if (tenant.status !== "active" && !hasPaidThisMonth) return sum;
-
-            const received = tenantPayments
-              .filter(
-                (payment) =>
-                  payment.paid_on >= monthStart &&
-                  payment.paid_on < nextMonthStart,
-              )
-              .reduce((total, payment) => total + Number(payment.amount), 0);
-            const billingEnd = tenantPayments
-              .filter((payment) => payment.billing_end)
-              .sort((a, b) =>
-                (b.billing_end ?? "").localeCompare(a.billing_end ?? ""),
-              )[0]?.billing_end;
-            const pending = billingEnd && billingEnd >= monthEnd ? 0 : agreed;
-
-            return sum + received + pending;
-          }, 0);
-
-          thisMonthExpenseTotal = (expensesResult.data ?? []).reduce(
-            (acc, row) => acc + Number(row.amount),
-            0,
-          );
+          thisMonthRentPaid = billing.received;
+          thisMonthRevenueExpected = billing.expected;
+          thisMonthExpenseTotal = expenses;
 
         }
       } else {

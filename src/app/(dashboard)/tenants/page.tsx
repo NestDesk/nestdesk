@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateInIndia } from "../../../lib/date";
 import {
   Building2,
@@ -34,7 +34,7 @@ import { Label } from "../../../components/ui/label";
 import {
   RecordPaymentModal,
 } from "../../../components/payments/RecordPaymentModal";
-import { calculateRent } from "../../../lib/billing";
+import { calculateDirectoryCoverage, toISODate } from "../../../lib/tenant-directory";
 import { printInvoice } from "../../../lib/invoice";
 import { cn } from "../../../lib/utils";
 import { processImageForUpload, type UploadDocType } from "../../../lib/image-upload";
@@ -47,7 +47,6 @@ import { STATUS_OPTIONS } from "../../../components/tenants/tenant-constants";
 import type {
   HostelSummary,
   PaymentHistoryItem,
-  PendingBreakdownItem,
   TenantSortOption,
   TenantPaymentCoverage,
   TenantStatus,
@@ -65,7 +64,8 @@ type TenantRow = {
   phone: string | null;
   status: TenantStatus;
   first_activated_at: string | null;
-  profile_photo_url: string | null;
+  profile_photo_url?: string | null;
+  has_profile_photo?: boolean;
   profile_completion_percentage: number;
   agreed_rent_amount: number | null;
   security_deposit: number | null;
@@ -73,6 +73,8 @@ type TenantRow = {
   join_date: string | null;
   rent_start_date: string | null;
   move_out_date: string | null;
+  covered_till: string | null;
+  coverageUnavailable?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -96,6 +98,9 @@ type TenantsResponse = {
   };
   hostels: HostelSummary[];
   roomsByHostel: Record<string, RoomSummary[]>;
+  paymentCoverageAvailable: boolean;
+  total: number;
+  propertyStatusCounts?: Record<string, { name: string; total: number; pending: number; active: number; moved_out: number }>;
 };
 
 type TenantDraft = {
@@ -239,72 +244,7 @@ function formatAmount(n: number) {
   }).format(n);
 }
 
-type PaymentCoverageRow = {
-  tenant_id: string;
-  billing_end: string | null;
-  status: "paid" | "disputed";
-};
-
-function parseISODate(dateStr: string) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function toISODate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate(),
-  ).padStart(2, "0")}`;
-}
-
-function addDays(dateStr: string, days: number) {
-  const d = parseISODate(dateStr);
-  d.setDate(d.getDate() + days);
-  return toISODate(d);
-}
-
-function calculatePendingBreakdown(
-  monthlyRent: number,
-  pendingFrom: string,
-  pendingTo: string,
-) {
-  let cursor = parseISODate(pendingFrom);
-  const end = parseISODate(pendingTo);
-  const rows: PendingBreakdownItem[] = [];
-
-  while (cursor <= end) {
-    const periodStart = new Date(cursor);
-    const monthEnd = new Date(
-      periodStart.getFullYear(),
-      periodStart.getMonth() + 1,
-      0,
-    );
-    const periodEnd = monthEnd < end ? monthEnd : end;
-
-    const calc = calculateRent(
-      monthlyRent,
-      toISODate(periodStart),
-      toISODate(periodEnd),
-    );
-
-    rows.push({
-      monthLabel: formatDateInIndia(periodStart, {
-        month: "short",
-        year: "numeric",
-      }),
-      start: toISODate(periodStart),
-      end: toISODate(periodEnd),
-      occupiedDays: calc.occupiedDays,
-      daysInMonth: calc.daysInMonth,
-      amount: calc.payableAmount,
-      isPartial: calc.isProrated,
-    });
-
-    cursor = new Date(periodEnd);
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return rows;
-}
+const TENANTS_PER_PAGE = 10;
 
 type PaymentHistorySummary = {
   totalPaid: number;
@@ -312,9 +252,44 @@ type PaymentHistorySummary = {
   total: number;
 };
 
+async function loadProfilePhotos(tenants: TenantRow[], signal: AbortSignal) {
+  const ids = tenants.filter((tenant) => tenant.has_profile_photo).map((tenant) => tenant.id);
+  if (!ids.length) return null;
+
+  const search = new URLSearchParams({ view: "photos", ids: ids.join(",") });
+  const response = await fetch("/api/tenants?" + search, { cache: "no-store", signal });
+  if (!response.ok) return null;
+  const { photos } = (await response.json()) as { photos: Record<string, string> };
+  return photos;
+}
+
+type TenantListSession = {
+  key: string;
+  abort: AbortController;
+  pending: boolean;
+  lastPage: number;
+  nextBatch?: Promise<TenantsResponse | null>;
+};
+
+async function fetchTenantBatch(query: string, page: number, signal: AbortSignal) {
+  const params = new URLSearchParams(query);
+  if (params.get("view") === "directory") params.set("page", String(page));
+  const response = await fetch("/api/tenants?" + params, { cache: "no-store", signal });
+  const payload = (await response.json()) as TenantsResponse | { error?: string };
+  if (!response.ok) {
+    throw new Error(("error" in payload && payload.error) || "Could not load tenants.");
+  }
+  return payload as TenantsResponse;
+}
+
 export default function OwnerTenantsPage() {
-  const [loading, setLoading] = useState(true);
+  const listSession = useRef<TenantListSession | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const [initialLoad, setInitialLoad] = useState<{ key: string; status: "loading" | "ready" | "error" } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const [tenants, setTenants] = useState<TenantRow[]>([]);
+  const [profilePhotos, setProfilePhotos] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<TenantsResponse["summary"]>({
     total: 0,
     pending: 0,
@@ -334,6 +309,10 @@ export default function OwnerTenantsPage() {
     "all" | "paid" | "pending"
   >("all");
   const [sortOption, setSortOption] = useState<TenantSortOption>("room_number");
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [revision, refresh] = useState(0);
+  const [propertyStatusCounts, setPropertyStatusCounts] = useState<NonNullable<TenantsResponse["propertyStatusCounts"]>>({});
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, TenantDraft>>({});
@@ -390,9 +369,6 @@ export default function OwnerTenantsPage() {
       total: 0,
     });
   const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
-  const [paymentCoverageByTenant, setPaymentCoverageByTenant] = useState<
-    Record<string, TenantPaymentCoverage>
-  >({});
   const [activeTab, setActiveTab] = useState<"tenants" | "summary">("tenants");
   const [pendingInfoOpen, setPendingInfoOpen] = useState(false);
   const [pendingInfoTenant, setPendingInfoTenant] = useState<TenantRow | null>(
@@ -401,244 +377,113 @@ export default function OwnerTenantsPage() {
   const [pendingInfoDetail, setPendingInfoDetail] =
     useState<TenantPaymentCoverage | null>(null);
 
-  const loadPaymentCoverage = useCallback(async (tenantRows: TenantRow[]) => {
-    const activeRows = tenantRows.filter(
-      (tenant) =>
-        (tenant.status === "active" || tenant.status === "moved_out") &&
-        !!tenant.rent_start_date &&
-        !!tenant.agreed_rent_amount &&
-        tenant.agreed_rent_amount > 0,
-    );
+  const paymentCoverageByTenant = useMemo(() => {
+    return calculateDirectoryCoverage(tenants.filter((tenant) => !tenant.coverageUnavailable), toISODate(new Date()));
+  }, [tenants]);
 
-    if (activeRows.length === 0) {
-      setPaymentCoverageByTenant({});
-      return;
+  const trimmedSearchQuery = searchQuery.trim();
+  const query = new URLSearchParams(activeTab === "summary" ? { view: "summary" } : {
+    view: "directory", q: trimmedSearchQuery, status: statusFilter,
+    page_size: String(TENANTS_PER_PAGE),
+    hostel_id: hostelFilter, payment_status: paymentStatusFilter, sort: sortOption, today: toISODate(new Date()),
+  }).toString();
+  const listKey = query + ":" + revision;
+  const initialStatus = initialLoad?.key === listKey ? initialLoad.status : "loading";
+  const hasMore = activeTab === "tenants" && initialStatus === "ready" && page * TENANTS_PER_PAGE < total;
+
+  const loadTenants = useCallback(async (nextPage = 1) => {
+    const session = listSession.current;
+    if (!session || session.key !== listKey || session.pending || session.abort.signal.aborted) return;
+
+    const { signal } = session.abort;
+    const append = nextPage > 1;
+    if (append && nextPage !== session.lastPage + 1) return;
+    session.pending = true;
+    setMoreError(false);
+    if (append) setLoadingMore(true);
+    else {
+      setInitialLoad({ key: listKey, status: "loading" });
+      setLoadingMore(false);
+      setProfilePhotos({});
     }
 
     try {
-      const response = await fetch("/api/payments?status=paid", {
-        cache: "no-store",
-      });
-      const json = (await response.json()) as {
-        payments?: PaymentCoverageRow[];
-        error?: string;
-      };
-
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not load payment status.");
-        return;
-      }
-
-      const payments = json.payments ?? [];
-      const latestPaidEndByTenant = new Map<string, string>();
-
-      for (const payment of payments) {
-        if (payment.status !== "paid" || !payment.billing_end) continue;
-        const current = latestPaidEndByTenant.get(payment.tenant_id);
-        if (!current || payment.billing_end > current) {
-          latestPaidEndByTenant.set(payment.tenant_id, payment.billing_end);
+      const preparedBatch = append ? await session.nextBatch : null;
+      session.nextBatch = undefined;
+      if (signal.aborted) return;
+      const payload = preparedBatch ?? await fetchTenantBatch(query, nextPage, signal);
+      if (signal.aborted) return;
+      const coverageUnavailable = payload.paymentCoverageAvailable === false;
+      if (coverageUnavailable) {
+        toast.error("Could not load payment status.");
+        if (paymentStatusFilter !== "all") {
+          setPaymentStatusFilter("all");
+          return;
         }
       }
 
-      const today = toISODate(new Date());
-      const nextCoverage: Record<string, TenantPaymentCoverage> = {};
-
-      for (const tenant of activeRows) {
-        const coveredTill = latestPaidEndByTenant.get(tenant.id) ?? null;
-        const effectiveEnd =
-          tenant.status === "moved_out" && tenant.move_out_date
-            ? tenant.move_out_date
-            : today;
-
-        if (coveredTill && coveredTill >= effectiveEnd) {
-          nextCoverage[tenant.id] = {
-            status: "paid",
-            coveredTill,
-            pendingFrom: null,
-            pendingTo: null,
-            pendingAmount: 0,
-            pendingBreakdown: [],
-          };
-          continue;
-        }
-
-        const pendingFrom = coveredTill
-          ? addDays(coveredTill, 1)
-          : tenant.rent_start_date!;
-
-        if (pendingFrom > effectiveEnd) {
-          nextCoverage[tenant.id] = {
-            status: "paid",
-            coveredTill,
-            pendingFrom: null,
-            pendingTo: null,
-            pendingAmount: 0,
-            pendingBreakdown: [],
-          };
-          continue;
-        }
-
-        const pendingBreakdown = calculatePendingBreakdown(
-          Number(tenant.agreed_rent_amount),
-          pendingFrom,
-          effectiveEnd,
-        );
-        const pendingAmount =
-          Math.round(
-            pendingBreakdown.reduce((sum, row) => sum + row.amount, 0) * 100,
-          ) / 100;
-
-        nextCoverage[tenant.id] = {
-          status: pendingAmount > 0 ? "pending" : "paid",
-          coveredTill,
-          pendingFrom: pendingAmount > 0 ? pendingFrom : null,
-          pendingTo: pendingAmount > 0 ? effectiveEnd : null,
-          pendingAmount: pendingAmount > 0 ? pendingAmount : 0,
-          pendingBreakdown: pendingAmount > 0 ? pendingBreakdown : [],
-        };
+      if (payload.summary) setSummary(payload.summary);
+      if (payload.propertyStatusCounts) setPropertyStatusCounts(payload.propertyStatusCounts);
+      if (payload.tenants) {
+        const batch = coverageUnavailable
+          ? payload.tenants.map((tenant) => ({ ...tenant, coverageUnavailable: true }))
+          : payload.tenants;
+        setTenants((previous) => {
+          if (!append) return batch;
+          const byId = new Map(previous.map((tenant) => [tenant.id, tenant]));
+          for (const tenant of batch) byId.set(tenant.id, tenant);
+          return [...byId.values()];
+        });
+        setTotal(payload.total);
+        session.lastPage = nextPage;
+        setPage(nextPage);
+        void loadProfilePhotos(batch, signal).then((photos) => {
+          if (photos && !signal.aborted) setProfilePhotos((previous) => ({ ...previous, ...photos }));
+        }).catch(() => {
+          // Leave initials in place if photos are unavailable.
+        });
       }
-
-      setPaymentCoverageByTenant(nextCoverage);
-    } catch {
-      toast.error("Network error while loading payment status.");
-    }
-  }, []);
-
-  const loadTenants = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await fetch("/api/tenants", { cache: "no-store" });
-      const json = (await response.json()) as
-        | TenantsResponse
-        | { error?: string };
-
-      if (!response.ok) {
-        const error = "error" in json ? json.error : undefined;
-        toast.error(error ?? "Could not load tenants.");
-        return;
-      }
-
-      const payload = json as TenantsResponse;
-      setTenants(payload.tenants ?? []);
-      setSummary(payload.summary);
       setHostels(payload.hostels ?? []);
-      setRoomsByHostel(payload.roomsByHostel ?? {});
-      await loadPaymentCoverage(payload.tenants ?? []);
-    } catch {
-      toast.error("Network error. Please try again.");
+      setRoomsByHostel((previous) => append
+        ? { ...previous, ...payload.roomsByHostel }
+        : payload.roomsByHostel ?? {});
+      if (!append) setInitialLoad({ key: listKey, status: "ready" });
+      if (activeTab === "tenants" && nextPage * TENANTS_PER_PAGE < payload.total) {
+        // Keep only the next batch ready; retry on demand if prefetch fails.
+        session.nextBatch = fetchTenantBatch(query, nextPage + 1, signal).catch(() => null);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (append) setMoreError(true);
+      else {
+        setInitialLoad({ key: listKey, status: "error" });
+        toast.error(error instanceof Error ? error.message : "Could not load tenants.");
+      }
     } finally {
-      setLoading(false);
+      session.pending = false;
+      if (append && !signal.aborted) setLoadingMore(false);
     }
-  }, [loadPaymentCoverage]);
+  }, [activeTab, listKey, paymentStatusFilter, query]);
 
   useEffect(() => {
-    loadTenants().catch(() => {
-      // handled in loadTenants
-    });
-  }, [loadTenants]);
-
-  const filteredTenants = useMemo(() => {
-    const matches = tenants.filter((tenant) => {
-      const query = searchQuery.trim().toLowerCase();
-      const matchesQuery =
-        !query ||
-        tenant.full_name.toLowerCase().includes(query) ||
-        (tenant.email ?? "").toLowerCase().includes(query) ||
-        (tenant.phone ?? "").includes(query) ||
-        (tenant.room_number ?? "").toLowerCase().includes(query) ||
-        tenant.hostel_name.toLowerCase().includes(query);
-
-      const matchesStatus =
-        statusFilter === "all" || tenant.status === statusFilter;
-      const matchesHostel =
-        hostelFilter === "all" || tenant.hostel_id === hostelFilter;
-      const coverage = paymentCoverageByTenant[tenant.id];
-      const matchesPaymentStatus =
-        paymentStatusFilter === "all" ||
-        (coverage ? coverage.status === paymentStatusFilter : false);
-
-      return (
-        matchesQuery && matchesStatus && matchesHostel && matchesPaymentStatus
-      );
-    });
-
-    if (sortOption === "none") {
-      return matches;
-    }
-
-    const roomCollator = new Intl.Collator(undefined, {
-      numeric: true,
-      sensitivity: "base",
-    });
-
-    const compareWithMissingLast = <T,>(
-      a: T | null | undefined,
-      b: T | null | undefined,
-      compare: (left: T, right: T) => number,
-      descending = false,
-    ) => {
-      if (a == null && b == null) return 0;
-      if (a == null) return 1;
-      if (b == null) return -1;
-      const result = compare(a, b);
-      return descending ? -result : result;
+    const abort = new AbortController();
+    listSession.current = { key: listKey, abort, pending: false, lastPage: 0 };
+    const timer = window.setTimeout(loadTenants, activeTab === "tenants" && trimmedSearchQuery ? 200 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
     };
+  }, [activeTab, listKey, loadTenants, trimmedSearchQuery]);
 
-    const sorted = [...matches].sort((a, b) => {
-      if (sortOption === "room_number") {
-        const result = compareWithMissingLast(
-          a.room_number?.trim() || null,
-          b.room_number?.trim() || null,
-          (left, right) => roomCollator.compare(left, right),
-        );
-        if (result !== 0) return result;
-      }
-
-      if (sortOption === "join_date") {
-        const aDate = a.join_date ? Date.parse(a.join_date) : null;
-        const bDate = b.join_date ? Date.parse(b.join_date) : null;
-        const result = compareWithMissingLast(
-          Number.isNaN(aDate) ? null : aDate,
-          Number.isNaN(bDate) ? null : bDate,
-          (left, right) => left - right,
-          true,
-        );
-        if (result !== 0) return result;
-      }
-
-      if (sortOption === "profile_completion") {
-        const result = compareWithMissingLast(
-          a.profile_completion_percentage,
-          b.profile_completion_percentage,
-          (left, right) => left - right,
-          true,
-        );
-        if (result !== 0) return result;
-      }
-
-      if (sortOption === "rent_amount") {
-        const result = compareWithMissingLast(
-          a.agreed_rent_amount,
-          b.agreed_rent_amount,
-          (left, right) => left - right,
-          true,
-        );
-        if (result !== 0) return result;
-      }
-
-      return roomCollator.compare(a.full_name, b.full_name) || a.id.localeCompare(b.id);
-    });
-
-    return sorted;
-  }, [
-    hostelFilter,
-    paymentCoverageByTenant,
-    paymentStatusFilter,
-    searchQuery,
-    sortOption,
-    statusFilter,
-    tenants,
-  ]);
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || !hasMore || loadingMore || moreError || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadTenants(page + 1);
+    }, { root: target.closest("main") });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, loadTenants, moreError, page]);
 
   function startEdit(tenant: TenantRow) {
     setEditingId(tenant.id);
@@ -885,31 +730,8 @@ export default function OwnerTenantsPage() {
         }),
       );
 
-      setSummary((prev) => {
-        const next = {
-          total: tenants.length,
-          pending: 0,
-          active: 0,
-          moved_out: 0,
-          rejected: 0,
-        };
-
-        tenants.forEach((row) => {
-          const candidate =
-            row.id === tenant.id ? { ...row, status: draft.status } : row;
-          if (candidate.status === "pending") next.pending += 1;
-          if (candidate.status === "active") next.active += 1;
-          if (candidate.status === "moved_out") next.moved_out += 1;
-          if (candidate.status === "rejected") next.rejected += 1;
-        });
-
-        return { ...prev, ...next };
-      });
-
       setEditingId(null);
-      loadTenants().catch(() => {
-        // refresh fallback
-      });
+      refresh((current) => current + 1);
       toast.success("Tenant updated successfully.");
     } catch {
       toast.error("Network error. Please try again.");
@@ -942,6 +764,7 @@ export default function OwnerTenantsPage() {
         total: Math.max(0, prev.total - 1),
         [deleteTenant.status]: Math.max(0, prev[deleteTenant.status] - 1),
       }));
+      refresh((current) => current + 1);
       setDeleteTenant(null);
       setDeleteConfirmationName("");
       if (editingId === deleteTenant.id) {
@@ -1109,7 +932,7 @@ export default function OwnerTenantsPage() {
       );
       setReviewEditing(false);
       toast.success("Tenant profile updated successfully.");
-      loadTenants().catch(() => undefined);
+      refresh((current) => current + 1);
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
@@ -1146,7 +969,7 @@ export default function OwnerTenantsPage() {
       setReviewTenant((prev) =>
         prev && json.signedUrl ? { ...prev, [urlField]: json.signedUrl } : prev,
       );
-      loadTenants().catch(() => undefined);
+      refresh((current) => current + 1);
       toast.success("Photo uploaded successfully.");
     } catch {
       toast.error("Could not process this image. Try a clearer photo.");
@@ -1234,43 +1057,15 @@ export default function OwnerTenantsPage() {
     setPendingInfoOpen(true);
   }
 
-  // Compute per-property counts for each status
-  const propertyStatusCounts = useMemo(() => {
-    const counts: Record<
-      string,
-      {
-        name: string;
-        total: number;
-        pending: number;
-        active: number;
-        moved_out: number;
-      }
-    > = {};
-    for (const hostel of hostels) {
-      counts[hostel.id] = {
-        name: hostel.name,
-        total: 0,
-        pending: 0,
-        active: 0,
-        moved_out: 0,
-      };
-    }
-    for (const tenant of tenants) {
-      if (!counts[tenant.hostel_id]) continue;
-      counts[tenant.hostel_id].total += 1;
-      if (tenant.status === "pending") counts[tenant.hostel_id].pending += 1;
-      if (tenant.status === "active") counts[tenant.hostel_id].active += 1;
-      if (tenant.status === "moved_out")
-        counts[tenant.hostel_id].moved_out += 1;
-    }
-    return counts;
-  }, [hostels, tenants]);
-
   return (
     <div className="space-y-4">
       <TenantsTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
-      {activeTab === "summary" ? (
+      {activeTab === "summary" && initialStatus === "error" ? (
+        <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
+      ) : activeTab === "summary" && initialStatus === "loading" ? (
+        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>
+      ) : activeTab === "summary" ? (
         <TenantsSummary
           summary={summary}
           hostelsCount={hostels.length}
@@ -1304,11 +1099,13 @@ export default function OwnerTenantsPage() {
             }}
           />
 
-      {loading ? (
+      {initialStatus === "loading" ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
-      ) : filteredTenants.length === 0 ? (
+      ) : initialStatus === "error" ? (
+        <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
+      ) : tenants.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <User className="h-8 w-8 text-muted-foreground/40" />
           <p className="text-sm font-medium text-muted-foreground">
@@ -1320,10 +1117,11 @@ export default function OwnerTenantsPage() {
         </div>
       ) : (
         <div className="space-y-2.5">
-          {filteredTenants.map((tenant) => {
+          {tenants.map((tenant) => {
             const isEditing = editingId === tenant.id;
             const draft = drafts[tenant.id];
             const coverage = paymentCoverageByTenant[tenant.id];
+            const photoUrl = tenant.profile_photo_url ?? (tenant.has_profile_photo ? profilePhotos[tenant.id] : undefined);
             const initials = tenant.full_name
               .split(" ")
               .slice(0, 2)
@@ -1353,9 +1151,9 @@ export default function OwnerTenantsPage() {
                           className="relative rounded-xl transition hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                           aria-label={`Open ${tenant.full_name} profile review`}
                         >
-                          {tenant.profile_photo_url ? (
+                          {photoUrl ? (
                             <Image
-                              src={tenant.profile_photo_url}
+                              src={photoUrl}
                               alt={`${tenant.full_name} profile`}
                               width={44}
                               height={44}
@@ -1869,6 +1667,28 @@ export default function OwnerTenantsPage() {
               </Card>
             );
           })}
+          {hasMore ? (
+            <div ref={loadMoreRef} className="flex min-h-8 justify-center py-4">
+              <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                {loadingMore && (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Loading more tenants…
+                  </>
+                )}
+              </div>
+              {!loadingMore && (moreError || typeof IntersectionObserver === "undefined") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadTenants(page + 1)}
+                >
+                  {moreError ? "Retry loading tenants" : "Load more tenants"}
+                </Button>
+              )}
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -2465,7 +2285,7 @@ export default function OwnerTenantsPage() {
         payments={recordPaymentExistingPayments}
         initialTenantId={recordPaymentTenantId}
         tenantLocked
-        onRecorded={() => loadTenants()}
+        onRecorded={() => refresh((current) => current + 1)}
       />
 
       <TenantPaymentHistoryDialog

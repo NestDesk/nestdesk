@@ -7,63 +7,65 @@ import { TopBar } from "./TopBar";
 import { IdleTimeoutEnforcer } from "../auth/IdleTimeoutEnforcer";
 import { Button } from "../ui/button";
 import { type OwnerPlan, type SubscriptionStatus } from "../../lib/subscriptions";
+import type { PortalAccount } from "../../lib/portal-account";
 
 interface DashboardShellProps {
   children: React.ReactNode;
   title?: string;
   isPhoneVerified: boolean;
+  account: PortalAccount;
 }
 
 export function DashboardShell({
   children,
   title,
   isPhoneVerified,
+  account,
 }: DashboardShellProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [currentPlan, setCurrentPlan] = useState<OwnerPlan | null>(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | "free">("free");
   const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
+  const [propertyWarning, setPropertyWarning] = useState<string | null>(null);
   const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
-    let mounted = true;
+    let activeRequest: AbortController | undefined;
 
-    async function loadSubscription() {
+    async function loadPortalStatus() {
+      activeRequest?.abort();
+      const request = new AbortController();
+      activeRequest = request;
       try {
-        const res = await fetch("/api/owner/subscription/current", {
-          cache: "no-store",
+        const response = await fetch("/api/owner/subscription/current?view=portal", {
+          cache: "no-store", signal: request.signal,
         });
-        if (!mounted) return;
-
-        if (!res.ok) {
-          setCurrentPlan(null);
-          setSubscriptionLoaded(true);
-          return;
-        }
-
-        const payload = (await res.json().catch(() => null)) as {
-          plan?: string;
-          subscription?: { status?: SubscriptionStatus | "free" } | null;
-        } | null;
-
-        setCurrentPlan((payload?.plan as OwnerPlan) ?? "free");
-        setSubscriptionStatus(payload?.subscription?.status ?? "free");
+        if (!response.ok) throw new Error("Could not load portal status.");
+        const payload = await response.json() as {
+          plan: OwnerPlan; subscription?: { status?: SubscriptionStatus | "free" } | null;
+          propertyState: "none" | "inactive" | "active" | null;
+        };
+        if (request.signal.aborted) return;
+        setCurrentPlan(payload.plan);
+        setSubscriptionStatus(payload.subscription?.status ?? "free");
+        setPropertyWarning(payload.propertyState === "none"
+          ? "You don’t have any properties yet. Add one to start managing rooms, tenants, and payments."
+          : payload.propertyState === "inactive"
+            ? "All your properties are inactive. Activate one to start accepting tenants and managing rooms."
+            : null);
       } catch {
-        if (mounted) {
-          setCurrentPlan(null);
-        }
+        // Keep the last confirmed state if a later refresh fails.
       } finally {
-        if (mounted) {
-          setSubscriptionLoaded(true);
-        }
+        if (!request.signal.aborted) setSubscriptionLoaded(true);
       }
     }
 
-    loadSubscription();
-
+    void loadPortalStatus();
+    window.addEventListener("hostel-status-changed", loadPortalStatus);
     return () => {
-      mounted = false;
+      activeRequest?.abort();
+      window.removeEventListener("hostel-status-changed", loadPortalStatus);
     };
   }, []);
 
@@ -91,13 +93,17 @@ export function DashboardShell({
         collapsed={isSidebarCollapsed}
         isPhoneVerified={isPhoneVerified}
         currentPlan={currentPlan ?? "free"}
+        propertyWarning={propertyWarning}
       />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar
           title={title}
+          account={account}
           isPhoneVerified={isPhoneVerified}
           subscriptionPlan={currentPlan ?? "free"}
           subscriptionStatus={subscriptionStatus}
+          propertyWarning={propertyWarning}
+          prefetchMobileRoutes
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />

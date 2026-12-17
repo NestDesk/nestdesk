@@ -27,6 +27,7 @@ import {
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { cn } from "../../../lib/utils";
+import { AlertBanner } from "../../../components/ui/alert-banner";
 
 const resetPasswordSchema = z
   .object({
@@ -138,7 +139,7 @@ export default function ResetPasswordPage() {
     <Card className="w-full rounded-3xl border border-border/70 bg-card/90 shadow-2xl shadow-black/10 backdrop-blur-2xl dark:bg-slate-950/80 dark:border-white/10">
       <CardHeader className="space-y-4 pb-4 pt-8">
         <div className="flex justify-center">
-          <div className="glow-ring flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-blue-400">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
             <KeyRound className="h-7 w-7 text-white drop-shadow" />
           </div>
         </div>
@@ -154,10 +155,10 @@ export default function ResetPasswordPage() {
 
       <CardContent className="px-6 pb-8">
         {sessionExpired && (
-          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-300">
+          <AlertBanner variant="error">
             This reset session has expired or is no longer valid. Request a fresh
             link to continue.
-          </div>
+          </AlertBanner>
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -188,7 +189,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.password ? (
-              <p className="text-xs text-red-400">{errors.password.message}</p>
+              <p className="field-error">{errors.password.message}</p>
             ) : (
               <PasswordChecklist password={passwordValue} />
             )}
@@ -221,7 +222,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="text-xs text-red-400">
+              <p className="field-error">
                 {errors.confirmPassword.message}
               </p>
             )}
@@ -229,7 +230,7 @@ export default function ResetPasswordPage() {
 
           <Button
             type="submit"
-            className="mt-2 w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:shadow-primary/50 hover:brightness-110"
+            className="mt-2 w-full rounded-xl font-semibold shadow-soft"
             disabled={isSubmitting}
           >
             {isSubmitting ? (

@@ -14,7 +14,8 @@ const TENANT_DOCS_BUCKET = "tenant-documents";
 
 /**
  * Cleanup orphaned documents from pending signups.
- * Deletes documents older than 24 hours that belong to tenants still in "pending" status.
+ * Deletes documents older than 24 hours that belong to rows that are truly orphaned
+ * (pending tenants without an auth user link).
  * Runs as fire-and-forget to avoid blocking the main request.
  */
 async function cleanupOrphanedDocuments(
@@ -23,11 +24,14 @@ async function cleanupOrphanedDocuments(
   try {
     const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    // Find tenants still in "pending" status created more than 24 hours ago
+    // Find orphaned pending rows older than 24 hours.
+    // Important: pending tenants with auth_user_id are valid registrations waiting
+    // for owner approval, so their uploaded documents must never be purged here.
     const { data: orphanedTenants, error: queryError } = await admin
       .from("tenants")
       .select("id, auth_user_id, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path")
       .eq("status", "pending")
+      .is("auth_user_id", null)
       .lt("created_at", cutoffTime);
 
     if (queryError || !orphanedTenants) return;

@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
   }
 
   // ── 5. Determine redirect based on user role ──────────────────────────────
-  const resolvedRedirectTo = await resolveUserRedirectPath(data.user.id, {
+  const resolvedRedirectTo = await resolveUserRedirectPath(data.user, {
     preferredRole: inferPreferredRole(redirectTo),
   });
 

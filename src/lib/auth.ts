@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
-import type { EmailOtpType } from "@supabase/supabase-js";
+import type { EmailOtpType, User } from "@supabase/supabase-js";
 import type { NextRequest, NextResponse } from "next/server";
+import { cache } from "react";
 import { normalizeIndianPhone } from "./phone";
 import { validateSupabaseEnv } from "./supabase/env-check";
 import { createAdminClient } from "./supabase/admin";
@@ -398,11 +399,19 @@ export async function exchangeAuthForSession(
   };
 }
 
-export async function resolveUserAccountRole(userId: string) {
+export const getOwnerAccount = cache(async (userId: string) => {
   const admin = createAdminClient();
+  const { data: owner } = await admin
+    .from("owners")
+    .select("id, plan, onboarding_completed, phone_verified")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return owner;
+});
 
-  const { data: userData } = await admin.auth.admin.getUserById(userId);
-  if (userData?.user?.email === "support@nestdesk.in") {
+// Callers pass the user returned by Supabase Auth, not session-cookie contents.
+export async function resolveUserAccountRole(user: User) {
+  if (user.email === "support@nestdesk.in") {
     return {
       role: "owner" as const,
       redirectPath: "/admin",
@@ -410,7 +419,7 @@ export async function resolveUserAccountRole(userId: string) {
   }
 
   const metadataRole = normalizeAccountRole(
-    userData?.user?.user_metadata?.role ?? userData?.user?.app_metadata?.role,
+    user.user_metadata?.role ?? user.app_metadata?.role,
   );
 
   if (metadataRole === "tenant") {
@@ -420,36 +429,19 @@ export async function resolveUserAccountRole(userId: string) {
     };
   }
 
-  if (metadataRole === "owner") {
-    const { data: owner } = await admin
-      .from("owners")
-      .select("onboarding_completed")
-      .eq("user_id", userId)
-      .maybeSingle();
-
+  const owner = await getOwnerAccount(user.id);
+  if (metadataRole === "owner" || owner) {
     return {
       role: "owner" as const,
       redirectPath: owner?.onboarding_completed ? "/dashboard" : "/onboarding",
     };
   }
 
-  const { data: owner } = await admin
-    .from("owners")
-    .select("onboarding_completed")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (owner) {
-    return {
-      role: "owner" as const,
-      redirectPath: owner.onboarding_completed ? "/dashboard" : "/onboarding",
-    };
-  }
-
+  const admin = createAdminClient();
   const { data: tenant } = await admin
     .from("tenants")
     .select("id")
-    .eq("auth_user_id", userId)
+    .eq("auth_user_id", user.id)
     .maybeSingle();
 
   if (tenant) {
@@ -466,10 +458,10 @@ export async function resolveUserAccountRole(userId: string) {
 }
 
 export async function resolveUserRedirectPath(
-  userId: string,
+  user: User,
   options?: ResolveUserRedirectPathOptions,
 ) {
-  const roleState = await resolveUserAccountRole(userId);
+  const roleState = await resolveUserAccountRole(user);
 
   if (options?.preferredRole === "tenant" && roleState.role === "tenant") {
     return "/tenant/dashboard";

@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
-import ApexCharts from "apexcharts";
 import { Share2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ApexOptions } from "apexcharts";
@@ -52,6 +51,7 @@ export function ReportChart({
 
   const shareChart = async () => {
     try {
+      const { default: ApexCharts } = await import("apexcharts");
       const { blob } = await ApexCharts.exec(id, "dataURI");
       const file = blob ? new File([blob], `${id}.png`, { type: "image/png" }) : null;
 

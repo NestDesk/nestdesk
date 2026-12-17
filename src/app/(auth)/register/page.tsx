@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, Eye, EyeOff, CheckCircle2, XCircle, InfoIcon } from "lucide-react";
+import { Loader2, Eye, EyeOff, InfoIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
@@ -19,11 +19,15 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../components/ui/card";
-import { cn } from "../../../lib/utils";
 import { normalizeOwnerPlan, formatPlanLabel } from "../../../lib/subscriptions";
 import { PrivacyPolicyLink } from "../../../components/legal/PrivacyPolicyLink";
 import { EmailOtpVerificationDialog } from "../../../components/ui/email-otp-verification-dialog";
 import { ValidationChecklist } from "../../../components/auth/ValidationChecklist";
+import { VerifiedBadge } from "../../../components/ui/verified-badge";
+import {
+  PasswordStrength,
+  type StrengthRule,
+} from "../../../components/auth/PasswordStrength";
 
 const registerSchema = z
   .object({
@@ -53,11 +57,6 @@ const registerSchema = z
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
-interface StrengthRule {
-  label: string;
-  test: (v: string) => boolean;
-}
-
 const STRENGTH_RULES: StrengthRule[] = [
   { label: "At least 8 characters", test: (v) => v.length >= 8 },
   { label: "Uppercase letter (A–Z)", test: (v) => /[A-Z]/.test(v) },
@@ -75,66 +74,6 @@ const STRENGTH_COLORS = [
   "bg-emerald-400",
   "bg-blue-400",
 ];
-
-function PasswordStrength({ password }: { password: string }) {
-  if (!password) return null;
-
-  const passed = STRENGTH_RULES.filter((r) => r.test(password)).length;
-
-  return (
-    <div className="mt-2 space-y-2">
-      {/* Strength bar */}
-      <div className="flex gap-1">
-        {STRENGTH_RULES.map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              "h-1 flex-1 rounded-full transition-all duration-300",
-              i < passed ? STRENGTH_COLORS[passed] : "bg-muted/30",
-            )}
-          />
-        ))}
-      </div>
-      {passed > 0 && (
-        <p
-          className={cn(
-            "text-xs font-medium",
-            passed <= 2
-              ? "text-red-600"
-              : passed === 3
-                ? "text-amber-400"
-                : passed === 4
-                  ? "text-emerald-400"
-                  : "text-blue-400",
-          )}
-        >
-          {STRENGTH_LABELS[passed]}
-        </p>
-      )}
-
-      {/* Rule checklist */}
-      <ul className="space-y-1">
-        {STRENGTH_RULES.map((rule) => {
-          const ok = rule.test(password);
-          return (
-            <li key={rule.label} className="flex items-center gap-1.5 text-xs">
-              {ok ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <XCircle className="h-3.5 w-3.5 text-muted-foreground/70" />
-              )}
-              <span
-                className={ok ? "text-muted-foreground" : "text-muted-foreground/70"}
-              >
-                {rule.label}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
 
 export default function RegisterPage() {
   return (
@@ -399,7 +338,7 @@ function RegisterPageBody() {
               {...register("fullName")}
             />
             {errors.fullName && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.fullName.message}
               </p>
             )}
@@ -420,16 +359,13 @@ function RegisterPageBody() {
               {...register("email")}
             />
             {errors.email && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.email.message}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {emailVerified ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Email verified
-                </span>
+                <VerifiedBadge label="Email verified" />
               ) : (
                 <>
                   <Button
@@ -480,11 +416,28 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.password ? (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.password.message}
               </p>
             ) : (
-              <PasswordStrength password={passwordValue} />
+              <PasswordStrength
+                password={passwordValue}
+                rules={STRENGTH_RULES}
+                filledClassByScore={STRENGTH_COLORS}
+                showStrengthLabel
+                strengthLabels={STRENGTH_LABELS}
+                validIconClassName="text-emerald-400"
+                invalidIconClassName="text-muted-foreground/70"
+                getStrengthLabelClassName={(passed) =>
+                  passed <= 2
+                    ? "text-destructive"
+                    : passed === 3
+                      ? "text-amber-400"
+                      : passed === 4
+                        ? "text-emerald-400"
+                        : "text-blue-400"
+                }
+              />
             )}
           </div>
 
@@ -516,7 +469,7 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.confirmPassword.message}
               </p>
             )}
@@ -540,7 +493,7 @@ function RegisterPageBody() {
             </Label>
           </div>
           {errors.consentGiven && (
-            <p className="text-xs text-red-700 dark:text-red-300">
+            <p className="field-error">
               {errors.consentGiven.message}
             </p>
           )}
@@ -560,7 +513,7 @@ function RegisterPageBody() {
 
           <Button
             type="submit"
-            className="mt-2 w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:shadow-primary/50 hover:brightness-110"
+            className="mt-2 w-full rounded-xl font-semibold shadow-soft"
             disabled={isSubmitting || !allPasswordRulesMet || !emailVerified}
           >
             {isSubmitting ? (
@@ -573,11 +526,11 @@ function RegisterPageBody() {
           </Button>
 
           {submitErrorDetails.length > 0 && (
-            <div className="rounded-xl border border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5">
-              <p className="mb-1 text-xs font-semibold text-red-700 dark:text-red-300">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5">
+              <p className="mb-1 text-xs font-semibold text-destructive">
                 Registration details:
               </p>
-              <ul className="space-y-1 text-xs text-red-700 dark:text-red-200">
+              <ul className="space-y-1 text-xs text-destructive">
                 {submitErrorDetails.map((detail) => (
                   <li key={detail}>{detail}</li>
                 ))}

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { validateSupabaseEnv } from "./env-check";
 
 export async function createClient() {
@@ -21,3 +22,9 @@ export async function createClient() {
     },
   });
 }
+
+export const getAuthenticatedUser = cache(async () => {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  return user;
+});

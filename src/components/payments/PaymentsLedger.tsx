@@ -6,33 +6,20 @@ import { PaymentsFilterPopover } from "./PaymentsFilterPopover";
 
 export type PaymentLedgerRow = {
   id: string;
-  tenant_id: string;
-  hostel_name: string;
-  tenant_name: string;
-  room_number: string | null;
-  amount: number;
-  method: string | null;
-  status: string;
-  paid_on: string;
-  billing_end: string | null;
-};
-
-export type PaymentLedgerTenant = {
-  id: string;
   hostel_id: string;
   hostel_name: string;
   room_number: string | null;
   full_name: string;
-  agreed_rent_amount: number | null;
   status: string;
-  rent_start_date?: string | null;
-  join_date?: string | null;
-  move_out_date?: string | null;
+  billing_end: string | null;
+  received: number;
+  pending: number;
+  property_received: number;
+  property_pending: number;
 };
 
 type PaymentsLedgerProps = {
-  payments: PaymentLedgerRow[];
-  tenants: PaymentLedgerTenant[];
+  rows: PaymentLedgerRow[];
   hostels: { id: string; name: string }[];
   hostelFilter: string;
   fromDate: string;
@@ -43,15 +30,6 @@ type PaymentsLedgerProps = {
   formatAmount: (amount: number) => string;
   formatDate: (value: string) => string;
 };
-
-function compareRooms(left: string | null, right: string | null) {
-  const leftValue = (left ?? "").trim();
-  const rightValue = (right ?? "").trim();
-  const leftGround = /^(g|gf|ground)/i.test(leftValue);
-  const rightGround = /^(g|gf|ground)/i.test(rightValue);
-  if (leftGround !== rightGround) return leftGround ? -1 : 1;
-  return leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
-}
 
 function formatTenantStatus(status: string | null | undefined) {
   const normalized = (status ?? "").toLowerCase();
@@ -66,8 +44,7 @@ function formatTenantStatus(status: string | null | undefined) {
 }
 
 export function PaymentsLedger({
-  payments,
-  tenants,
+  rows,
   hostels,
   hostelFilter,
   fromDate,
@@ -78,82 +55,22 @@ export function PaymentsLedger({
   formatAmount,
   formatDate,
 }: PaymentsLedgerProps) {
-  const passbookRows = useMemo(() => {
-    return tenants
-      .filter((tenant) => {
-        if (hostelFilter !== "all" && tenant.hostel_id !== hostelFilter) return false;
-        const rentStartDate = tenant.rent_start_date ?? tenant.join_date ?? "";
-        if (rentStartDate && toDate && rentStartDate > toDate) return false;
-
-        const hasPaidThisMonth = payments.some(
-          (payment) =>
-            payment.tenant_id === tenant.id &&
-            payment.status === "paid" &&
-            (!fromDate || payment.paid_on >= fromDate) &&
-            (!toDate || payment.paid_on <= toDate),
-        );
-
-        if (tenant.status === "moved_out") {
-          return hasPaidThisMonth;
-        }
-
-        if (!tenant.room_number) {
-          return hasPaidThisMonth;
-        }
-
-        return true;
-      })
-      .map((tenant) => {
-        const rentStartDate = tenant.rent_start_date ?? tenant.join_date ?? "";
-        const tenantPayments = payments.filter(
-          (payment) =>
-            payment.tenant_id === tenant.id &&
-            (!rentStartDate || payment.paid_on >= rentStartDate) &&
-            (!toDate || payment.paid_on <= toDate),
-        );
-        const rangePayments = tenantPayments.filter(
-          (payment) => !fromDate || payment.paid_on >= fromDate,
-        );
-        const latestPaidPayment = tenantPayments
-          .filter((payment) => payment.status === "paid" && payment.billing_end)
-          .sort((a, b) => (b.billing_end ?? "").localeCompare(a.billing_end ?? ""))[0];
-        const billingEnd =
-          latestPaidPayment?.billing_end ??
-          (tenant.status === "moved_out" && tenant.move_out_date ? tenant.move_out_date : null);
-        const isRentCovered = Boolean(
-          billingEnd && (!toDate || billingEnd >= toDate),
-        );
-        const received = rangePayments
-          .filter((payment) => payment.status === "paid")
-          .reduce((total, payment) => total + Number(payment.amount || 0), 0);
-        const pending = isRentCovered ? 0 : Number(tenant.agreed_rent_amount || 0);
-        return {
-          ...tenant,
-          received,
-          pending,
-          isRentCovered,
-          billingEnd,
-        };
-      })
-      .sort((a, b) => a.hostel_name.localeCompare(b.hostel_name) || compareRooms(a.room_number, b.room_number));
-  }, [fromDate, hostelFilter, payments, tenants, toDate]);
-
   const propertyGroups = useMemo(() => {
-    const groups = new Map<string, { name: string; rows: typeof passbookRows }>();
-    for (const row of passbookRows) {
-      const current = groups.get(row.hostel_id) ?? { name: row.hostel_name, rows: [] };
+    const groups = new Map<string, { id: string; name: string; rows: PaymentLedgerRow[] }>();
+    for (const row of rows) {
+      const current = groups.get(row.hostel_id) ?? { id: row.hostel_id, name: row.hostel_name, rows: [] };
       current.rows.push(row);
       groups.set(row.hostel_id, current);
     }
     return Array.from(groups.values());
-  }, [passbookRows]);
+  }, [rows]);
 
   function renderPropertySection(property: (typeof propertyGroups)[number]) {
-    const receivedTotal = property.rows.reduce((total, row) => total + row.received, 0);
-    const pendingTotal = property.rows.reduce((total, row) => total + row.pending, 0);
+    const receivedTotal = property.rows[0].property_received;
+    const pendingTotal = property.rows[0].property_pending;
 
     return (
-      <section key={property.name} className="overflow-hidden rounded-xl border border-border/70 bg-card">
+      <section key={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card">
         <div className="border-b border-border/70 px-3 py-3">
           <h3 className="text-sm font-semibold text-foreground">{property.name}</h3>
         </div>
@@ -177,7 +94,7 @@ export function PaymentsLedger({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                    {row.billingEnd ? formatDate(row.billingEnd) : "Not covered"}
+                    {row.billing_end ? formatDate(row.billing_end) : "Not covered"}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right text-emerald-600">{formatAmount(row.received)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right text-amber-600">{formatAmount(row.pending)}</td>
@@ -227,7 +144,7 @@ export function PaymentsLedger({
         </PaymentsFilterPopover>
       </div>
 
-      {passbookRows.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <BookOpen className="h-8 w-8 text-muted-foreground/40" />
           <p className="text-sm font-medium text-muted-foreground">No passbook entries found</p>
@@ -238,7 +155,7 @@ export function PaymentsLedger({
           {hostelFilter === "all" && propertyGroups.length > 1 ? (
             <Accordion type="multiple" className="space-y-2">
               {propertyGroups.map((property) => (
-                <AccordionItem key={property.name} value={property.name} className="overflow-hidden rounded-xl border border-border/70 bg-card px-3">
+                <AccordionItem key={property.id} value={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card px-3">
                   <AccordionTrigger className="py-3 text-sm hover:no-underline">{property.name}</AccordionTrigger>
                   <AccordionContent className="pb-0">{renderPropertySection(property)}</AccordionContent>
                 </AccordionItem>

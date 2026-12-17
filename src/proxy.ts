@@ -161,7 +161,7 @@ export async function proxy(request: NextRequest) {
     const preferredRole = inferPreferredRole(pathname, safeRedirectTarget);
     const dest =
       safeRedirectTarget ??
-      (await resolveUserRedirectPath(user.id, { preferredRole }));
+      (await resolveUserRedirectPath(user, { preferredRole }));
     return NextResponse.redirect(new URL(dest, request.url));
   }
 
@@ -183,25 +183,25 @@ export async function proxy(request: NextRequest) {
     user.email !== COMPANY_ADMIN_EMAIL &&
     pathname.startsWith("/admin")
   ) {
-    const roleState = await resolveUserAccountRole(user.id);
+    const roleState = await resolveUserAccountRole(user);
     const fallbackPath = roleState.role === "tenant" ? "/tenant/dashboard" : "/dashboard";
     return NextResponse.redirect(new URL(fallbackPath, request.url));
   }
 
-  if (isLoggedIn && user.email !== COMPANY_ADMIN_EMAIL) {
-    const roleState = await resolveUserAccountRole(user.id);
+  const restrictTenants =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/subscriptions") ||
+    pathname === "/onboarding";
+  const tenantRoute = isTenantRoute(pathname);
+  if (isLoggedIn && user.email !== COMPANY_ADMIN_EMAIL && (tenantRoute || restrictTenants)) {
+    const roleState = await resolveUserAccountRole(user);
 
-    if (isTenantRoute(pathname) && roleState.role !== "tenant") {
+    if (tenantRoute && roleState.role !== "tenant") {
       const fallbackPath = roleState.role === "owner" ? "/dashboard" : "/onboarding";
       return NextResponse.redirect(new URL(fallbackPath, request.url));
     }
 
-    if (
-      (pathname.startsWith("/dashboard") ||
-        pathname.startsWith("/subscriptions") ||
-        pathname === "/onboarding") &&
-      roleState.role === "tenant"
-    ) {
+    if (restrictTenants && roleState.role === "tenant") {
       return NextResponse.redirect(new URL("/tenant/dashboard", request.url));
     }
   }

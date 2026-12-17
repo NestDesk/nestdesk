@@ -7,6 +7,7 @@ import { CreditCard, Download, IndianRupee, Loader2, Receipt } from "lucide-reac
 import { toast } from "sonner";
 import { formatDateInIndia } from "../../../../lib/date";
 import { printInvoice } from "../../../../lib/invoice";
+import { getStatusChipClass } from "../../../../lib/status-theme";
 import { cn } from "../../../../lib/utils";
 
 type PaymentRow = {
@@ -34,12 +35,6 @@ type Summary = {
   totalPaid: number;
   disputedAmount: number;
   total: number;
-};
-
-const STATUS_CHIP: Record<string, string> = {
-  paid: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  disputed:
-    "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300",
 };
 
 const METHOD_LABEL: Record<string, string> = {
@@ -191,7 +186,7 @@ export default function TenantPaymentsPage() {
                               variant="outline"
                               className={cn(
                                 "h-5 text-[11px]",
-                                STATUS_CHIP[p.status] ?? "",
+                                getStatusChipClass(p.status),
                               )}
                             >
                               {p.status.charAt(0).toUpperCase() + p.status.slice(1)}

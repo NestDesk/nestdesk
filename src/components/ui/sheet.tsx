@@ -1,31 +1,223 @@
-"use client"
-import * as React from "react"
-import { createPortal } from "react-dom"
-import { cn } from "../../lib/utils"
-type SheetState = { open: boolean; setOpen: (open: boolean) => void }
-const SheetContext = React.createContext<SheetState | null>(null)
-const Sheet = ({ open: controlled, defaultOpen = false, onOpenChange, children }: { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; children: React.ReactNode }) => { const [internal, setInternal] = React.useState(defaultOpen); const open = controlled ?? internal; const setOpen = (next: boolean) => { if (controlled === undefined) setInternal(next); onOpenChange?.(next) }; return <SheetContext.Provider value={{ open, setOpen }}>{children}</SheetContext.Provider> }
-const SheetTrigger = ({ asChild, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }) => { const state = React.useContext(SheetContext); const onClick = () => state?.setOpen(true); const child = children as React.ReactElement<Record<string, unknown>>; return asChild ? React.cloneElement(child, { ...props, onClick, className: cn(props.className, child.props.className as string | undefined) }) : <button type="button" {...props} onClick={onClick}>{children}</button> }
-const SheetClose = ({ asChild, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }) => { const state = React.useContext(SheetContext); const onClick = () => state?.setOpen(false); const child = children as React.ReactElement<Record<string, unknown>>; return asChild ? React.cloneElement(child, { ...props, onClick }) : <button type="button" {...props} onClick={onClick}>{children}</button> }
-const SheetPortal = ({ children }: { children: React.ReactNode }) => {
-  const [mounted, setMounted] = React.useState(false)
+"use client";
 
-  React.useEffect(() => {
-    setMounted(true)
-  }, [])
+import * as React from "react";
+import { createPortal } from "react-dom";
 
-  if (!mounted) return null
+import { cn } from "../../lib/utils";
 
-  return createPortal(children, document.body)
+type SheetContextValue = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+};
+
+const SheetContext = React.createContext<SheetContextValue | null>(null);
+
+function Sheet({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const [internalOpen, setInternalOpen] = React.useState(false);
+  const isControlled = open !== undefined;
+  const currentOpen = isControlled ? open : internalOpen;
+
+  const setOpen = React.useCallback(
+    (nextOpen: boolean) => {
+      if (!isControlled) {
+        setInternalOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+    },
+    [isControlled, onOpenChange],
+  );
+
+  return (
+    <SheetContext.Provider value={{ open: currentOpen, setOpen }}>
+      {children}
+    </SheetContext.Provider>
+  );
 }
-const SheetOverlay = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => <div ref={ref} className={cn("fixed inset-0 z-[60] bg-black/80", className)} {...props} />)
-SheetOverlay.displayName = "SheetOverlay"
-const SheetContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { side?: "top" | "bottom" | "left" | "right"; sheetTitle?: string; sheetDescription?: string; onCloseAutoFocus?: (event: React.FocusEvent<HTMLElement>) => void }>(({ side = "right", className, children, sheetTitle, sheetDescription, onCloseAutoFocus: _onCloseAutoFocus, ...props }, ref) => { const state = React.useContext(SheetContext); if (!state?.open) return null; const placement = { top: "inset-x-0 top-0 border-b", bottom: "inset-x-0 bottom-0 border-t", left: "inset-y-0 left-0 h-full w-3/4 border-r", right: "inset-y-0 right-0 h-full w-3/4 border-l" }[side]; return <SheetPortal><SheetOverlay onClick={() => state.setOpen(false)} /><div ref={ref} role="dialog" aria-label={sheetTitle ?? sheetDescription} onClick={(event) => event.stopPropagation()} className={cn("fixed z-[70] gap-4 bg-background p-6 shadow-lg sm:max-w-sm", placement, className)} {...props}>{children}</div></SheetPortal> })
-SheetContent.displayName = "SheetContent"
-const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex flex-col space-y-2 text-center sm:text-left", className)} {...props} />
-const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)} {...props} />
-const SheetTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(({ className, ...props }, ref) => <h2 ref={ref} className={cn("text-lg font-semibold", className)} {...props} />)
-const SheetDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(({ className, ...props }, ref) => <p ref={ref} className={cn("text-sm text-muted-foreground", className)} {...props} />)
-SheetTitle.displayName = "SheetTitle"
-SheetDescription.displayName = "SheetDescription"
-export { Sheet, SheetPortal, SheetOverlay, SheetTrigger, SheetClose, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription }
+
+const SheetTrigger = React.forwardRef<
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }
+>(({ asChild, children, onClick, ...props }, ref) => {
+  const context = React.useContext(SheetContext);
+
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<{
+      onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+      className?: string;
+    }>;
+
+    return React.cloneElement(child, {
+      ...props,
+      onClick: (event: React.MouseEvent<HTMLElement>) => {
+        onClick?.(event as React.MouseEvent<HTMLButtonElement>);
+        if (!event.defaultPrevented) {
+          context?.setOpen(true);
+        }
+        child.props.onClick?.(event);
+      },
+    });
+  }
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) {
+          context?.setOpen(true);
+        }
+      }}
+    >
+      {children}
+    </button>
+  );
+});
+SheetTrigger.displayName = "SheetTrigger";
+
+const SheetClose = React.forwardRef<
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }
+>(({ asChild, children, onClick, ...props }, ref) => {
+  const context = React.useContext(SheetContext);
+
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<{
+      onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+      className?: string;
+    }>;
+
+    return React.cloneElement(child, {
+      ...props,
+      onClick: (event: React.MouseEvent<HTMLElement>) => {
+        onClick?.(event as React.MouseEvent<HTMLButtonElement>);
+        if (!event.defaultPrevented) {
+          context?.setOpen(false);
+        }
+        child.props.onClick?.(event);
+      },
+    });
+  }
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) {
+          context?.setOpen(false);
+        }
+      }}
+    >
+      {children}
+    </button>
+  );
+});
+SheetClose.displayName = "SheetClose";
+
+const SheetTitle = React.forwardRef<
+  HTMLHeadingElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className, ...props }, ref) => (
+  <h2 ref={ref} className={cn("sr-only", className)} {...props} />
+));
+SheetTitle.displayName = "SheetTitle";
+
+const SheetDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, ...props }, ref) => (
+  <p ref={ref} className={cn("sr-only", className)} {...props} />
+));
+SheetDescription.displayName = "SheetDescription";
+
+const SheetContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & {
+    side?: "left" | "right";
+    sheetTitle?: string;
+    sheetDescription?: string;
+    onCloseAutoFocus?: (event: Event) => void;
+  }
+>(
+  (
+    {
+      className,
+      children,
+      side = "right",
+      sheetTitle,
+      sheetDescription,
+      onCloseAutoFocus,
+      ...props
+    },
+    ref,
+  ) => {
+    const context = React.useContext(SheetContext);
+
+    React.useEffect(() => {
+      if (!context?.open || typeof document === "undefined") {
+        return;
+      }
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          context.setOpen(false);
+        }
+      };
+
+      document.addEventListener("keydown", handleKeyDown);
+      return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [context]);
+
+    if (!context?.open || typeof document === "undefined") {
+      return null;
+    }
+
+    return createPortal(
+      <div className="pointer-events-none fixed inset-0 z-50 flex">
+        <div
+          className="pointer-events-auto fixed inset-0 bg-black/40"
+          onClick={() => context.setOpen(false)}
+        />
+
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={sheetTitle ? "sheet-title" : undefined}
+          aria-describedby={sheetDescription ? "sheet-description" : undefined}
+          className={cn(
+            "pointer-events-auto fixed inset-y-0 z-50 flex w-80 flex-col border bg-background shadow-2xl transition-transform duration-200",
+            side === "left" ? "left-0" : "right-0",
+            className,
+          )}
+          onClick={(event) => event.stopPropagation()}
+          {...props}
+        >
+          {sheetTitle ? <h2 id="sheet-title" className="sr-only">{sheetTitle}</h2> : null}
+          {sheetDescription ? (
+            <p id="sheet-description" className="sr-only">
+              {sheetDescription}
+            </p>
+          ) : null}
+          {children}
+        </div>
+      </div>,
+      document.body,
+    );
+  },
+);
+SheetContent.displayName = "SheetContent";
+
+export { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger };

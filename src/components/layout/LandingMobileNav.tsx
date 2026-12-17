@@ -57,8 +57,8 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
             className="flex items-center gap-2.5"
             onClick={() => setOpen(false)}
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-blue-400 shadow shadow-primary/30">
-              <Building2 className="h-4 w-4 text-white" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary shadow-soft">
+              <Building2 className="h-4 w-4 text-primary-foreground" />
             </div>
             <span className="text-lg font-bold text-foreground">NestDesk</span>
           </Link>
@@ -92,7 +92,7 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
           {user ? (
             <>
               <Link href="/dashboard" onClick={() => setOpen(false)}>
-                <Button className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:brightness-110">
+                <Button className="w-full rounded-xl font-semibold shadow-soft">
                   My Account
                 </Button>
               </Link>
@@ -107,7 +107,7 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
             </>
           ) : (
             <Link href="/login" onClick={() => setOpen(false)}>
-              <Button className="w-full rounded-xl bg-gradient-to-r from-primary to-blue-500 font-semibold shadow-lg shadow-primary/30 hover:brightness-110">
+              <Button className="w-full rounded-xl font-semibold shadow-soft">
                 Sign in
               </Button>
             </Link>
