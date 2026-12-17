@@ -113,6 +113,7 @@ export default function NewPropertyPage() {
       toast.success(
         "Property created as inactive. Complete floor plan to activate.",
       );
+      window.dispatchEvent(new CustomEvent("hostel-status-changed"));
       router.refresh();
       router.push(json.redirectTo ?? "/hostels");
     } catch {

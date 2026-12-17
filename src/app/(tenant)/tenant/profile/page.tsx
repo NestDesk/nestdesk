@@ -549,7 +549,7 @@ export default function TenantProfilePage() {
               {required ? <span className="ml-1 text-rose-500">*</span> : null}
             </p>
             {!preview && docType !== "alternate_id" ? (
-              <p className="flex items-center gap-1 text-[11px] font-bold text-red-600 dark:text-red-400">
+              <p className="flex items-center gap-1 text-[11px] font-bold text-destructive">
                 <CircleAlert className="h-3 w-3 shrink-0" />
                 Please upload your {documentLabels[docType].toLowerCase()}.
               </p>
@@ -729,7 +729,7 @@ export default function TenantProfilePage() {
               {profile?.profile_completion_counts.total ?? 0} requirements completed.
             </p>
             {profile?.profile_completion_missing?.length ? (
-              <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
+              <p className="mt-1 text-xs font-bold text-destructive">
                 Missing: {profile.profile_completion_missing.join(", ")}
               </p>
             ) : null}
@@ -809,7 +809,7 @@ export default function TenantProfilePage() {
                 disabled={!isEditingDetails}
               />
               {!fullName.trim() ? (
-                <p className="flex items-center gap-1 text-xs font-bold text-red-600 dark:text-red-400">
+                <p className="flex items-center gap-1 text-xs font-bold text-destructive">
                   <CircleAlert className="h-3 w-3 shrink-0" />
                   Please enter your full name.
                 </p>
@@ -877,7 +877,7 @@ export default function TenantProfilePage() {
               </div>
               <div className="flex min-w-0 flex-nowrap items-center gap-2 pt-1">
                 {!phoneVerified ? (
-                  <span className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-700 shadow-sm dark:border-red-400/30 dark:bg-red-500/15 dark:text-red-300">
+                  <span className="verified-pill-pending">
                     {isEditingDetails
                       ? "Verify phone number."
                       : "Phone number is locked. Click Edit to change it."}
@@ -905,12 +905,12 @@ export default function TenantProfilePage() {
               )}
               
               {phone && !/^\d{10}$/.test(phone) && (
-                <p className="text-xs font-bold text-red-600 dark:text-red-400">
+                <p className="text-xs font-bold text-destructive">
                   Enter a valid 10-digit phone number.
                 </p>
               )}
               {!phone && (
-                <p className="flex items-center gap-1 text-xs font-bold text-red-600 dark:text-red-400">
+                <p className="flex items-center gap-1 text-xs font-bold text-destructive">
                   <CircleAlert className="h-3 w-3 shrink-0" />
                   Please enter your phone number.
                 </p>
@@ -1056,7 +1056,7 @@ export default function TenantProfilePage() {
                 />
               </div>
               {showValidationErrors && missingRequiredFields.length > 0 ? (
-                <p className="mt-1 text-xs font-bold text-red-600 dark:text-red-400">
+                <p className="mt-1 text-xs font-bold text-destructive">
                   Missing: {missingRequiredFields.join(", ")}
                 </p>
               ) : null}

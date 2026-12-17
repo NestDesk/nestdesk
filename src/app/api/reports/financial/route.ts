@@ -1,32 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { readAllPages, readPages } from "../../../../lib/supabase/read-all-pages";
+import { z } from "zod";
 
 type SupabaseResponse<T> = { data: T | null; error: unknown };
 type HostelSummary = { id: string; name: string };
-type PaymentRecord = {
-  id: string;
-  tenant_id: string | null;
-  hostel_id: string;
-  amount: string | number | null;
-  month: string | null;
-  status: string;
-  method: string | null;
-  paid_on: string | null;
-  receipt_number: string | null;
-};
-type ExpenseRecord = {
-  id: string;
-  hostel_id: string;
-  amount: string | number | null;
-  expense_date: string | null;
-  category: string | null;
-  status: string;
-};
-type TenantRecord = { id: string; full_name: string; room_id: string | null };
-type RoomRecord = { id: string; room_number: string };
-type PaymentAmountRecord = { amount: string | number | null };
-
 async function getOwnerCtx() {
   const supabase = await createClient();
   const {
@@ -55,10 +34,14 @@ async function getOwnerCtx() {
 export async function GET(req: NextRequest) {
   const ctx = await getOwnerCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { ownerId } = ctx;
 
   const url = new URL(req.url);
-  const startDate = url.searchParams.get("startDate");
-  const endDate = url.searchParams.get("endDate");
+  const view = url.searchParams.get("view");
+  const dates = z.object({ startDate: z.iso.date().optional(), endDate: z.iso.date().optional() })
+    .safeParse(Object.fromEntries(url.searchParams));
+  if (!dates.success) return NextResponse.json({ error: "Invalid report dates." }, { status: 400 });
+  const { startDate, endDate } = dates.data;
   const hostelParam = url.searchParams.get("hostelIds");
   const admin = createAdminClient();
 
@@ -82,137 +65,87 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // --- payments ---
-  let payQ = admin
-    .from("payments")
-    .select(
-      "id, tenant_id, hostel_id, amount, month, status, method, paid_on, receipt_number",
-    )
-    .in("hostel_id", scopedIds);
-  if (startDate) payQ = payQ.gte("paid_on", startDate);
-  if (endDate) payQ = payQ.lte("paid_on", endDate);
-  // outstanding (no date filter)
-  const unpaidQ = admin
-    .from("payments")
-    .select("amount")
-    .in("hostel_id", scopedIds)
-    .neq("status", "paid");
-
-  // --- expenses ---
-  let expQ = admin
-    .from("expenses")
-    .select("id, hostel_id, amount, expense_date, category, status")
-    .eq("owner_id", ctx.ownerId)
-    .is("deleted_at", null)
-    .in("hostel_id", scopedIds);
-  if (startDate) expQ = expQ.gte("expense_date", startDate);
-  if (endDate) expQ = expQ.lte("expense_date", endDate);
-
-  const [
-    { data: payments },
-    { data: unpaid },
-    { data: expenses },
-  ] = (await Promise.all([payQ, unpaidQ, expQ])) as [
-    SupabaseResponse<PaymentRecord[]>,
-    SupabaseResponse<PaymentAmountRecord[]>,
-    SupabaseResponse<ExpenseRecord[]>,
-  ];
-
-  // --- tenant / room names for table ---
-  const tIds = Array.from(
-    new Set(
-      (payments ?? [])
-        .map((p) => p.tenant_id)
-        .filter((p): p is string => Boolean(p)),
-    ),
-  );
-  const tMap = new Map<string, { full_name: string; room_id: string | null }>();
-  if (tIds.length) {
-    const { data: tenants } = (await admin
-      .from("tenants")
-      .select("id, full_name, room_id")
-      .in("id", tIds)) as SupabaseResponse<TenantRecord[]>;
-    (tenants ?? []).forEach((t) =>
-      tMap.set(t.id, { full_name: t.full_name, room_id: t.room_id }),
-    );
+  async function loadRows() {
+    let query = admin.from("payments")
+      .select("id, hostel_id, amount, month, status, method, paid_on, receipt_number, tenants(full_name, rooms(room_number))")
+      .in("hostel_id", scopedIds).eq("tenants.owner_id", ownerId)
+      .order("paid_on", { ascending: false }).order("id");
+    if (startDate) query = query.gte("paid_on", startDate);
+    if (endDate) query = query.lte("paid_on", endDate);
+    const payments = await readAllPages((from, to) => query.range(from, to));
+    return payments.map(({ tenants, hostel_id, ...payment }) => {
+      const tenant = tenants as unknown as { full_name: string; rooms?: { room_number: string } | null } | null;
+      return {
+        ...payment,
+        tenant_name: tenant?.full_name ?? "—",
+        room_number: tenant?.rooms?.room_number ?? "—",
+        hostel_name: hostelNameMap.get(hostel_id) ?? "—",
+        amount: Number(payment.amount),
+        month: String(payment.month),
+        method: payment.method ?? "—",
+      };
+    });
   }
-  const rIds = Array.from(
-    new Set(
-      Array.from(tMap.values())
-        .map((t) => t.room_id)
-        .filter((x): x is string => !!x),
-    ),
-  );
-  const rMap = new Map<string, string>();
-  if (rIds.length) {
-    const { data: rooms } = (await admin
-      .from("rooms")
-      .select("id, room_number")
-      .in("id", rIds)) as SupabaseResponse<RoomRecord[]>;
-    (rooms ?? []).forEach((r) => rMap.set(r.id, r.room_number));
-  }
-
-  // --- KPIs ---
-  const totalCollected = (payments ?? [])
-    .filter((p) => p.status === "paid")
-    .reduce((s, p) => s + Number(p.amount), 0);
-  const totalExpenses = (expenses ?? [])
-    .filter((e) => e.status === "paid")
-    .reduce((s, e) => s + Number(e.amount), 0);
-  const outstandingDues = (unpaid ?? []).reduce((s, p) => s + Number(p.amount), 0);
-
-  // --- monthly chart ---
-  const mMap = new Map<string, { income: number; expenses: number }>();
-  for (const p of payments ?? []) {
-    if (p.status !== "paid" || !p.paid_on) continue;
-    const m = String(p.paid_on).slice(0, 7);
-    const e = mMap.get(m) ?? { income: 0, expenses: 0 };
-    e.income += Number(p.amount);
-    mMap.set(m, e);
-  }
-  for (const e of expenses ?? []) {
-    if (e.status !== "paid") continue;
-    const m = String(e.expense_date).slice(0, 7);
-    const entry = mMap.get(m) ?? { income: 0, expenses: 0 };
-    entry.expenses += Number(e.amount);
-    mMap.set(m, entry);
-  }
-  const chart = Array.from(mMap.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, d]) => ({
-      month,
-      income: d.income,
-      expenses: d.expenses,
-      noi: d.income - d.expenses,
-    }));
-
-  // --- table rows ---
-  const table = (payments ?? []).map((p) => {
-    const t = p.tenant_id ? tMap.get(p.tenant_id) : undefined;
+  async function loadSnapshot() {
+    let payments = admin.from("payments").select("paid_on, amount")
+      .in("hostel_id", scopedIds).eq("status", "paid").order("id");
+    let expenses = admin.from("expenses").select("expense_date, amount")
+      .eq("owner_id", ownerId).in("hostel_id", scopedIds).is("deleted_at", null).eq("status", "paid").order("id");
+    if (startDate) {
+      payments = payments.gte("paid_on", startDate);
+      expenses = expenses.gte("expense_date", startDate);
+    }
+    if (endDate) {
+      payments = payments.lte("paid_on", endDate);
+      expenses = expenses.lte("expense_date", endDate);
+    }
+    const outstanding = admin.from("payments").select("amount")
+      .in("hostel_id", scopedIds).neq("status", "paid").order("id");
+    const months = new Map<string, { month: string; income: number; expenses: number }>();
+    async function sumByMonth<T>(
+      pages: AsyncIterable<T[]>, kind: "income" | "expenses",
+      date: (row: T) => string, amount: (row: T) => number,
+    ) {
+      let total = 0;
+      for await (const batch of pages) {
+        for (const row of batch) {
+          const month = date(row).slice(0, 7);
+          const entry = months.get(month) ?? { month, income: 0, expenses: 0 };
+          const value = Number(amount(row));
+          entry[kind] += value;
+          total += value;
+          months.set(month, entry);
+        }
+      }
+      return total;
+    }
+    async function sumOutstanding() {
+      let total = 0;
+      for await (const rows of readPages((from, to) => outstanding.range(from, to))) {
+        for (const row of rows) total += Number(row.amount);
+      }
+      return total;
+    }
+    const [totalCollected, totalExpenses, outstandingDues] = await Promise.all([
+      sumByMonth(readPages((from, to) => payments.range(from, to)), "income", (row) => row.paid_on, (row) => row.amount),
+      sumByMonth(readPages((from, to) => expenses.range(from, to)), "expenses", (row) => row.expense_date, (row) => row.amount),
+      sumOutstanding(),
+    ]);
     return {
-      id: p.id,
-      tenant_name: t?.full_name ?? "—",
-      room_number: t?.room_id ? (rMap.get(t.room_id) ?? "—") : "—",
-      hostel_name: hostelNameMap.get(p.hostel_id) ?? "—",
-      amount: Number(p.amount),
-      month: String(p.month),
-      status: p.status,
-      method: p.method ?? "—",
-      paid_on: p.paid_on,
-      receipt_number: p.receipt_number,
+      kpis: { totalCollected, totalExpenses, netOperatingIncome: totalCollected - totalExpenses, outstandingDues },
+      chart: Array.from(months.values()).sort((a, b) => a.month.localeCompare(b.month))
+        .map((row) => ({ ...row, noi: row.income - row.expenses })),
     };
-  });
+  }
 
-  return NextResponse.json({
-    data: {
-      kpis: {
-        totalCollected,
-        totalExpenses,
-        netOperatingIncome: totalCollected - totalExpenses,
-        outstandingDues,
-      },
-      chart,
-      table,
-    },
-  });
+  try {
+    const [snapshot, table] = await Promise.all([
+      view === "rows" ? null : loadSnapshot(),
+      view === "summary" ? [] : loadRows(),
+    ]);
+    return NextResponse.json({ data: { ...snapshot, table } });
+  } catch (error) {
+    console.error("Could not load financial report", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Could not load financial report." }, { status: 500 });
+  }
 }

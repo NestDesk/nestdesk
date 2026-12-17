@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, Eye, EyeOff, CheckCircle2, InfoIcon } from "lucide-react";
+import { Loader2, Eye, EyeOff, InfoIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
@@ -23,6 +23,7 @@ import { normalizeOwnerPlan, formatPlanLabel } from "../../../lib/subscriptions"
 import { PrivacyPolicyLink } from "../../../components/legal/PrivacyPolicyLink";
 import { EmailOtpVerificationDialog } from "../../../components/ui/email-otp-verification-dialog";
 import { ValidationChecklist } from "../../../components/auth/ValidationChecklist";
+import { VerifiedBadge } from "../../../components/ui/verified-badge";
 import {
   PasswordStrength,
   type StrengthRule,
@@ -337,7 +338,7 @@ function RegisterPageBody() {
               {...register("fullName")}
             />
             {errors.fullName && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.fullName.message}
               </p>
             )}
@@ -358,16 +359,13 @@ function RegisterPageBody() {
               {...register("email")}
             />
             {errors.email && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.email.message}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {emailVerified ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Email verified
-                </span>
+                <VerifiedBadge label="Email verified" />
               ) : (
                 <>
                   <Button
@@ -418,7 +416,7 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.password ? (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.password.message}
               </p>
             ) : (
@@ -432,7 +430,7 @@ function RegisterPageBody() {
                 invalidIconClassName="text-muted-foreground/70"
                 getStrengthLabelClassName={(passed) =>
                   passed <= 2
-                    ? "text-red-600"
+                    ? "text-destructive"
                     : passed === 3
                       ? "text-amber-400"
                       : passed === 4
@@ -471,7 +469,7 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="field-error">
                 {errors.confirmPassword.message}
               </p>
             )}
@@ -495,7 +493,7 @@ function RegisterPageBody() {
             </Label>
           </div>
           {errors.consentGiven && (
-            <p className="text-xs text-red-700 dark:text-red-300">
+            <p className="field-error">
               {errors.consentGiven.message}
             </p>
           )}
@@ -528,11 +526,11 @@ function RegisterPageBody() {
           </Button>
 
           {submitErrorDetails.length > 0 && (
-            <div className="rounded-xl border border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5">
-              <p className="mb-1 text-xs font-semibold text-red-700 dark:text-red-300">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5">
+              <p className="mb-1 text-xs font-semibold text-destructive">
                 Registration details:
               </p>
-              <ul className="space-y-1 text-xs text-red-700 dark:text-red-200">
+              <ul className="space-y-1 text-xs text-destructive">
                 {submitErrorDetails.map((detail) => (
                   <li key={detail}>{detail}</li>
                 ))}

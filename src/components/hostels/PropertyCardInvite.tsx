@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, Hash, Link2 } from "lucide-react";
-import { jsPDF } from "jspdf";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
@@ -51,9 +50,18 @@ export function PropertyCardInvite({
     }
   }
 
-  function downloadQr() {
+  async function downloadQr() {
     if (!svgRef.current || !joinUrl) return;
 
+    let jsPDF: typeof import("jspdf").jsPDF;
+    try {
+      ({ jsPDF } = await import("jspdf"));
+    } catch {
+      toast.error("Could not load the PDF download. Please try again.");
+      return;
+    }
+
+    if (!svgRef.current) return;
     const svg = svgRef.current;
     const svgData = new XMLSerializer().serializeToString(svg);
     const canvas = document.createElement("canvas");
@@ -126,6 +134,10 @@ export function PropertyCardInvite({
       pdf.setFontSize(10);
       pdf.text(`Join link: ${joinUrl}`, margin, 320, { maxWidth: pageWidth - margin * 2 });
       pdf.save(`${safeName.replace(/\s+/g, "-").toLowerCase()}-join-guide.pdf`);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      toast.error("Could not load the QR image.");
     };
     img.src = url;
   }

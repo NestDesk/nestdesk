@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
   const redirectPath =
     nextPath && nextPath !== RESET_PASSWORD_PATH
       ? nextPath
-      : await resolveUserRedirectPath(data.session.user.id);
+      : await resolveUserRedirectPath(data.session.user);
 
   const finalResponse = NextResponse.redirect(`${origin}${redirectPath}`);
 

@@ -241,6 +241,37 @@
   }
 }
 
+@layer components {
+  /* Standard page-level notice banners (used for form/auth errors, success, warnings) */
+  .alert-banner-error {
+    @apply mb-4 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive;
+  }
+  .alert-banner-success {
+    @apply mb-4 flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2.5 text-xs text-success;
+  }
+  .alert-banner-warning {
+    @apply mb-4 flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-warning;
+  }
+
+  /* Standard inline field validation message (react-hook-form errors) */
+  .field-error {
+    @apply text-xs text-destructive;
+  }
+
+  /* Verified/status pill next to phone/email verification controls */
+  .verified-pill {
+    @apply inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-sm font-semibold text-success shadow-sm transition-colors;
+  }
+  .verified-pill-pending {
+    @apply inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive shadow-sm;
+  }
+
+  /* Dashed dropzone used by document/photo upload cards */
+  .upload-dropzone {
+    @apply relative block cursor-pointer overflow-hidden rounded-2xl border border-dashed border-border bg-background/80 p-2 transition-all duration-200 hover:border-primary/60 hover:bg-primary/5;
+  }
+}
+
 /* Animated gradient blobs */
 @keyframes blob {
   0%,

@@ -2,24 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { calculateRent } from "../../../../lib/billing";
+import { readAllPages, readPages } from "../../../../lib/supabase/read-all-pages";
 
 type SupabaseResponse<T> = { data: T | null; error: unknown };
 type HostelSummary = { id: string; name: string };
-type RoomRecord = { id: string; room_number: string };
 
 type TenantCoverageRow = {
   id: string;
   full_name: string;
-  room_id: string | null;
+  room_number: string | null;
+  covered_till: string | null;
+  disputed: boolean;
   phone: string | null;
   hostel_id: string;
   rent_start_date: string | null;
   agreed_rent_amount: number | null;
-};
-
-type PaidPaymentRecord = {
-  tenant_id: string | null;
-  billing_end: string | null;
 };
 
 function parseISODate(dateStr: string) {
@@ -125,72 +122,49 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const { data: tenants } = await admin
-    .from("tenants")
-    .select(
-      "id, full_name, room_id, phone, hostel_id, rent_start_date, agreed_rent_amount",
-    )
-    .in("hostel_id", scopedIds)
-    .eq("status", "active")
-    .not("rent_start_date", "is", null)
-    .gt("agreed_rent_amount", 0);
-
-  const tenantIds = Array.from(
-    new Set(((tenants ?? []) as TenantCoverageRow[]).map((t) => t.id)),
-  );
-
-  const paidByTenant: Record<string, string> = {};
-  if (tenantIds.length) {
-    const { data: paidPayments } = (await admin
-      .from("payments")
-      .select("tenant_id, billing_end")
-      .in("tenant_id", tenantIds)
-      .eq("status", "paid")
-      .not("billing_end", "is", null)) as SupabaseResponse<PaidPaymentRecord[]>;
-
-    (paidPayments ?? []).forEach((p) => {
-      if (!p.tenant_id || !p.billing_end) return;
-      const current = paidByTenant[p.tenant_id];
-      if (!current || p.billing_end > current) {
-        paidByTenant[p.tenant_id] = p.billing_end;
+  let tenants: TenantCoverageRow[];
+  try {
+    const query = admin.from("tenants")
+      .select("id, full_name, phone, hostel_id, rent_start_date, agreed_rent_amount, rooms(hostel_id, room_number)")
+      .eq("owner_id", ctx.ownerId).in("hostel_id", scopedIds).eq("status", "active")
+      .not("rent_start_date", "is", null).gt("agreed_rent_amount", 0).order("id");
+    tenants = (await readAllPages((from, to) => query.range(from, to))).map(({ rooms, ...row }) => {
+      const room = rooms as unknown as { hostel_id: string; room_number: string } | null;
+      return {
+        ...row,
+        room_number: room && room.hostel_id === row.hostel_id ? room.room_number : null,
+        covered_till: null,
+        disputed: false,
+      };
+    });
+    const byId = new Map(tenants.map((tenant) => [tenant.id, tenant]));
+    const tenantIds = [...byId.keys()];
+    for (let offset = 0; offset < tenantIds.length; offset += 400) {
+      const payments = admin.from("payments").select("tenant_id, billing_end, status")
+        .in("hostel_id", ctx.hostelIds).in("tenant_id", tenantIds.slice(offset, offset + 400))
+        .in("status", ["paid", "disputed"]).order("id");
+      for await (const batch of readPages((from, to) => payments.range(from, to))) {
+        for (const payment of batch) {
+          const tenant = byId.get(payment.tenant_id);
+          if (!tenant) continue;
+          if (payment.status === "disputed") tenant.disputed = true;
+          if (payment.status === "paid" && payment.billing_end &&
+            (!tenant.covered_till || payment.billing_end > tenant.covered_till)) {
+            tenant.covered_till = payment.billing_end;
+          }
+        }
       }
-    });
-  }
-
-  const disputedTenantIds = new Set<string>();
-  if (tenantIds.length) {
-    const { data: disputedRows } = (await admin
-      .from("payments")
-      .select("tenant_id")
-      .in("tenant_id", tenantIds)
-      .eq("status", "disputed")) as SupabaseResponse<Array<{ tenant_id: string }>>;
-    (disputedRows ?? []).forEach((row) => {
-      if (row.tenant_id) disputedTenantIds.add(row.tenant_id);
-    });
-  }
-
-  const roomIds = Array.from(
-    new Set(
-      ((tenants ?? []) as TenantCoverageRow[])
-        .map((t) => t.room_id)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  );
-
-  const roomMap = new Map<string, string>();
-  if (roomIds.length) {
-    const { data: rooms } = (await admin
-      .from("rooms")
-      .select("id, room_number")
-      .in("id", roomIds)) as SupabaseResponse<RoomRecord[]>;
-    (rooms ?? []).forEach((room) => roomMap.set(room.id, room.room_number));
+    }
+  } catch (error) {
+    console.error("Could not load unpaid balances", error);
+    return NextResponse.json({ error: "Could not load unpaid balances." }, { status: 500 });
   }
 
   const today = toISODate(new Date());
-  const rows = ((tenants ?? []) as TenantCoverageRow[])
+  const rows = tenants
     .map((tenant) => {
       if (!tenant.rent_start_date || tenant.agreed_rent_amount === null) return null;
-      const coveredTill = paidByTenant[tenant.id] ?? null;
+      const coveredTill = tenant.covered_till;
       const pendingFrom = coveredTill
         ? addDays(coveredTill, 1)
         : tenant.rent_start_date;
@@ -218,11 +192,11 @@ export async function GET(req: NextRequest) {
         id: tenant.id,
         tenant_name: tenant.full_name,
         phone: tenant.phone ?? "—",
-        room_number: tenant.room_id ? (roomMap.get(tenant.room_id) ?? "—") : "—",
+        room_number: tenant.room_number ?? "\u2014",
         hostel_name: hostelNameMap.get(tenant.hostel_id) ?? "—",
         amount,
         month: pendingFrom.slice(0, 7),
-        status: disputedTenantIds.has(tenant.id) ? "disputed" : "pending",
+        status: tenant.disputed ? "disputed" : "pending",
         aging_days: agingDays,
         bucket: bucketFromAging(agingDays),
       };

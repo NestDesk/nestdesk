@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
+import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_MODES,
@@ -156,6 +157,22 @@ function nextRecurringDate(
   return addMonthsISO(dateStr, 12);
 }
 
+function buildMonthOptions(fromDate: string, toDate: Date = new Date()) {
+  const start = parseDate(fromDate);
+  if (Number.isNaN(start.getTime())) return [] as string[];
+
+  const months: string[] = [];
+  const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1));
+
+  while (cursor.getTime() <= end.getTime()) {
+    months.push(monthKey(cursor));
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+
+  return months.sort((a, b) => b.localeCompare(a));
+}
+
 function makeExpenseKey(row: {
   hostel_id: string;
   title: string;
@@ -176,22 +193,6 @@ function makeExpenseKey(row: {
   ].join("|");
 }
 
-function buildMonthOptions(fromDate: string, toDate: Date = new Date()) {
-  const start = parseDate(fromDate);
-  if (Number.isNaN(start.getTime())) return [] as string[];
-
-  const months: string[] = [];
-  const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1));
-
-  while (cursor.getTime() <= end.getTime()) {
-    months.push(monthKey(cursor));
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-  }
-
-  return months.sort((a, b) => b.localeCompare(a));
-}
-
 async function materializeRecurringExpenses(
   ctx: OwnerContext,
 ): Promise<NextResponse | null> {
@@ -200,36 +201,20 @@ async function materializeRecurringExpenses(
   const admin = createAdminClient();
   const today = toDateOnly(new Date());
 
-  const { data: recurringRows, error: recurringError } = await admin
-    .from("expenses")
-    .select(
-      "id, owner_id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes, is_recurring, recurring_frequency, next_due_date, receipt_url, created_by, created_at, updated_at",
-    )
-    .eq("owner_id", ctx.ownerId)
-    .in("hostel_id", ctx.hostelIds)
-    .eq("is_recurring", true)
-    .not("recurring_frequency", "is", null)
-    .not("next_due_date", "is", null)
-    .is("deleted_at", null);
+  const dueQuery = admin.from("expenses")
+    .select(EXPENSE_SELECT).eq("owner_id", ctx.ownerId).in("hostel_id", ctx.hostelIds)
+    .eq("is_recurring", true).not("recurring_frequency", "is", null)
+    .lte("next_due_date", today).is("deleted_at", null).order("id");
+  const recurringRows = await readAllPages((from, to) => dueQuery.range(from, to));
+  if (!recurringRows.length) return null;
 
-  if (recurringError) {
-    return NextResponse.json({ error: recurringError.message }, { status: 500 });
-  }
-
-  if (!recurringRows || recurringRows.length === 0) return null;
-
-  const { data: existingRows, error: existingError } = await admin
-    .from("expenses")
-    .select(
-      "hostel_id, title, category, amount, expense_date, vendor_name, bill_number",
-    )
-    .eq("owner_id", ctx.ownerId)
-    .in("hostel_id", ctx.hostelIds)
-    .is("deleted_at", null);
-
-  if (existingError) {
-    return NextResponse.json({ error: existingError.message }, { status: 500 });
-  }
+  const earliest = recurringRows.reduce((date, row) =>
+    row.next_due_date && row.next_due_date < date ? row.next_due_date : date, today);
+  const historyQuery = admin.from("expenses")
+    .select("hostel_id, title, category, amount, expense_date, vendor_name, bill_number")
+    .eq("owner_id", ctx.ownerId).in("hostel_id", ctx.hostelIds).is("deleted_at", null)
+    .gte("expense_date", earliest).lte("expense_date", today).order("id");
+  const existingRows = await readAllPages((from, to) => historyQuery.range(from, to));
 
   const existingKeys = new Set(
     (existingRows ?? []).map((row) =>
@@ -349,6 +334,77 @@ const createSchema = z.object({
 });
 
 // GET /api/expenses — Owner lists all expenses across owned properties
+const expenseRead = z.object({
+  hostel_id: z.uuid().optional(),
+  start_date: z.iso.date().optional(),
+  end_date: z.iso.date().optional(),
+  category: z.enum(EXPENSE_CATEGORIES).optional(),
+  q: z.string().max(200).default(""),
+  sort: z.array(z.object({ id: z.string().max(30), desc: z.boolean() })).max(5).default([]),
+  offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+type ExpenseFilters = z.infer<typeof expenseRead>;
+type ExpenseAdmin = ReturnType<typeof createAdminClient>;
+const expenseSortColumns = new Set(["title", "amount", "expense_date", "status", "notes"]);
+
+async function loadExpensePage(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters) {
+  if (!hostelIds.length) return { expenses: [], total: 0 };
+  const search = filters.q.trim().toLowerCase();
+  let query = admin.from("expenses").select(EXPENSE_SELECT, search ? {} : { count: "exact" })
+    .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null);
+  if (filters.start_date) query = query.gte("expense_date", filters.start_date);
+  if (filters.end_date) query = query.lte("expense_date", filters.end_date);
+  if (filters.category) query = query.eq("category", filters.category);
+  for (const { id, desc } of filters.sort) {
+    if (expenseSortColumns.has(id)) query = query.order(id, { ascending: !desc, nullsFirst: false });
+  }
+  query = query.order("expense_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: false });
+  let result;
+  if (search) {
+    const all = await readAllPages((from, to) => query.range(from, to));
+    const matches = all.filter((row) => [row.title, row.vendor_name, row.bill_number, row.notes, row.category,
+      ctx.hostelMap.get(row.hostel_id)?.name].some((value) => value?.toLowerCase().includes(search)));
+    result = { rows: matches.slice(filters.offset, filters.offset + filters.limit), total: matches.length };
+  } else {
+    result = await readCountedPage((from, to) => query.range(from, to), filters.offset, filters.limit);
+  }
+  return {
+    total: result.total,
+    expenses: result.rows.map((row) => {
+      const hostel = ctx.hostelMap.get(row.hostel_id);
+      return {
+        ...row, hostel_name: hostel?.name ?? "Property",
+        hostel_location: hostel ? hostel.city + ", " + hostel.state : null,
+      };
+    }),
+  };
+}
+
+async function loadExpenseSummary(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters) {
+  if (!hostelIds.length) return [];
+  let query = admin.from("expenses").select("hostel_id, expense_date, status, amount")
+    .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null).order("id");
+  if (filters.start_date) query = query.gte("expense_date", filters.start_date);
+  if (filters.end_date) query = query.lte("expense_date", filters.end_date);
+  if (filters.category) query = query.eq("category", filters.category);
+  const daily = new Map<string, { hostel_id: string; hostel_name: string; hostel_location: string | null; expense_date: string; status: string; amount: number }>();
+  for await (const rows of readPages((from, to) => query.range(from, to))) {
+    for (const row of rows) {
+      const key = [row.hostel_id, row.expense_date, row.status].join(":");
+      const hostel = ctx.hostelMap.get(row.hostel_id);
+      const entry = daily.get(key) ?? {
+        ...row, amount: 0, hostel_name: hostel?.name ?? "Property",
+        hostel_location: hostel ? hostel.city + ", " + hostel.state : null,
+      };
+      entry.amount += Number(row.amount);
+      daily.set(key, entry);
+    }
+  }
+  return [...daily.values()].sort((a, b) => a.expense_date.localeCompare(b.expense_date));
+}
+
 export async function GET(request: NextRequest) {
   const ctx = await getOwnerContext();
   if (ctx instanceof NextResponse) return ctx;
@@ -359,6 +415,34 @@ export async function GET(request: NextRequest) {
     location: `${value.city}, ${value.state}`,
     onboarded_at: value.onboarded_at,
   }));
+
+  const { searchParams } = request.nextUrl;
+  const view = searchParams.get("view");
+  if (view === "page" || view === "summary") {
+    let sort: unknown;
+    try {
+      sort = JSON.parse(searchParams.get("sort") ?? "[]");
+    } catch {
+      return NextResponse.json({ error: "Invalid expense sort." }, { status: 400 });
+    }
+    const parsed = expenseRead.safeParse({ ...Object.fromEntries(searchParams), sort });
+    if (!parsed.success) return NextResponse.json({ error: "Invalid expense filters." }, { status: 400 });
+
+    try {
+      const syncError = await materializeRecurringExpenses(ctx);
+      if (syncError) return syncError;
+      const filters = parsed.data;
+      const hostelIds = filters.hostel_id ? ctx.hostelIds.filter((id) => id === filters.hostel_id) : ctx.hostelIds;
+      const admin = createAdminClient();
+      const data = view === "summary"
+        ? { totals: await loadExpenseSummary(admin, ctx, hostelIds, filters) }
+        : await loadExpensePage(admin, ctx, hostelIds, filters);
+      return NextResponse.json({ ...data, hostels });
+    } catch (error) {
+      console.error("Could not load expenses", error);
+      return NextResponse.json({ error: "Could not load expenses." }, { status: 500 });
+    }
+  }
 
   if (ctx.hostelIds.length === 0) {
     return NextResponse.json({
@@ -377,7 +461,6 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const { searchParams } = new URL(request.url);
   const hostelFilter = searchParams.get("hostel_id");
   const monthFilter = searchParams.get("month");
   const startDateFilter = searchParams.get("start_date");
@@ -412,8 +495,13 @@ export async function GET(request: NextRequest) {
 
   const monthOptions = scopeOnboardedAt ? buildMonthOptions(scopeOnboardedAt) : [];
 
-  const recurringSyncError = await materializeRecurringExpenses(ctx);
-  if (recurringSyncError) return recurringSyncError;
+  try {
+    const syncError = await materializeRecurringExpenses(ctx);
+    if (syncError) return syncError;
+  } catch (error) {
+    console.error("Could not sync recurring expenses", error);
+    return NextResponse.json({ error: "Could not sync recurring expenses." }, { status: 500 });
+  }
 
   const admin = createAdminClient();
 

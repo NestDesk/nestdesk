@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 
 import {
   LayoutDashboard,
@@ -64,6 +63,7 @@ interface SidebarProps {
   onNavigate?: () => void;
   isPhoneVerified?: boolean;
   currentPlan?: OwnerPlan;
+  propertyWarning?: string | null;
   portal?: PortalType;
 }
 
@@ -89,79 +89,11 @@ export function Sidebar({
   onNavigate,
   isPhoneVerified = true,
   currentPlan,
+  propertyWarning,
   portal = "owner",
 }: SidebarProps) {
   const pathname = usePathname();
-  const [propertyWarning, setPropertyWarning] = useState<string | null>(null);
   const navItems = portal === "tenant" ? tenantNavItems : ownerNavItems;
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadPropertyWarning(forceRefresh = false) {
-      if (portal === "tenant") return;
-
-      try {
-        const res = await fetch("/api/hostels", {
-          cache: forceRefresh ? "no-store" : "default",
-        });
-        if (!res.ok) {
-          setPropertyWarning(null);
-          return;
-        }
-
-        const json = await res.json();
-        const hostels = Array.isArray(json.hostels)
-          ? (json.hostels as Array<{ is_active?: boolean }>)
-          : [];
-
-        if (hostels.length === 0) {
-          if (mounted) {
-            setPropertyWarning(
-              "You don’t have any properties yet. Add one to start managing rooms, tenants, and payments.",
-            );
-          }
-          return;
-        }
-
-        const allInactive =
-          hostels.length > 0 &&
-          hostels.every((hostel) => hostel.is_active === false);
-        if (allInactive) {
-          if (mounted) {
-            setPropertyWarning(
-              "All your properties are inactive. Activate one to start accepting tenants and managing rooms.",
-            );
-          }
-          return;
-        }
-
-        if (mounted) {
-          setPropertyWarning(null);
-        }
-      } catch {
-        if (mounted) {
-          setPropertyWarning(null);
-        }
-      }
-    }
-
-    loadPropertyWarning();
-
-    const handleHostelStatusChanged = () => {
-      loadPropertyWarning(true);
-    };
-
-    window.addEventListener("hostel-status-changed", handleHostelStatusChanged);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener(
-        "hostel-status-changed",
-        handleHostelStatusChanged,
-      );
-    };
-  }, [portal]);
 
   return (
     <aside

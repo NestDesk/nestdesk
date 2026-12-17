@@ -130,7 +130,7 @@ export default async function HelpPage() {
                     </div>
                   </div>
                   <p className="bg-primary/5 text-primary p-3 rounded-xl border border-primary/20">
-                    <strong>Crucial:</strong> Activating the property generates a specific <strong>Invite Link</strong> and <strong>QR Code</strong>. Give this link to your tenants so they apply directly to your property database.
+                    <strong>Crucial:</strong> Activating the property generates a specific <strong>Invite Link</strong> and <strong>QR Code</strong>. Give this link to your tenants so they apply directly to your property.
                   </p>
                 </CardContent>
               </Card>

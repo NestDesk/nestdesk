@@ -27,6 +27,7 @@ import {
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { cn } from "../../../lib/utils";
+import { AlertBanner } from "../../../components/ui/alert-banner";
 
 const resetPasswordSchema = z
   .object({
@@ -154,10 +155,10 @@ export default function ResetPasswordPage() {
 
       <CardContent className="px-6 pb-8">
         {sessionExpired && (
-          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-300">
+          <AlertBanner variant="error">
             This reset session has expired or is no longer valid. Request a fresh
             link to continue.
-          </div>
+          </AlertBanner>
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -188,7 +189,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.password ? (
-              <p className="text-xs text-red-400">{errors.password.message}</p>
+              <p className="field-error">{errors.password.message}</p>
             ) : (
               <PasswordChecklist password={passwordValue} />
             )}
@@ -221,7 +222,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="text-xs text-red-400">
+              <p className="field-error">
                 {errors.confirmPassword.message}
               </p>
             )}

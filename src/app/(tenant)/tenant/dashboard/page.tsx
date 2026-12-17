@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient } from "../../../../lib/supabase/server";
+import { Suspense } from "react";
+import { getAuthenticatedUser } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import Link from "next/link";
 import {
@@ -117,11 +118,23 @@ const STATUS_CONFIG = {
   },
 };
 
+async function MaintenanceUsage({ result, limit }: {
+  result: PromiseLike<{ count: number | null; error: unknown }>; limit: number;
+}) {
+  const { count, error } = await result;
+  return error ? "Maintenance usage unavailable" : <>Maintenance Requests used: {count ?? 0}/{limit}</>;
+}
+
+async function LatestNotice({ result }: {
+  result: PromiseLike<{ data: { title: string; body: string } | null; error: unknown }>;
+}) {
+  const { data: notice, error } = await result;
+  if (error) return <p className="text-sm text-muted-foreground">Could not load the latest notice.</p>;
+  return (<div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-2"><div className="rounded-2xl bg-primary/10 p-2 text-primary"><Megaphone className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Latest notice</p><p className="text-sm font-semibold text-foreground">{notice?.title ?? "No published notice yet"}</p></div></div><p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{notice?.body ?? "Your property owner’s latest notice will appear here once it is published."}</p></div>);
+}
+
 export default async function TenantDashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) redirect("/login");
 
   const admin = createAdminClient();
@@ -163,6 +176,27 @@ export default async function TenantDashboardPage() {
     tenant.security_deposit != null ? Number(tenant.security_deposit) : null;
   const completion = getTenantProfileCompletion(tenant);
   const maintenanceLimit = 3;
+
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+  const maintenanceRequests = Promise.resolve(admin
+      .from("maintenance_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.id)
+      .gte("created_at", monthStart)
+      .lt("created_at", monthEnd)
+      .is("deleted_at", null));
+
+  const notice = Promise.resolve(admin
+    .from("notices")
+    .select("id, title, body, published_at")
+    .eq("hostel_id", tenant.hostel_id)
+    .eq("is_published", true)
+    .is("deleted_at", null)
+    .order("published_at", { ascending: false })
+    .limit(1)
+    .maybeSingle());
 
   const { data: latestPaid } = await admin
     .from("payments")
@@ -211,27 +245,6 @@ export default async function TenantDashboardPage() {
 
   const hasPendingRent = pendingAmount > 0;
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-  const maintenanceRequestsCount =
-    (await admin
-      .from("maintenance_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenant.id)
-      .gte("created_at", monthStart)
-      .lt("created_at", monthEnd)
-      .is("deleted_at", null))?.count ?? 0;
-
-  const { data: latestNotice } = await admin
-    .from("notices")
-    .select("id, title, body, published_at")
-    .eq("hostel_id", tenant.hostel_id)
-    .eq("is_published", true)
-    .is("deleted_at", null)
-    .order("published_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
 
   return (
     <div className="space-y-2">
@@ -375,7 +388,7 @@ export default async function TenantDashboardPage() {
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">Completed</span>
             </div>
             <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-muted/80"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 transition-all" style={{ width: `${completion.percentage}%` }} /></div>
-            <p className="mt-3 text-xs text-red-500">{completion.completeCount === completion.totalCount ? null : `${completion.totalCount - completion.completeCount} step(s) still need attention.`}</p>
+            <p className="mt-3 text-xs text-destructive">{completion.completeCount === completion.totalCount ? null : `${completion.totalCount - completion.completeCount} step(s) still need attention.`}</p>
             {completion.completeCount !== completion.totalCount && <Link href="/tenant/profile" className="mt-3 inline-block"><button className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary/90">Complete Profile</button></Link>}
           </div>
         </CardContent>
@@ -395,7 +408,7 @@ export default async function TenantDashboardPage() {
               </span>
               <span className="inline-flex items-center rounded-full border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 font-semibold text-amber-800 shadow-sm dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300">
                 <Wrench className="mr-1.5 h-4 w-4" />
-                Maintenance Requests used: {maintenanceRequestsCount}/{maintenanceLimit}
+                <Suspense fallback="Loading maintenance usage..."><MaintenanceUsage result={maintenanceRequests} limit={maintenanceLimit} /></Suspense>
               </span>
             </div>
           </CardHeader>
@@ -403,7 +416,7 @@ export default async function TenantDashboardPage() {
             <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-3"><div className="rounded-2xl bg-primary/10 p-2 text-primary"><Home className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Assigned room</p><p className="mt-1 text-base font-semibold text-foreground">{room ? `Room ${room.room_number}` : "Not assigned yet"}</p></div></div><p className="mt-3 text-xs text-muted-foreground">{room ? `Capacity: ${room.capacity} occupants` : "Room details will appear here once assigned."}</p></div>
             <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-3"><div className="rounded-2xl bg-amber-500/10 p-2 text-amber-600 dark:text-amber-300"><ShieldCheck className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Security deposit</p><p className="mt-1 text-base font-semibold text-foreground">{securityDeposit != null ? `₹${securityDeposit}` : "-"}</p></div></div><p className="mt-3 text-xs text-muted-foreground">{securityDeposit != null ? "Security deposit amount on record" : "Security deposit not set yet"}</p></div>
           </CardContent>
-          <CardContent className="pt-0"><div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-2"><div className="rounded-2xl bg-primary/10 p-2 text-primary"><Megaphone className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Latest notice</p><p className="text-sm font-semibold text-foreground">{latestNotice?.title ?? "No published notice yet"}</p></div></div><p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{latestNotice?.body ?? "Your property owner’s latest notice will appear here once it is published."}</p></div></CardContent>
+              <CardContent className="pt-0"><Suspense fallback={<p className="text-sm text-muted-foreground">Loading latest notice...</p>}><LatestNotice result={notice} /></Suspense></CardContent>
         </Card>
 
         {hasPendingRent ? (

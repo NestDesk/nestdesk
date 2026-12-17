@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getCoreRowModel,
-  getSortedRowModel,
   createColumnHelper,
   useReactTable,
   type SortingState,
@@ -68,9 +67,13 @@ import {
 } from "../../../lib/expenses";
 import { cn } from "../../../lib/utils";
 
-import ExpenseDailyTrend from "./ExpenseDailyTrend";
+import dynamic from "next/dynamic";
+import { ListPagination } from "../../../components/ui/list-pagination";
 import { ExpensesFilterPopover } from "../../../components/expenses/ExpensesFilterPopover";
 import { ExpensesTabs } from "../../../components/expenses/ExpensesTabs";
+
+const ExpenseDailyTrend = dynamic(() => import("./ExpenseDailyTrend"), { ssr: false });
+const EXPENSES_PER_PAGE = 30;
 
 type ExpenseRow = {
   id: string;
@@ -196,7 +199,9 @@ function recurringFrequencyLabel(value: ExpenseRecurringFrequency | null) {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
 
-function summarizeExpenses(rows: ExpenseRow[], start: string, end: string) {
+type ExpenseDay = Pick<ExpenseRow, "expense_date" | "amount" | "status" | "hostel_id" | "hostel_name" | "hostel_location">;
+
+function summarizeExpenses(rows: ExpenseDay[], start: string, end: string) {
   const filtered = rows.filter((row) => {
     if (start && row.expense_date < start) return false;
     if (end && row.expense_date > end) return false;
@@ -310,6 +315,10 @@ export default function OwnerExpensesPage() {
     end: string;
   }>(() => getCurrentMonthRange());
   const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [revision, refresh] = useState(0);
   const [sorting, setSorting] = useState<SortingState>([
     { id: "expense_date", desc: true },
   ]);
@@ -400,89 +409,63 @@ export default function OwnerExpensesPage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery.trim());
+      setPage(1);
     }, 350);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const loadExpenses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (filterHostelId !== "all") params.set("hostel_id", filterHostelId);
-      if (filterCategory !== "all") params.set("category", filterCategory);
-      if (debouncedSearchQuery) params.set("q", debouncedSearchQuery);
-      // Add date range (for the table / list view)
-      if (dateRange.start) params.set("start_date", dateRange.start);
-      if (dateRange.end) params.set("end_date", dateRange.end);
-
-      const res = await fetch(`/api/expenses?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not load expenses.");
-        return;
-      }
-
-      const serverExpenses = (json.expenses ?? []) as ExpenseRow[];
-
-      setExpenses(serverExpenses);
-      setHostels((json.hostels ?? []) as HostelOption[]);
-      const result = summarizeExpenses(serverExpenses, dateRange.start, dateRange.end);
-      setThisMonthPropertyTotals(result.propertyTotals);
-      setDailyTotals(result.dailyTotals);
-      setDailyPropertyTotals(result.dailyPropertyTotals);
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, [dateRange, debouncedSearchQuery, filterCategory, filterHostelId]);
-
-  const loadSummary = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        start_date: summaryDateRange.start,
-        end_date: summaryDateRange.end,
-      });
-      if (summaryHostelId !== "all") params.set("hostel_id", summaryHostelId);
-      if (summaryCategory !== "all") params.set("category", summaryCategory);
-
-      const res = await fetch(`/api/expenses?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not load expense summary.");
-        return;
-      }
-
-      const serverExpenses = (json.expenses ?? []) as ExpenseRow[];
-      setHostels((json.hostels ?? []) as HostelOption[]);
-      const result = summarizeExpenses(
-        serverExpenses,
-        summaryDateRange.start,
-        summaryDateRange.end,
-      );
-      setSummary(result.summary);
-      setThisMonthPropertyTotals(result.propertyTotals);
-      setDailyTotals(result.dailyTotals);
-      setDailyPropertyTotals(result.dailyPropertyTotals);
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, [summaryCategory, summaryDateRange, summaryHostelId]);
+  const params = new URLSearchParams({ view: activeTab === "summary" ? "summary" : "page" });
+  const isSummary = activeTab === "summary";
+  const selectedDates = isSummary ? summaryDateRange : dateRange;
+  const selectedHostel = isSummary ? summaryHostelId : filterHostelId;
+  const selectedCategory = isSummary ? summaryCategory : filterCategory;
+  if (selectedDates.start) params.set("start_date", selectedDates.start);
+  if (selectedDates.end) params.set("end_date", selectedDates.end);
+  if (selectedHostel !== "all") params.set("hostel_id", selectedHostel);
+  if (selectedCategory !== "all") params.set("category", selectedCategory);
+  if (!isSummary) {
+    if (debouncedSearchQuery) params.set("q", debouncedSearchQuery);
+    params.set("sort", JSON.stringify(sorting));
+    params.set("offset", String((page - 1) * EXPENSES_PER_PAGE));
+    params.set("limit", String(EXPENSES_PER_PAGE));
+  }
+  const query = params.toString();
 
   useEffect(() => {
-    const load = activeTab === "expense" ? loadExpenses : loadSummary;
-    load().catch(() => {
-      // handled
-    });
-  }, [activeTab, loadExpenses, loadSummary]);
+    const abort = new AbortController();
+    setLoading(true);
+    setReadError(false);
+    async function load() {
+      try {
+        const response = await fetch("/api/expenses?" + query, { cache: "no-store", signal: abort.signal });
+        if (!response.ok) throw new Error("Could not load expenses.");
+        const result = await response.json() as {
+          hostels: HostelOption[]; expenses?: ExpenseRow[]; totals?: ExpenseDay[]; total?: number;
+        };
+        if (abort.signal.aborted) return;
+        setHostels(result.hostels);
+        if (isSummary) {
+          const summary = summarizeExpenses(result.totals ?? [], selectedDates.start, selectedDates.end);
+          setSummary(summary.summary);
+          setThisMonthPropertyTotals(summary.propertyTotals);
+          setDailyTotals(summary.dailyTotals);
+          setDailyPropertyTotals(summary.dailyPropertyTotals);
+        } else {
+          const totalRows = result.total ?? 0;
+          const lastPage = Math.max(1, Math.ceil(totalRows / EXPENSES_PER_PAGE));
+          if (page > lastPage) { setPage(lastPage); return; }
+          setExpenses(result.expenses ?? []);
+          setTotal(totalRows);
+        }
+      } catch {
+        if (!abort.signal.aborted) setReadError(true);
+      } finally {
+        if (!abort.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => abort.abort();
+  }, [query, isSummary, selectedDates.start, selectedDates.end, page, revision]);
 
   const columns = useMemo(
     () => [
@@ -635,9 +618,9 @@ export default function OwnerExpensesPage() {
     data: expenses,
     columns,
     state: { sorting },
-    onSortingChange: setSorting,
+    onSortingChange: (update) => { setSorting(update); setPage(1); },
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    manualSorting: true,
   });
 
   function openCreateModal() {
@@ -703,7 +686,7 @@ export default function OwnerExpensesPage() {
       toast.success("Expense deleted.");
       setDeleteDialogOpen(false);
       setDeleteExpenseId(null);
-      await loadExpenses();
+      refresh((current) => current + 1);
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
@@ -786,7 +769,7 @@ export default function OwnerExpensesPage() {
       }
 
       closeModal();
-      await loadExpenses();
+      refresh((current) => current + 1);
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
@@ -903,19 +886,20 @@ export default function OwnerExpensesPage() {
               dateRange.start !== getCurrentMonthRange().start ||
               dateRange.end !== getCurrentMonthRange().end
             }
-            onHostelChange={setFilterHostelId}
-            onCategoryChange={setFilterCategory}
+            onHostelChange={(value) => { setFilterHostelId(value); setPage(1); }}
+            onCategoryChange={(value) => { setFilterCategory(value); setPage(1); }}
             onFromDateChange={(value) =>
-              setDateRange((previous) => ({ ...previous, start: value }))
+              { setDateRange((previous) => ({ ...previous, start: value })); setPage(1); }
             }
             onToDateChange={(value) =>
-              setDateRange((previous) => ({ ...previous, end: value }))
+              { setDateRange((previous) => ({ ...previous, end: value })); setPage(1); }
             }
             onClear={() => {
               setSearchQuery("");
               setFilterHostelId("all");
               setFilterCategory("all");
               setDateRange(getCurrentMonthRange());
+              setPage(1);
             }}
           >
             <Button
@@ -991,7 +975,9 @@ export default function OwnerExpensesPage() {
             </ExpensesFilterPopover>
           </div>
 
-          {loading ? (
+          {readError ? (
+            <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Could not load expenses. Retry</Button>
+          ) : loading ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[0, 1, 2, 3].map((item) => (
                 <Skeleton key={item} className="h-24 rounded-xl" />
@@ -1184,7 +1170,9 @@ export default function OwnerExpensesPage() {
       ) : null}
 
       {activeTab === "expense" &&
-        (loading ? (
+        (readError ? (
+          <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Could not load expenses. Retry</Button>
+        ) : loading ? (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -1301,6 +1289,10 @@ export default function OwnerExpensesPage() {
             </div>
           </div>
         ))}
+
+      {!loading && !readError && activeTab === "expense" && (
+        <ListPagination page={page} total={total} pageSize={EXPENSES_PER_PAGE} onPageChange={setPage} label="Expenses pagination" />
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-3 py-4 backdrop-blur-sm sm:flex sm:items-center sm:justify-center sm:px-0">

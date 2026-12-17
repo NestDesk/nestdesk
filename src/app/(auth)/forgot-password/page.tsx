@@ -19,6 +19,7 @@ import {
 } from "../../../components/ui/card";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { AlertBanner } from "../../../components/ui/alert-banner";
 
 const forgotPasswordSchema = z.object({
   email: z.string().email("Enter a valid email address."),
@@ -112,9 +113,9 @@ function ForgotPasswordPageContent() {
 
       <CardContent className="px-6 pb-8">
         {error === "invalid_or_expired_link" && (
-          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-300">
+          <AlertBanner variant="error">
             That reset link is invalid or has expired. Request a fresh one below.
-          </div>
+          </AlertBanner>
         )}
 
         {submittedEmail ? (

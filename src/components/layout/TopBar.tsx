@@ -30,13 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { createClient as createBrowserClient } from "../../lib/supabase/client";
-
-type TopBarUser = {
-  fullName: string;
-  email: string;
-  avatarUrl: string | null;
-};
+import { getPortalAccount, type PortalAccount } from "../../lib/portal-account";
 
 type SubscriptionSnapshot = {
   plan: OwnerPlan;
@@ -50,8 +44,11 @@ interface TopBarProps {
   onToggleSidebar?: () => void;
   portal?: PortalType;
   userName?: string;
+  account?: PortalAccount;
   subscriptionPlan?: OwnerPlan;
   subscriptionStatus?: SubscriptionStatus | "free";
+  propertyWarning?: string | null;
+  prefetchMobileRoutes?: boolean;
 }
 
 export function TopBar({
@@ -61,8 +58,11 @@ export function TopBar({
   onToggleSidebar,
   portal = "owner",
   userName,
+  account,
   subscriptionPlan,
   subscriptionStatus,
+  propertyWarning,
+  prefetchMobileRoutes,
 }: TopBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -71,7 +71,8 @@ export function TopBar({
       ? getTenantPageDetails(pathname)
       : getOwnerPageDetails(pathname);
   const ActivePageIcon = activePage?.icon;
-  const [user, setUser] = useState<TopBarUser | null>(null);
+  const [fetchedUser, setFetchedUser] = useState<PortalAccount | null>(null);
+  const user = account ?? fetchedUser;
   const [subscription, setSubscription] = useState<SubscriptionSnapshot>({
     plan: subscriptionPlan ?? "free",
     status: subscriptionStatus ?? "free",
@@ -80,44 +81,31 @@ export function TopBar({
   const userLoadedRef = useRef(false);
 
   useEffect(() => {
-    if (userLoadedRef.current) {
+    if (account || userLoadedRef.current) {
       return;
     }
 
     userLoadedRef.current = true;
 
     async function loadUser() {
-      const supabase = createBrowserClient();
+      const { createClient } = await import("../../lib/supabase/client");
+      const supabase = createClient();
       const { data: authData } = await supabase.auth.getUser();
 
       const authUser = authData.user;
 
       if (!authUser) {
-        setUser(null);
+        setFetchedUser(null);
         return;
       }
 
-      const fullName =
-        userName?.trim() ||
-        (authUser.user_metadata?.full_name as string | undefined)?.trim() ||
-        authUser.email?.split("@")[0] ||
-        (portal === "tenant" ? "Tenant" : "Owner");
-
-      const avatarUrl =
-        (authUser.user_metadata?.avatar_url as string | undefined)?.trim() || null;
-
-      setUser({
-        fullName,
-        email: authUser.email ?? "",
-        avatarUrl,
-      });
-
+      setFetchedUser(getPortalAccount(authUser, portal === "tenant" ? "Tenant" : "Owner", userName));
     }
 
     loadUser().catch(() => {
-      setUser(null);
+      setFetchedUser(null);
     });
-  }, [portal, userName]);
+  }, [account, portal, userName]);
 
   useEffect(() => {
     if (subscriptionPlan === undefined && subscriptionStatus === undefined) {
@@ -179,7 +167,13 @@ export function TopBar({
       fullWidth
       left={
         <>
-          <MobileNav isPhoneVerified={isPhoneVerified} portal={portal} />
+          <MobileNav
+            isPhoneVerified={isPhoneVerified}
+            portal={portal}
+            currentPlan={subscriptionPlan}
+            propertyWarning={propertyWarning}
+            prefetchRoutes={prefetchMobileRoutes}
+          />
           {onToggleSidebar ? (
             <Button
               type="button"

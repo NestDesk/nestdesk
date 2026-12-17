@@ -5,13 +5,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Building2, Loader2, Eye, EyeOff, AlertTriangle } from "lucide-react";
+import { Building2, Loader2, Eye, EyeOff } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Skeleton } from "../../../components/ui/skeleton";
+import { AlertBanner } from "../../../components/ui/alert-banner";
 import {
   Card,
   CardContent,
@@ -128,31 +129,23 @@ function LoginPageContent() {
 
       <CardContent className="px-6 pb-8">
         {reason === "idle" && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <AlertBanner variant="warning">
             You were signed out after 30 minutes of inactivity.
-          </div>
+          </AlertBanner>
         )}
 
         {passwordReset === "success" && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <AlertBanner variant="success">
             Your password was updated. Sign in with your new password.
-          </div>
+          </AlertBanner>
         )}
 
         {authErrorMessage && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            {authErrorMessage}
-          </div>
+          <AlertBanner variant="error">{authErrorMessage}</AlertBanner>
         )}
 
         {rateLimitMsg && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            {rateLimitMsg}
-          </div>
+          <AlertBanner variant="error">{rateLimitMsg}</AlertBanner>
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -169,7 +162,7 @@ function LoginPageContent() {
               {...register("email")}
             />
             {errors.email && (
-              <p className="text-xs text-red-400">{errors.email.message}</p>
+              <p className="field-error">{errors.email.message}</p>
             )}
           </div>
 
@@ -211,7 +204,7 @@ function LoginPageContent() {
               </button>
             </div>
             {errors.password && (
-              <p className="text-xs text-red-400">{errors.password.message}</p>
+              <p className="field-error">{errors.password.message}</p>
             )}
           </div>
 

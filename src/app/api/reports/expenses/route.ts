@@ -1,23 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { readAllPages, readPages } from "../../../../lib/supabase/read-all-pages";
+import { z } from "zod";
 
 type SupabaseResponse<T> = { data: T | null; error: unknown };
 type HostelSummary = { id: string; name: string };
-
-type ExpenseRecord = {
-  id: string;
-  hostel_id: string;
-  title: string;
-  category: string | null;
-  amount: string | number | null;
-  expense_date: string | null;
-  status: string;
-  payment_mode: string | null;
-  vendor_name: string | null;
-  bill_number: string | null;
-  notes: string | null;
-};
 
 async function getOwnerCtx() {
   const supabase = await createClient();
@@ -50,8 +38,11 @@ export async function GET(req: NextRequest) {
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const url = new URL(req.url);
-  const startDate = url.searchParams.get("startDate");
-  const endDate = url.searchParams.get("endDate");
+  const view = url.searchParams.get("view");
+  const dates = z.object({ startDate: z.iso.date().optional(), endDate: z.iso.date().optional() })
+    .safeParse(Object.fromEntries(url.searchParams));
+  if (!dates.success) return NextResponse.json({ error: "Invalid report dates." }, { status: 400 });
+  const { startDate, endDate } = dates.data;
   const hostelParam = url.searchParams.get("hostelIds");
   const admin = createAdminClient();
 
@@ -75,47 +66,16 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  let expQ = admin
-    .from("expenses")
-    .select(
-      "id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes",
-    )
-    .eq("owner_id", ctx.ownerId)
-    .is("deleted_at", null)
-    .in("hostel_id", scopedIds)
-    .order("expense_date", { ascending: false });
-
-  if (startDate) expQ = expQ.gte("expense_date", startDate);
-  if (endDate) expQ = expQ.lte("expense_date", endDate);
-
-  const { data: expenses } = (await expQ) as SupabaseResponse<ExpenseRecord[]>;
-
-  const totalExpenses = (expenses ?? []).reduce(
-    (sum, row) => sum + Number(row.amount ?? 0),
-    0,
-  );
-  const paidExpenses = (expenses ?? [])
-    .filter((row) => row.status === "paid")
-    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-  const pendingExpenses = (expenses ?? [])
-    .filter((row) => row.status === "pending")
-    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-  const disputedExpenses = (expenses ?? [])
-    .filter((row) => row.status === "disputed")
-    .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-
-  const monthly = new Map<string, number>();
-  for (const row of expenses ?? []) {
-    const month = String(row.expense_date ?? "").slice(0, 7);
-    if (!month) continue;
-    monthly.set(month, (monthly.get(month) ?? 0) + Number(row.amount ?? 0));
-  }
-
-  const chart = Array.from(monthly.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, amount]) => ({ month, amount }));
-
-  const table = (expenses ?? []).map((row) => ({
+  const { ownerId } = ctx;
+  async function loadRows() {
+    let query = admin.from("expenses")
+      .select("id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes")
+      .eq("owner_id", ownerId).is("deleted_at", null).in("hostel_id", scopedIds)
+      .order("expense_date", { ascending: false }).order("id");
+    if (startDate) query = query.gte("expense_date", startDate);
+    if (endDate) query = query.lte("expense_date", endDate);
+    const expenses = await readAllPages((from, to) => query.range(from, to));
+    return expenses.map((row) => ({
     id: row.id,
     title: row.title,
     category: row.category ?? "miscellaneous",
@@ -129,11 +89,41 @@ export async function GET(req: NextRequest) {
     notes: row.notes ?? "—",
   }));
 
-  return NextResponse.json({
-    data: {
-      kpis: { totalExpenses, paidExpenses, pendingExpenses, disputedExpenses },
-      chart,
-      table,
-    },
-  });
+  }
+  async function loadSnapshot() {
+    let query = admin.from("expenses").select("expense_date, status, amount")
+      .eq("owner_id", ownerId).in("hostel_id", scopedIds).is("deleted_at", null).order("id");
+    if (startDate) query = query.gte("expense_date", startDate);
+    if (endDate) query = query.lte("expense_date", endDate);
+
+    const monthly = new Map<string, number>();
+    const kpis = { totalExpenses: 0, paidExpenses: 0, pendingExpenses: 0, disputedExpenses: 0 };
+    for await (const rows of readPages((from, to) => query.range(from, to))) {
+      for (const row of rows) {
+        const amount = Number(row.amount);
+        const month = row.expense_date.slice(0, 7);
+        monthly.set(month, (monthly.get(month) ?? 0) + amount);
+        kpis.totalExpenses += amount;
+        if (row.status === "paid") kpis.paidExpenses += amount;
+        if (row.status === "pending") kpis.pendingExpenses += amount;
+        if (row.status === "disputed") kpis.disputedExpenses += amount;
+      }
+    }
+    return {
+      kpis,
+      chart: [...monthly.entries()].sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, amount]) => ({ month, amount })),
+    };
+  }
+
+  try {
+    const [snapshot, table] = await Promise.all([
+      view === "rows" ? null : loadSnapshot(),
+      view === "summary" ? [] : loadRows(),
+    ]);
+    return NextResponse.json({ data: { ...snapshot, table } });
+  } catch (error) {
+    console.error("Could not load expenses report", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Could not load expenses report." }, { status: 500 });
+  }
 }

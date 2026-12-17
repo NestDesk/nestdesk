@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { resolveUserAccountRole } from "../../lib/auth";
-import { createClient } from "../../lib/supabase/server";
-import { createAdminClient } from "../../lib/supabase/admin";
+import { getOwnerAccount, resolveUserAccountRole } from "../../lib/auth";
+import { getAuthenticatedUser } from "../../lib/supabase/server";
 import { DashboardShell } from "../../components/layout/DashboardShell";
+import { getPortalAccount } from "../../lib/portal-account";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -14,16 +14,13 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const roleState = await resolveUserAccountRole(user.id);
+  const roleState = await resolveUserAccountRole(user);
   if (roleState.role === "tenant") {
     redirect("/tenant/dashboard");
   }
@@ -33,12 +30,7 @@ export default async function DashboardLayout({
   }
 
   // Check onboarding completion
-  const admin = createAdminClient();
-  const { data: owner } = await admin
-    .from("owners")
-    .select("onboarding_completed, phone_verified")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const owner = await getOwnerAccount(user.id);
 
   if (!owner) {
     redirect("/onboarding");
@@ -49,7 +41,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <DashboardShell isPhoneVerified={owner.phone_verified}>
+    <DashboardShell isPhoneVerified={owner.phone_verified} account={getPortalAccount(user, "Owner")}>
       {children}
     </DashboardShell>
   );

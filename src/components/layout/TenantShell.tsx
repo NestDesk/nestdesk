@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { IdleTimeoutEnforcer } from "../auth/IdleTimeoutEnforcer";
+import type { PortalAccount } from "../../lib/portal-account";
 
 interface TenantShellProps {
   children: React.ReactNode;
-  tenantName: string;
+  account: PortalAccount;
 }
 
-export function TenantShell({ children, tenantName }: TenantShellProps) {
+export function TenantShell({ children, account }: TenantShellProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   return (
@@ -23,7 +24,8 @@ export function TenantShell({ children, tenantName }: TenantShellProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           portal="tenant"
-          userName={tenantName}
+          account={account}
+          prefetchMobileRoutes
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed((previous) => !previous)}
         />
