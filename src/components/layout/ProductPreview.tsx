@@ -6,6 +6,7 @@ import {
   Users,
   CreditCard,
   WalletCards,
+  TrendingUp,
   BedDouble,
   BatteryFull,
   Menu,
@@ -15,7 +16,7 @@ import {
   Search,
 } from "lucide-react";
 import { BrandMark } from "./BrandMark";
-import { CollectionStatement, OccupancyOverview, ProgressLine } from "./OverviewMetrics";
+import { CollectionStatement, OccupancyOverview, ProgressLine, rupees } from "./OverviewMetrics";
 import { Indicator } from "../ui/motion";
 import { Popover, PopoverBoundary, PopoverClose, PopoverContent, PopoverTrigger } from "../ui/popover";
 
@@ -27,30 +28,45 @@ const tabs = [
   { title: "Payments", icon: CreditCard },
 ] as const;
 const menuViews = [
-  { title: "Expenses", icon: WalletCards },
+  { title: "My Properties", icon: Building2 },
   { title: "Occupancy", icon: BedDouble },
+  { title: "Expenses", icon: WalletCards },
+  { title: "Cash Flow", icon: TrendingUp },
 ] as const;
 type PreviewView = (typeof tabs | typeof menuViews)[number]["title"];
 
 const properties = [
-  { id: "sunny", name: "Sunny Boys Hostel & PG", occupiedBeds: 3, totalBeds: 16 },
-  { id: "sriram", name: "Sriram Hostel", occupiedBeds: 0, totalBeds: 24 },
+  {
+    id: "sunny", name: "Sunny Boys Hostel & PG", occupiedBeds: 3, totalBeds: 16,
+    occupiedFullRooms: 1, occupiedPartialRooms: 1, totalRooms: 8,
+  },
+  {
+    id: "sriram", name: "Sriram Hostel", occupiedBeds: 0, totalBeds: 24,
+    occupiedFullRooms: 0, occupiedPartialRooms: 0, totalRooms: 16,
+  },
 ];
 const occupancy = {
   occupiedBeds: 3,
   totalBeds: 40,
   vacantBeds: 37,
-  occupiedRooms: 3,
-  vacantRooms: 21,
+  occupiedFullRooms: 1,
+  occupiedPartialRooms: 1,
+  vacantRooms: 22,
   maintenanceRooms: 0,
   inactiveRooms: 0,
 };
 
 const residents = [
-  { name: "Sunny Ansari", room: "G01", rent: "₹3,500", status: "Rent Paid" },
-  { name: "Mithun Tyagi", room: "G01", rent: "₹5,000", status: "₹1,333 pending" },
-  { name: "Junaid Ahmad", room: "G04", rent: "₹2,500", status: "₹917 pending" },
+  { name: "Sunny Ansari", room: "G01", rent: 3500, status: "Rent Paid", joinDate: "2026-06-01" },
+  { name: "Mithun Tyagi", room: "G01", rent: 5000, status: "₹1,333 pending", joinDate: "2026-06-10" },
+  { name: "Junaid Ahmad", room: "G04", rent: 2500, status: "₹917 pending", joinDate: "2026-06-07" },
 ];
+const tenants = {
+  active: residents.length, pending: 0, moved_out: 0, rejected: 0,
+  recent: residents
+    .map((row) => ({ ...row, id: row.name, property: properties[0].name }))
+    .sort((a, b) => b.joinDate.localeCompare(a.joinDate)),
+};
 
 function PreviewList({ payments }: { payments: boolean }) {
   const [query, setQuery] = useState("");
@@ -91,9 +107,9 @@ function PreviewList({ payments }: { payments: boolean }) {
           </div>
           <span className="text-right">
             <span className={status === "Rent Paid" ? "text-success" : "text-warning"}>
-              {payments ? rent + " received" : status}
+              {payments ? rupees(rent) + " received" : status}
             </span>
-            <small>{payments ? "17 Jun 2026" : rent + " / month"}</small>
+            <small>{payments ? "17 Jun 2026" : rupees(rent) + " / month"}</small>
           </span>
         </div>
       ))}
@@ -151,6 +167,7 @@ export function ProductPreview() {
                     outstanding={5500}
                     expenses={800}
                     net={2700}
+                    onNavigate={setActive}
                   />
                 )}
                 {(active === "Dashboard" || active === "Occupancy") && (
@@ -158,8 +175,28 @@ export function ProductPreview() {
                     occupancy={occupancy}
                     properties={properties}
                     rate={8}
-                    tenants={3}
+                    tenants={active === "Dashboard" ? tenants : undefined}
+                    hasProperties
+                    onNavigate={setActive}
                   />
+                )}
+                {active === "My Properties" && properties.map((property) => (
+                  <div key={property.id} className="preview-list">
+                    <h3 className="flex items-center gap-2 font-medium">
+                      <Building2 className="size-4 text-primary" /> {property.name}
+                    </h3>
+                    <p className="mt-2 text-muted-foreground">
+                      {property.totalRooms} rooms · {property.occupiedBeds} / {property.totalBeds} beds occupied
+                    </p>
+                  </div>
+                ))}
+                {active === "Cash Flow" && (
+                  <div className="preview-expenses">
+                    <h3 className="font-medium">Net Cash Flow · Jun 2026</h3>
+                    <strong>₹2,700</strong>
+                    <div className="overview-heading">Rent collected <span>₹3,500</span></div>
+                    <div className="overview-heading">Expenses <span>−₹800</span></div>
+                  </div>
                 )}
                 {(active === "Tenants" || active === "Payments") && (
                   <PreviewList payments={active === "Payments"} />

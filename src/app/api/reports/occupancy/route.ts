@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { getRoomOccupancyState } from "../../../../lib/room-occupancy";
 
 type SupabaseResponse<T> = { data: T | null; error: unknown };
 type OccupancyTenant = {
@@ -146,18 +147,6 @@ export async function GET(req: NextRequest) {
   const occupiedBeds = activeTenants.length;
   const vacancyRate =
     totalBeds > 0 ? Math.round(((totalBeds - occupiedBeds) / totalBeds) * 100) : 0;
-
-  function getRoomOccupancyState(
-    status: string,
-    activeCount: number,
-    capacity: number,
-  ) {
-    if (status === "inactive") return "inactive";
-    if (status === "maintenance") return "maintenance";
-    if (activeCount <= 0) return "vacant";
-    if (activeCount >= capacity) return "occupied_full";
-    return "occupied_partial";
-  }
 
   const tenantCountByRoom = new Map<string, number>();
   for (const tenant of activeTenants) {

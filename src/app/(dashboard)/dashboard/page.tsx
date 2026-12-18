@@ -2,7 +2,7 @@ import { CollectionStatement, OccupancyOverview } from "../../../components/layo
 import Link from "next/link";
 import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
-import { Building2, ArrowRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
+import { Building2, ArrowRight, ChevronRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
 import { getOwnerAccount } from "../../../lib/auth";
 import { getAuthenticatedUser } from "../../../lib/supabase/server";
 import { readAllPages, readPages } from "../../../lib/supabase/read-all-pages";
@@ -22,26 +22,6 @@ function formatDateToLocalISO(date: Date) {
   ).padStart(2, "0")}`;
 }
 
-type OccupancySummary = {
-  totalRooms: number;
-  occupiedRooms: number;
-  vacantRooms: number;
-  maintenanceRooms: number;
-  inactiveRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-};
-
-type HostelOccupancyRow = {
-  id: string;
-  name: string;
-  totalRooms: number;
-  occupiedRooms: number;
-  totalBeds: number;
-  occupiedBeds: number;
-};
-
 export default async function DashboardPage() {
   const user = await getAuthenticatedUser();
   const admin = createAdminClient();
@@ -56,24 +36,13 @@ export default async function DashboardPage() {
   let openMaintenanceCount = 0;
   let thisMonthExpenseTotal = 0;
   let thisMonthRentPaid = 0;
-  let activeTenantsCount = 0;
   let thisMonthRevenueExpected = 0;
   let currentPlan = "free";
   let subscriptionStatus = "free";
   let subscriptionEndsAt: string | null = null;
   let subscriptionStatusLabel = "Active";
   let previousPlanExpiredNote: string | null = null;
-  const occupancySummary: OccupancySummary = {
-    totalRooms: 0,
-    occupiedRooms: 0,
-    vacantRooms: 0,
-    maintenanceRooms: 0,
-    inactiveRooms: 0,
-    totalBeds: 0,
-    occupiedBeds: 0,
-    vacantBeds: 0,
-  };
-  let hostelOccupancy: HostelOccupancyRow[] = [];
+  let overview = summarizeDashboardOccupancy([], [], []);
   const now = new Date();
   const monthStart = formatDateToLocalISO(new Date(now.getFullYear(), now.getMonth(), 1));
   const monthEnd = formatDateToLocalISO(new Date(now.getFullYear(), now.getMonth() + 1, 0));
@@ -151,7 +120,7 @@ export default async function DashboardPage() {
           const residentsQuery = admin
             .from("tenants")
             .select(
-              "id, hostel_id, room_id, status, agreed_rent_amount, join_date, rent_start_date, move_out_date",
+              "id, full_name, hostel_id, room_id, status, agreed_rent_amount, join_date, rent_start_date, move_out_date",
             )
             .eq("owner_id", owner.id)
             .in("hostel_id", hostelIds)
@@ -160,7 +129,7 @@ export default async function DashboardPage() {
           const residents = readAllPages((from, to) => residentsQuery.range(from, to));
           const roomsQuery = admin
             .from("rooms")
-            .select("id, hostel_id, capacity, status")
+            .select("id, hostel_id, room_number, capacity, status")
             .in("hostel_id", hostelIds)
             .is("deleted_at", null)
             .order("id");
@@ -219,25 +188,7 @@ export default async function DashboardPage() {
             setupProperty = { id: firstHostel.id, name: firstHostel.name };
           }
 
-          activeTenantsCount = occupancy.activeTenants;
-          for (const row of occupancy.properties) {
-            occupancySummary.totalRooms += row.totalRooms;
-            occupancySummary.occupiedRooms += row.occupiedRooms;
-            occupancySummary.vacantRooms += row.vacantRooms;
-            occupancySummary.maintenanceRooms += row.maintenanceRooms;
-            occupancySummary.inactiveRooms += row.inactiveRooms;
-            occupancySummary.totalBeds += row.totalBeds;
-            occupancySummary.occupiedBeds += row.occupiedBeds;
-          }
-          occupancySummary.vacantBeds = Math.max(
-            occupancySummary.totalBeds - occupancySummary.occupiedBeds,
-            0,
-          );
-          hostelOccupancy = occupancy.properties.sort((a, b) => {
-            const aRate = a.totalBeds > 0 ? a.occupiedBeds / a.totalBeds : 0;
-            const bRate = b.totalBeds > 0 ? b.occupiedBeds / b.totalBeds : 0;
-            return bRate - aRate;
-          });
+          overview = occupancy;
 
           openMaintenanceCount = maintenanceResult.count ?? 0;
 
@@ -253,6 +204,7 @@ export default async function DashboardPage() {
   }
 
   const thisMonthNetCash = thisMonthRentPaid - thisMonthExpenseTotal;
+  const occupancySummary = overview.summary;
   const bedOccupancyRate =
     occupancySummary.totalBeds > 0
       ? Math.round((occupancySummary.occupiedBeds / occupancySummary.totalBeds) * 100)
@@ -430,22 +382,10 @@ export default async function DashboardPage() {
       />
       <OccupancyOverview
         occupancy={occupancySummary}
-        properties={hostelOccupancy}
+        properties={overview.properties}
         rate={bedOccupancyRate}
-        tenants={activeTenantsCount}
-        action={
-          hasProperties ? (
-            <Button asChild variant="ghost" size="sm" className="px-2 text-primary">
-              <Link href="/hostels">
-                Open Room Setup <ArrowRight />
-              </Link>
-            </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No rooms available yet. Complete property setup to view occupancy.
-            </p>
-          )
-        }
+        tenants={overview.tenants}
+        hasProperties={hasProperties}
       />
 
       <Card className="subscription-strip px-4 py-3">
@@ -455,7 +395,9 @@ export default async function DashboardPage() {
               <Building2 className="h-4 w-4 text-primary" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">Subscription</p>
+              <Link href="/subscriptions" className="overview-link text-sm font-semibold">
+                Subscription <ChevronRight aria-hidden="true" />
+              </Link>
             </div>
           </div>
 
@@ -485,12 +427,8 @@ export default async function DashboardPage() {
           </div>
 
           <div className="shrink-0">
-            <Link
-              href="/subscriptions"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-[13px] font-medium text-accent-foreground hover:bg-primary/15"
-            >
-              Manage
-              <ArrowRight className="ml-2 h-4 w-4" />
+            <Link href="/subscriptions" className="overview-action">
+              Manage <ChevronRight aria-hidden="true" />
             </Link>
           </div>
         </div>

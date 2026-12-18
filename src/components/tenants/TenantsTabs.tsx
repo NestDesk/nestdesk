@@ -1,17 +1,19 @@
 import { Indicator } from "../ui/motion";
-import { BarChart3, UsersRound } from "lucide-react";
+import { BarChart3, RotateCcw, UsersRound } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 type TenantsTabsProps = {
+  total?: number;
+  onReset?: () => void;
   activeTab: "tenants" | "summary";
   onTabChange: (tab: "tenants" | "summary") => void;
 };
 
-export function TenantsTabs({ activeTab, onTabChange }: TenantsTabsProps) {
+export function TenantsTabs({ activeTab, onTabChange, total, onReset }: TenantsTabsProps) {
   return (
-    <div className="border-b border-border/70">
+    <div className="directory-tabs flex items-center justify-between gap-2 border-b">
       <div
-        className="flex  gap-5 sm:justify-start sm:gap-7"
+        className="flex gap-4 sm:gap-7"
         role="tablist"
         aria-label="Tenant views"
         onKeyDown={(event) => {
@@ -79,6 +81,23 @@ export function TenantsTabs({ activeTab, onTabChange }: TenantsTabsProps) {
           Summary
         </button>
       </div>
+      {activeTab === "tenants" && (
+        <div className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
+          <span role="status" aria-atomic="true">
+            {total != null && `${total.toLocaleString("en-IN")} ${total === 1 ? "tenant" : "tenants"}`}
+          </span>
+          {onReset && (
+            <button
+              type="button"
+              className="inline-flex min-h-9 items-center gap-1 rounded-md px-1.5 font-medium text-primary hover:bg-accent"
+              onClick={onReset}
+              aria-label="Reset tenant search, filters and sorting"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" /> Reset
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

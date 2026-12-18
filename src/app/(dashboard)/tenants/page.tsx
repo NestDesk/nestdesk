@@ -1,18 +1,11 @@
 "use client";
 
-import { PortalLoading } from "../../../components/ui/portal-loading";
-
-import { AnimatePresence, Expansion, ListCard } from "../../../components/ui/motion";
-
+import "./tenants.css";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateInIndia } from "../../../lib/date";
 import {
-  Building2,
   Camera,
-  ChevronRight,
-  History,
-  Wallet,
   CheckCircle2,
   FileImage,
   IndianRupee,
@@ -26,8 +19,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "../../../components/ui/badge";
+import { PortalLoading } from "../../../components/ui/portal-loading";
 import { Button } from "../../../components/ui/button";
-import { CardContent } from "../../../components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -41,11 +34,12 @@ import { Label } from "../../../components/ui/label";
 import {
   RecordPaymentModal,
 } from "../../../components/payments/RecordPaymentModal";
-import { calculateDirectoryCoverage, toISODate } from "../../../lib/tenant-directory";
+import { compareRoomNumbers, DEFAULT_TENANT_SORT, toISODate } from "../../../lib/tenant-directory";
 import { printInvoice } from "../../../lib/invoice";
 import { cn } from "../../../lib/utils";
 import { processImageForUpload, type UploadDocType } from "../../../lib/image-upload";
 import { TenantsSearchToolbar } from "../../../components/tenants/TenantsSearchToolbar";
+import { TenantDirectory } from "../../../components/tenants/TenantDirectory";
 import { TenantPaymentHistoryDialog } from "../../../components/tenants/TenantPaymentHistoryDialog";
 import { TenantPendingInfoDialog } from "../../../components/tenants/TenantPendingInfoDialog";
 import { TenantsSummary } from "../../../components/tenants/TenantsSummary";
@@ -53,46 +47,13 @@ import { TenantsTabs } from "../../../components/tenants/TenantsTabs";
 import { STATUS_OPTIONS } from "../../../components/tenants/tenant-constants";
 import type {
   HostelSummary,
+  TenantRow,
+  RoomSummary,
   PaymentHistoryItem,
   TenantSortOption,
   TenantPaymentCoverage,
   TenantStatus,
 } from "../../../components/tenants/tenant-types";
-
-type TenantRow = {
-  id: string;
-  hostel_id: string;
-  hostel_name: string;
-  hostel_location: string | null;
-  room_id: string | null;
-  room_number: string | null;
-  full_name: string;
-  email: string | null;
-  phone: string | null;
-  status: TenantStatus;
-  first_activated_at: string | null;
-  profile_photo_url?: string | null;
-  has_profile_photo?: boolean;
-  profile_completion_percentage: number;
-  agreed_rent_amount: number | null;
-  security_deposit: number | null;
-  security_deposit_returned: number | null;
-  join_date: string | null;
-  rent_start_date: string | null;
-  move_out_date: string | null;
-  covered_till: string | null;
-  coverageUnavailable?: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-type RoomSummary = {
-  id: string;
-  room_number: string;
-  status: string;
-  capacity: number;
-  occupancy: number;
-};
 
 type TenantsResponse = {
   tenants: TenantRow[];
@@ -184,20 +145,6 @@ const STATUS_CHIP_CLASS: Record<TenantStatus, string> = {
     "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
 };
 
-const AVATAR_BG: Record<TenantStatus, string> = {
-  pending: "bg-amber-800",
-  active: "bg-teal-800",
-  moved_out: "bg-slate-600",
-  rejected: "bg-rose-700",
-};
-
-const AVATAR_STATUS_DOT: Record<TenantStatus, string> = {
-  pending: "bg-amber-500",
-  active: "bg-emerald-500",
-  moved_out: "bg-slate-500",
-  rejected: "bg-rose-500",
-};
-
 function normalizePhone(value: string) {
   const digits = value.replace(/\D/g, "");
   const withoutCountryCode =
@@ -231,24 +178,6 @@ function formatDate(date: string | null) {
 
 function statusLabel(status: TenantStatus) {
   return status.replace("_", " ");
-}
-
-function formatCurrency(amount: number | null) {
-  if (!amount || amount <= 0) {
-    return "-";
-  }
-
-  return new Intl.NumberFormat("en-IN", {
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function formatAmount(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(n);
 }
 
 const TENANTS_PER_PAGE = 10;
@@ -315,7 +244,7 @@ export default function OwnerTenantsPage() {
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<
     "all" | "paid" | "pending"
   >("all");
-  const [sortOption, setSortOption] = useState<TenantSortOption>("room_number");
+  const [sortOption, setSortOption] = useState<TenantSortOption>(DEFAULT_TENANT_SORT);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [revision, refresh] = useState(0);
@@ -384,9 +313,22 @@ export default function OwnerTenantsPage() {
   const [pendingInfoDetail, setPendingInfoDetail] =
     useState<TenantPaymentCoverage | null>(null);
 
-  const paymentCoverageByTenant = useMemo(() => {
-    return calculateDirectoryCoverage(tenants.filter((tenant) => !tenant.coverageUnavailable), toISODate(new Date()));
-  }, [tenants]);
+  const changedSettings = [
+    statusFilter !== "active",
+    hostelFilter !== "all",
+    paymentStatusFilter !== "all",
+    sortOption !== DEFAULT_TENANT_SORT,
+  ].filter(Boolean).length;
+  const canReset = searchQuery !== "" || changedSettings > 0;
+
+  function resetDirectory() {
+    setSearchQuery("");
+    setStatusFilter("active");
+    setHostelFilter("all");
+    setPaymentStatusFilter("all");
+    setSortOption(DEFAULT_TENANT_SORT);
+    document.getElementById("tenant-search")?.focus();
+  }
 
   const trimmedSearchQuery = searchQuery.trim();
   const query = new URLSearchParams(activeTab === "summary" ? { view: "summary" } : {
@@ -487,7 +429,7 @@ export default function OwnerTenantsPage() {
     if (!target || !hasMore || loadingMore || moreError || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadTenants(page + 1);
-    }, { root: target.closest("main") });
+    }, { root: target.closest("main"), rootMargin: "0px 0px 150px" });
     observer.observe(target);
     return () => observer.disconnect();
   }, [hasMore, loadingMore, loadTenants, moreError, page]);
@@ -564,13 +506,11 @@ export default function OwnerTenantsPage() {
     currentRoomId: string | null = null,
   ) {
     const allRooms = roomsByHostel[hostelId] ?? [];
-    return allRooms.sort((a, b) => {
+    return [...allRooms].sort((a, b) => {
       // Current room first, then sort by room number in ascending order
       if (a.id === currentRoomId) return -1;
       if (b.id === currentRoomId) return 1;
-      const aNum = parseInt(a.room_number) || 0;
-      const bNum = parseInt(b.room_number) || 0;
-      return aNum - bNum;
+      return compareRoomNumbers(a.room_number, b.room_number);
     });
   }
 
@@ -1066,7 +1006,12 @@ export default function OwnerTenantsPage() {
 
   return (
     <div className="space-y-4">
-      <TenantsTabs activeTab={activeTab} onTabChange={setActiveTab} />
+      <TenantsTabs
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        total={initialStatus === "ready" ? total : undefined}
+        onReset={canReset ? resetDirectory : undefined}
+      />
 
       {activeTab === "summary" && initialStatus === "error" ? (
         <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
@@ -1087,6 +1032,7 @@ export default function OwnerTenantsPage() {
         >
           <TenantsSearchToolbar
             searchQuery={searchQuery}
+            changedSettings={changedSettings}
             statusFilter={statusFilter}
             hostelFilter={hostelFilter}
             paymentStatusFilter={paymentStatusFilter}
@@ -1097,131 +1043,45 @@ export default function OwnerTenantsPage() {
             onHostelChange={setHostelFilter}
             onPaymentStatusChange={setPaymentStatusFilter}
             onSortChange={setSortOption}
-            onClear={() => {
-              setSearchQuery("");
-              setStatusFilter("active");
-              setHostelFilter("all");
-              setPaymentStatusFilter("all");
-              setSortOption("none");
-            }}
           />
 
-      {initialStatus === "loading" ? (
-        <PortalLoading layout="tenants" />
-      ) : initialStatus === "error" ? (
-        <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
-      ) : tenants.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <User className="h-8 w-8 text-muted-foreground/40" />
-          <p className="text-sm font-medium text-muted-foreground">
-            No tenants found
-          </p>
-          <p className="text-xs text-muted-foreground/70">
-            Try adjusting your search or filters.
-          </p>
-        </div>
-      ) : (
-        <div className="directory-results space-y-2.5">
-          <AnimatePresence>
-          {tenants.map((tenant, index) => {
-            const isEditing = editingId === tenant.id;
-            const draft = drafts[tenant.id];
-            const coverage = paymentCoverageByTenant[tenant.id];
-            const photoUrl = tenant.profile_photo_url ?? (tenant.has_profile_photo ? profilePhotos[tenant.id] : undefined);
-            const initials = tenant.full_name
-              .split(" ")
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join("")
-              .toUpperCase();
-
-            return (
-              <ListCard
-                index={index}
-                key={tenant.id}
-                className={cn(
-                  "tenant-record overflow-hidden rounded-2xl border transition-shadow duration-150",
-                  isEditing
-                    ? "border-primary/30 shadow-md shadow-primary/5"
-                    : "border-border/70 hover:border-border hover:shadow-sm",
-                )}
-              >
-                <CardContent className="p-0">
-                  <div className="directory-row">
-                    <button type="button" className="directory-identity" onClick={() => openReview(tenant)}
-                      aria-label={`Open ${tenant.full_name} profile review`}>
-                      <span className="relative shrink-0">
-                        {photoUrl ? (
-                          <Image src={photoUrl} alt="" width={44} height={44} className="size-11 rounded-full object-cover" />
-                        ) : (
-                          <span className={cn("grid size-11 place-items-center rounded-full text-sm font-semibold text-white", AVATAR_BG[tenant.status])}>
-                            {initials}
-                          </span>
-                        )}
-                        <span className={cn("absolute bottom-0 right-0 size-3 rounded-full border-2 border-card", AVATAR_STATUS_DOT[tenant.status])} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold">{tenant.full_name}</span>
-                        <span className="block break-all text-xs text-muted-foreground">{tenant.email ?? "No email on file"}</span>
-                        {tenant.phone && <span className="block text-xs text-muted-foreground">{tenant.phone}</span>}
-                      </span>
-                      <span className="ml-auto inline-flex shrink-0 items-center text-xs font-medium text-primary">
-                        {tenant.status === "pending" && "Review"}<ChevronRight className="size-4" />
-                      </span>
-                    </button>
-
-                    <div className="directory-stay">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                        {tenant.room_number && <strong className="font-semibold">Room {tenant.room_number}</strong>}
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                          <Building2 className="size-3.5 shrink-0" />{tenant.hostel_name}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className={cn("rounded-full border px-2 py-0.5 font-medium capitalize", STATUS_CHIP_CLASS[tenant.status])}>
-                          {statusLabel(tenant.status)}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {tenant.status === "active" ? "KYC done" : `Profile ${tenant.profile_completion_percentage}%`}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="directory-rent">
-                      {tenant.agreed_rent_amount ? (
-                        <span className="inline-flex items-center text-sm font-semibold">
-                          <IndianRupee className="size-3.5" />{formatCurrency(tenant.agreed_rent_amount)}
-                          <span className="ml-1 text-xs font-normal text-muted-foreground">/mo</span>
-                        </span>
-                      ) : null}
-                      {coverage && (
-                        <button type="button" onClick={() => openPendingInfo(tenant, coverage)}
-                          className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-medium",
-                            coverage.status === "paid" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
-                          {coverage.status === "paid" ? "Rent Paid" : `Pending today · ${formatAmount(coverage.pendingAmount)}`}
-                          <ChevronRight className="size-3 shrink-0" />
-                        </button>
-                      )}
-                    </div>
-
-                    {!isEditing && (
-                      <div className="directory-actions">
-                        <Button type="button" size="sm" variant="outline" onClick={() => startEdit(tenant)}>Manage</Button>
-                        <Button type="button" size="sm" variant={tenant.status === "active" ? "default" : "secondary"}
-                          onClick={() => openRecordPayment(tenant)} disabled={tenant.status !== "active"}
-                          title={tenant.status !== "active" ? "Tenant must be active to record payments" : "Record a payment"}>
-                          <Wallet />Add Payment
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => openPaymentHistory(tenant)} title="View payment history">
-                          <History />History
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* ── Manage panel ── */}
-                  <Expansion open={!!(isEditing && draft)}>
-                  {isEditing && draft ? (
+          {initialStatus === "loading" ? (
+            <div role="status" aria-label="Loading tenants" className="grid gap-3">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="h-28 rounded-xl border bg-card">
+                  <div className="h-10 border-b bg-muted/70" />
+                  <div className="mx-4 mt-4 h-9 w-1/3 rounded-lg bg-muted" />
+                </div>
+              ))}
+            </div>
+          ) : initialStatus === "error" ? (
+            <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
+          ) : tenants.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-center">
+              <User className="size-6 text-muted-foreground" aria-hidden="true" />
+              <p className="text-sm font-medium">No tenants found</p>
+              {canReset ? (
+                <Button type="button" size="sm" variant="outline" onClick={resetDirectory}>Reset search and filters</Button>
+              ) : (
+                <Button type="button" size="sm" variant="outline" onClick={() => setStatusFilter("all")}>Show all statuses</Button>
+              )}
+            </div>
+          ) : (
+            <TenantDirectory
+              tenants={tenants}
+              roomsByHostel={roomsByHostel}
+              profilePhotos={profilePhotos}
+              sortOption={sortOption}
+              editingId={editingId}
+              onReview={openReview}
+              onManage={(tenant) => editingId === tenant.id ? cancelEdit() : startEdit(tenant)}
+              onPayment={openRecordPayment}
+              onHistory={openPaymentHistory}
+              onCoverage={openPendingInfo}
+              renderEditor={(tenant) => {
+                const draft = drafts[tenant.id];
+                if (!draft) return null;
+                return (
                     <div className="relative border-t border-border bg-muted/60 px-4 pb-5 pt-4 sm:pr-14">
                       <Button
                         type="button"
@@ -1297,7 +1157,7 @@ export default function OwnerTenantsPage() {
                               <span className="ml-1 text-rose-500">*</span>
                             </Label>
                             <select
-                              id={`room-${tenant.id}  `}
+                              id={`room-${tenant.id}`}
                               className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                               value={draft.roomId ?? ""}
                               disabled={
@@ -1313,12 +1173,7 @@ export default function OwnerTenantsPage() {
                               }
                             >
                               <option value="">Select a room</option>
-                              {(roomsByHostel[tenant.hostel_id] ?? [])
-                                .sort((a, b) => {
-                                  const aNum = parseInt(a.room_number) || 0;
-                                  const bNum = parseInt(b.room_number) || 0;
-                                  return aNum - bNum;
-                                })
+                              {allRoomsForHostel(tenant.hostel_id)
                                 .map((room) => {
                                   const available =
                                     room.capacity - room.occupancy;
@@ -1588,13 +1443,10 @@ export default function OwnerTenantsPage() {
                         </div>
                       </div>
                     </div>
-                  ) : null}
-                  </Expansion>
-                </CardContent>
-              </ListCard>
-            );
-          })}
-          </AnimatePresence>
+                );
+              }}
+            />
+          )}
           {hasMore ? (
             <div ref={loadMoreRef} className="flex min-h-8 justify-center py-4">
               <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -1617,9 +1469,6 @@ export default function OwnerTenantsPage() {
               )}
             </div>
           ) : null}
-        </div>
-      )}
-
         </div>
       )}
 

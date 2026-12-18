@@ -11,24 +11,41 @@
   border: 1px solid hsl(var(--brand) / .32);
   box-shadow: var(--shadow-soft);
 }
-.statement-period,.statement-period > *,.statement-balance,.cash-flow dt {
+.statement-period,.statement-period > *,.statement-amounts,.statement-balance,.cash-flow dt {
   display: flex; align-items: center; gap: .45rem;
 }
-.statement-period,.statement-balance { width: 100%; justify-content: space-between; flex-wrap: wrap; }
-.statement-period h3,.cash-flow dt { font-size: .85rem; font-weight: 510; letter-spacing: -.015em; }
+.statement-period,.statement-amounts,.statement-balance { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+.statement-period h3,.cash-flow dt { font-size: .9rem; font-weight: 570; letter-spacing: -.015em; }
 .statement-period svg,.cash-flow dt svg { width: 1rem; height: 1rem; color: hsl(var(--primary)); flex-shrink: 0; }
-.statement-period span,.statement-balance,.outstanding-value { font-size: .76rem; color: hsl(var(--muted-foreground)); }
+.statement-period span,.statement-balance { font-size: .76rem; color: hsl(var(--muted-foreground)); }
 .statement-period span svg { color: inherit; }
+.overview-link,.overview-action {
+  display: inline-flex; align-items: center; gap: .4rem; text-align: left; line-height: 1.35;
+}
+.overview-link { min-height: 2rem; margin-block: -.25rem; border-radius: .35rem; }
+.overview-link:hover { color: hsl(var(--primary)); }
+.overview-link > svg,.overview-action > svg { flex: none; width: 1rem; height: 1rem; color: hsl(var(--primary)); }
+.overview-link > svg:last-child { width: .95rem; height: .95rem; margin-left: -.15rem; }
+.overview-action {
+  min-height: 2.25rem; border-radius: 2rem; padding: 0 .75rem; font-size: .8125rem; font-weight: 500;
+  background: hsl(var(--accent)); color: hsl(var(--accent-foreground));
+}
+.overview-action:hover { background: hsl(var(--primary) / .15); }
+.statement-amounts { margin-top: .45rem; }
 .received-value {
-  color: hsl(var(--foreground)); margin-top: .45rem;
+  color: hsl(var(--foreground));
   font-size: clamp(1.45rem,2.75cqw,1.95rem); line-height: 1.18; font-weight: 615; letter-spacing: -.055em;
 }
 .rent-reconciliation .progress-line { width: 100%; height: 6px; margin: .65rem 0 .1rem; }
 .statement-balance { gap: 0 .4rem; font-variant-numeric: tabular-nums; }
 .statement-balance > span { color: hsl(var(--primary)); font-weight: 510; }
-.outstanding-value { min-height: 1.6rem; color: hsl(var(--foreground)); }
+.expected-value { font-size: .94rem; font-weight: 580; color: hsl(var(--foreground)); }
+.outstanding-value {
+  margin-left: auto; padding: .3rem .55rem; text-align: right;
+  font-size: 1rem; line-height: 1.2; font-weight: 620;
+}
 .cash-flow > div { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); box-shadow: var(--shadow-soft); }
-.cash-flow dt { color: hsl(var(--muted-foreground)); }
+.cash-flow dt { color: hsl(var(--foreground)); }
 .cash-flow dd { max-width: 100%; }
 .cash-flow dd:nth-child(2) { font-size: clamp(1.45rem,2.75cqw,1.95rem); font-weight: 610; letter-spacing: -.048em; margin: .45rem 0; line-height: 1.18; }
 .cash-flow dd:last-child { font-size: .76rem; color: hsl(var(--muted-foreground)); }
@@ -41,10 +58,14 @@
   .cash-flow dt { font-size: .78rem; }
 }
 @container (max-width: 22rem) {
-  .statement-period span,.statement-balance,.cash-flow dd:last-child,.outstanding-value { font-size: .69rem; }
+  .statement-period span,.statement-balance,.cash-flow dd:last-child { font-size: .69rem; }
+  .statement-period h3 { font-size: .82rem; }
+  .expected-value { font-size: .85rem; }
+  .outstanding-value { font-size: .9rem; }
   .statement-period span svg { display: none; }
   .cash-flow > div { padding: .72rem; }
-  .cash-flow dt { gap: .25rem; font-size: .73rem; }
+  .cash-flow dt { font-size: .73rem; }
+  .cash-flow .overview-link { gap: .25rem; }
   .cash-flow dt svg { width: .85rem; }
   .cash-flow dd:nth-child(2) { font-size: 1.12rem; }
 }
@@ -52,7 +73,7 @@
 .owner-overview,.occupancy-grid { display: grid; gap: 1rem; min-width: 0; }
 .owner-overview { grid-template-columns: minmax(0,1fr); }
 .overview-prompt:empty { display: none; }
-.occupancy-grid { grid-template-columns: 1fr 1.08fr; }
+.occupancy-grid { grid-template-columns: 1.25fr 1fr 1fr; }
 .occupancy-grid > section {
   min-width: 0; border: 1px solid hsl(var(--border)); border-radius: .9rem;
   padding: 1.2rem; background: hsl(var(--card)); box-shadow: var(--shadow-soft);
@@ -71,15 +92,16 @@
 .overview-heading,.occupancy-foot,.occupancy-chart dl > div { justify-content: space-between; }
 .overview-heading > span:last-child { color: hsl(var(--muted-foreground)); font-size: .76rem; }
 .occupancy-grid h3 { font-size: .92rem; font-weight: 580; letter-spacing: -.028em; }
-.occupancy-chart { display: flex; align-items: center; gap: clamp(1.1rem,2.8cqw,2.2rem); margin-block: 1.35rem .25rem; }
+.occupancy-chart { display: flex; align-items: center; gap: clamp(1rem,1.8cqw,1.8rem); margin-block: 1.35rem .25rem; }
 .occupancy-chart dl { display: grid; gap: .65rem; flex: 1; font-size: .8rem; }
 .occupancy-chart dt { color: hsl(var(--muted-foreground)); }
 .occupancy-chart dd { font-weight: 560; }
 .occupancy-chart dt::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: hsl(var(--brand)); }
-.occupancy-chart dl div:nth-child(2) dt::before { background: hsl(var(--muted-foreground)); }
-.occupancy-chart dl div:nth-child(3) dt::before { background: #d88b50; }
-.occupancy-chart dl div:nth-child(4) dt::before { background: hsl(var(--input)); }
-.occupancy-ring { position: relative; display: grid; place-items: center; width: clamp(6rem,12cqw,9rem); aspect-ratio: 1; flex-shrink: 0; }
+.occupancy-chart dl div:nth-child(2) dt::before { background: #3b82f6; }
+.occupancy-chart dl div:nth-child(3) dt::before { background: hsl(var(--muted-foreground)); }
+.occupancy-chart dl div:nth-child(4) dt::before { background: #d88b50; }
+.occupancy-chart dl div:nth-child(5) dt::before { background: hsl(var(--input)); }
+.occupancy-ring { position: relative; display: grid; place-items: center; width: min(37%,9rem); aspect-ratio: 1; flex-shrink: 0; }
 .occupancy-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .occupancy-ring .value-info { position: relative; justify-content: center; gap: 0; font-size: clamp(1.25rem,2.3cqw,1.75rem); font-weight: 590; letter-spacing: -.055em; }
 .occupancy-ring .value-info > svg { position: absolute; top: 93%; width: .73rem; height: .73rem; }
@@ -89,6 +111,24 @@
 .property-progress { display: flex; flex-direction: column; gap: 1rem; font-size: .8rem; }
 .property-progress .progress-line { margin-top: .5rem; }
 .property-progress > div:nth-child(odd) .progress-line span { opacity: .76; }
+.tenant-counts {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem;
+  margin: .85rem 0; padding-bottom: .75rem; border-bottom: 1px solid hsl(var(--border));
+}
+.tenant-counts dt { font-size: .72rem; color: hsl(var(--muted-foreground)); }
+.tenant-counts dd { font-size: 1.12rem; font-weight: 600; }
+.tenant-counts > div:first-child dd { color: hsl(var(--primary)); }
+.tenant-overview li { font-size: .8rem; margin-top: .65rem; overflow-wrap: anywhere; }
+
+@container (max-width: 62rem) {
+  .occupancy-grid { grid-template-columns: 1fr 1fr; }
+  .occupancy-grid > :nth-child(3) { grid-column: 1 / -1; }
+}
+@container (46rem < width <= 62rem) {
+  .tenant-overview { display: grid; grid-template-columns: .8fr 1fr; column-gap: 2rem; align-items: start; }
+  .tenant-overview h3 { grid-column: 1; grid-row: 1; }
+  .tenant-counts { grid-column: 1; grid-row: 2; border: 0; padding: 0; }
+}
 
 @container (max-width: 46rem) {
   .occupancy-grid { grid-template-columns: minmax(0,1fr); gap: .85rem; }
@@ -109,4 +149,10 @@
 @container (max-width: 23rem) {
   .occupancy-chart { gap: .85rem; }
   .occupancy-chart dl { font-size: .72rem; }
+  .overview-action { padding-inline: .55rem; font-size: .75rem; gap: .25rem; }
+}
+@container (max-width: 17rem) {
+  .cash-flow .overview-link > svg:first-child { display: none; }
+  .tenant-counts { display: grid; grid-template-columns: 1fr 1fr; }
+  .occupancy-grid h3 { font-size: .85rem; }
 }

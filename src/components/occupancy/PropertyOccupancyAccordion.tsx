@@ -7,6 +7,7 @@ import { BedDouble, Building2, ChevronDown, Wrench } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { Card, CardTitle } from "../ui/card";
 import { cn } from "../../lib/utils";
+import { getRoomOccupancyState } from "../../lib/room-occupancy";
 
 type RoomStatus =
   | "vacant"
@@ -15,13 +16,6 @@ type RoomStatus =
   | "maintenance"
   | "inactive";
 type TenantStatus = "pending" | "active" | "moved_out" | "rejected";
-
-type RoomOccupancyState =
-  | "occupied_full"
-  | "occupied_partial"
-  | "vacant"
-  | "inactive"
-  | "maintenance";
 
 export type OccupancyTenant = {
   id: string;
@@ -61,18 +55,6 @@ export type OccupancyProperty = {
   vacantBeds: number;
   floors: OccupancyFloor[];
 };
-
-function getRoomOccupancyState(
-  status: RoomStatus,
-  occupiedCount: number,
-  capacity: number,
-): RoomOccupancyState {
-  if (status === "inactive") return "inactive";
-  if (status === "maintenance") return "maintenance";
-  if (occupiedCount <= 0) return "vacant";
-  if (occupiedCount >= capacity) return "occupied_full";
-  return "occupied_partial";
-}
 
 const STATE_STYLES = {
   occupied_full: {

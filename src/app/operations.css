@@ -31,25 +31,6 @@
   font-weight: 540;
 }
 
-/* The directory shows identity, assigned bed, payment coverage and lifecycle actions in one row. */
-.directory-controls { display: grid; gap: .65rem 1.5rem; align-items: center; grid-template-columns: minmax(0,1fr) auto; }
-.directory-status { display: flex; align-items: center; gap: .2rem; }
-.directory-status button {
-  flex-shrink: 0; min-height: 40px; padding: 0 .78rem; border-radius: .6rem;
-  font-size: .8rem; font-weight: 510; color: hsl(var(--muted-foreground));
-}
-.directory-status button:hover { background: hsl(var(--muted)); }
-.directory-status button[aria-pressed=true] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
-.directory-scope { grid-column: 1/-1; }
-.directory-row { display: grid; align-items: center; grid-template-columns: minmax(13rem,1.3fr) minmax(11rem,1fr) minmax(8rem,.9fr) auto; gap: 1rem; padding: .8rem 1rem; }
-.directory-identity { display: flex; align-items: center; gap: .8rem; min-width: 0; text-align: left; border-radius: .65rem; }
-.directory-identity:hover { color: hsl(var(--primary)); }
-.directory-stay,.directory-rent { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; min-width: 0; }
-.directory-rent:empty { display: none; }
-.directory-actions { display: flex; align-items: center; gap: .25rem; grid-column: -2/-1; }
-.directory-actions button { font-size: .78rem; padding-inline: .65rem; gap: .35rem; }
-.directory-actions button svg { width: .9rem; height: .9rem; }
-.tenant-record :where(button, a):focus-visible { outline-offset: 1px; }
 .tenant-matrix :is(td,th) { padding-inline: 1rem; }
 .tenant-matrix tbody th { font-weight: 550; text-align: left; color: hsl(var(--foreground)); font-size: .875rem; }
 .tenant-matrix tbody tr+tr th { border-top: 1px solid hsl(var(--border)); }
@@ -79,19 +60,7 @@
 .stay-rent .stay-amounts dd:nth-child(2) { font-size: clamp(1.25rem,2.5cqw,1.75rem); }
 .stay-rent .stay-amounts > div:first-child dd:nth-child(2) { color: hsl(var(--primary)); }
 .stay-rent:not(:has(.stay-amounts)) .stay-heading { margin: 0; }
-@container workspace (max-width: 62rem) {
-  .directory-row { grid-template-columns: minmax(11rem,1fr) minmax(9rem,1fr) minmax(8rem,1fr); gap: .8rem 1rem; }
-  .directory-actions { grid-column: 1/-1; justify-content: flex-end; border-top: 1px solid hsl(var(--border)); padding-top: .75rem; }
-}
 @container workspace (max-width: 47rem) {
-  .directory-controls { grid-template-columns: minmax(0,1fr); gap: .5rem; }
-  .directory-status { overflow-x: auto; scrollbar-width: none; justify-content: space-between; }
-  .directory-status button { padding-inline: .55rem; }
-  .directory-row { grid-template-columns: 1fr auto; gap: .85rem .5rem; }
-  .directory-identity { grid-column: 1/-1; }
-  .directory-rent { align-items: flex-end; max-width: 9rem; }
-  .directory-actions { padding: 0; border: 0; }
-  .directory-actions button { flex: 1; min-height: 40px; }
   .stay-columns { grid-template-columns: minmax(0,1fr); }
   .stay-home,.stay-columns,.stay-columns > div { gap: .8rem; }
   .stay-section { padding-block: .5rem .9rem; }
@@ -106,10 +75,6 @@
   .tenant-matrix tbody tr + tr { border-top: 1px solid hsl(var(--border)); }
 }
 @container workspace (max-width: 25rem) {
-  .directory-status button { font-size: .72rem; padding-inline: .42rem; }
-  .directory-row { padding: .8rem; }
-  .directory-actions button { font-size: .75rem; padding-inline: .5rem; }
-  .directory-actions button svg { display: none; }
   .stay-heading h2 { font-size: .86rem; }
   .stay-heading h2 svg,.stay-action svg:first-child:not(:only-child) { display: none; }
   .stay-amounts { gap: .6rem; }
@@ -135,12 +100,6 @@
   .request-summary > div { align-items: flex-start; gap: .5rem; padding: .85rem; }
   .request-summary .ml-auto { gap: .25rem; }
   .request-summary .ml-auto > div { font-size: .7rem; }
-}
-@container workspace (max-width: 22rem) {
-  .directory-status { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .15rem; }
-  .directory-status button { padding: .1rem; font-size: .69rem; }
-  .directory-rent { max-width: 7rem; }
-  .directory-actions button { padding-inline: .35rem; font-size: .72rem; }
 }
 
 .floor-rooms { grid-template-columns: repeat(auto-fill,minmax(min(100%,10rem),1fr)); }
@@ -228,5 +187,3 @@
 .light .plan-badge.text-amber-600 { color: hsl(var(--warning)); }
 .light .plan-badge.text-blue-600 { color: hsl(var(--info)); }
 .light .plan-badge.text-teal-600 { color: hsl(var(--primary)); }
-
-.directory-results .directory-row { scroll-margin-block: 1rem 6rem; }

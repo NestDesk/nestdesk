@@ -29,6 +29,7 @@ export function PortalLoading({ layout = "list" }: { layout?: Layout }) {
           <div className="occupancy-grid">
             <Skeleton className="h-64 rounded-2xl" />
             <Skeleton className="h-64 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
           </div>
           <Skeleton className="h-20 rounded-2xl" />
         </>

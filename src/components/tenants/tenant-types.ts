@@ -17,6 +17,7 @@ export type HostelSummary = {
 export type TenantSortOption =
   | "none"
   | "room_number"
+  | "name"
   | "join_date"
   | "profile_completion"
   | "rent_amount";
@@ -63,4 +64,39 @@ export type PaymentHistoryItem = {
   hostel_billing_address: string | null;
   hostel_gst_number: string | null;
   hostel_pan_number: string | null;
+};
+
+export type TenantRow = {
+  id: string;
+  hostel_id: string;
+  hostel_name: string;
+  hostel_location: string | null;
+  room_id: string | null;
+  room_number: string | null;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  status: TenantStatus;
+  first_activated_at: string | null;
+  profile_photo_url?: string | null;
+  has_profile_photo?: boolean;
+  profile_completion_percentage: number;
+  agreed_rent_amount: number | null;
+  security_deposit: number | null;
+  security_deposit_returned: number | null;
+  join_date: string | null;
+  rent_start_date: string | null;
+  move_out_date: string | null;
+  covered_till: string | null;
+  coverageUnavailable?: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RoomSummary = {
+  id: string;
+  room_number: string;
+  status: string;
+  capacity: number;
+  occupancy: number;
 };
