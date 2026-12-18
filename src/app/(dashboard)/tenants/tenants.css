@@ -1,83 +1,12 @@
-.directory-toolbar h3 { align-self: stretch; }
-#tenants-panel .directory-toolbar :is(input, select, h3 button) { min-height: 2.25rem; }
-#tenants-panel .directory-toolbar :is(input, select) { font-size: .8125rem; }
-@media (pointer: coarse) {
-  /* Keep focused fields at native text size to avoid mobile browser zoom. */
-  #tenants-panel .directory-toolbar :is(input, select):focus { font-size: 1rem; }
-  .directory-toolbar input::placeholder { font-size: .8125rem; }
-}
-.directory-controls {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr 1fr 1.2fr;
-  gap: .5rem;
-  font-size: .7rem;
-  font-weight: 540;
-  color: hsl(var(--muted-foreground));
-}
-.directory-field-icon {
-  pointer-events: none;
-  position: absolute;
-  left: .625rem;
-  top: 50%;
-  transform: translateY(-50%);
-  width: .875rem;
-  height: .875rem;
-}
-.directory-controls select {
-  display: block;
-  width: 100%;
-  height: 2.25rem;
-  appearance: none;
-  text-overflow: ellipsis;
-  border: 1px solid hsl(var(--input));
-  border-radius: .5rem;
-  padding-inline: .625rem 1.75rem;
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  font-weight: 450;
-  cursor: pointer;
-}
-.directory-controls .directory-field-icon + select { padding-left: 2rem; }
-.directory-controls select:hover { border-color: hsl(var(--primary) / .55); }
-@container workspace (max-width: 62rem) {
-  .directory-controls { gap: .375rem; }
-  .directory-controls label .directory-field-icon { display: none; }
-  .directory-controls .directory-field-icon + select { padding-left: .5625rem; }
-}
-@container workspace (max-width: 52rem) {
-  .directory-select { position: relative; }
-  .directory-select > :first-child {
-    position: absolute;
-    pointer-events: none;
-    top: .1875rem;
-    left: .5625rem;
-    z-index: 1;
-    font-size: .65625rem;
-    line-height: 1.25;
-  }
-  .directory-select > :last-child { margin-top: 0; }
-  .directory-select select {
-    height: 2.5625rem;
-    padding-top: .75rem;
-    padding-inline: .5625rem 1.625rem;
-  }
-}
 @container workspace (max-width: 37rem) {
-  .directory-toolbar h3 button { padding-inline: .5rem; }
-  .directory-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .directory-tabs + #tenants-panel { margin-top: .65rem; }
 }
 @container workspace (max-width: 24rem) {
-  .directory-toolbar .lucide-sliders-horizontal { display: none; }
   .directory-tabs [role=tablist] { gap: .5rem; }
   .directory-tabs [role=tab] svg { display: none; }
   .directory-tabs > :last-child { gap: .25rem; }
 }
 @container workspace (max-width: 21rem) {
-  .directory-toolbar .directory-field-icon { left: .5rem; }
-  .directory-toolbar input { padding-left: 1.8rem; }
-  .directory-controls .directory-select select { padding-left: .5rem; }
-  .directory-select > :first-child { left: .5rem; }
   .directory-tabs > :last-child button svg { display: none; }
 }
 

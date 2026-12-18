@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Download, FileDown, Loader2, Pencil, Plus, Receipt, Trash2, WalletCards } from "lucide-react";
+import "./payments.css";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpDown, Building2, CalendarDays, Download, FileDown, Loader2, Pencil, Plus, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
 import {
@@ -13,13 +14,16 @@ import {
 import { Input } from "../../../components/ui/input";
 import { PaymentCustomDates, type PaymentDateRange } from "../../../components/payments/PaymentCustomDates";
 import { PaymentDialog } from "../../../components/payments/PaymentDialog";
-import { PaymentSelect, PaymentsFilters } from "../../../components/payments/PaymentsFilters";
+import { DirectorySelect, DirectoryToolbar } from "../../../components/ui/DirectoryToolbar";
+import { ValueInfo } from "../../../components/ui/value-info";
+import { PaymentSelect } from "../../../components/payments/PaymentsFilters";
 import { PaymentStatusBadge, PaymentsHistory, paymentSorts, type PaymentRow } from "../../../components/payments/PaymentsHistory";
 import { PaymentsSummary, type PaymentSummaryData } from "../../../components/payments/PaymentsSummary";
 import { PaymentsTabs, type PaymentsView } from "../../../components/payments/PaymentsTabs";
-import { PaymentsLedger, type PaymentLedgerRow } from "../../../components/payments/PaymentsLedger";
+import type { PaymentLedgerRow } from "../../../lib/payment-ledger";
+import { LedgerTotals, PaymentsLedger, ledgerSorts, selectLedger, type LedgerSort, type LedgerStatus } from "../../../components/payments/PaymentsLedger";
 import { PaymentsLedgerSkeleton } from "../../../components/payments/PaymentsLedgerSkeleton";
-import { formatDateInIndia, toIndianDateString } from "../../../lib/date";
+import { formatDateInIndia, getMonthRange, toIndianDateString } from "../../../lib/date";
 import { printInvoice } from "../../../lib/invoice";
 
 type PaymentMethodTotal = {
@@ -68,6 +72,7 @@ const VIEW_LABEL: Record<PaymentsView, string> = {
 type PaymentResponse = {
   payments?: PaymentRow[];
   ledger?: PaymentLedgerRow[];
+  monthStart?: string;
   methods?: PaymentMethodTotal[];
   total?: number;
   hostels: HostelOption[];
@@ -75,19 +80,11 @@ type PaymentResponse = {
 
 const DEFAULT_PERIOD: PeriodFilter = { preset: "this-month" };
 
-function formatAmount(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
-  }).format(n);
-}
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const rupeesWithPaise = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
-function getMonthRange(offset = 0, month = toIndianDateString().slice(0, 7)): PaymentDateRange {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const first = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
-  const last = new Date(Date.UTC(year, monthNumber + offset, 0));
-  return { from: toIndianDateString(first), to: toIndianDateString(last) };
+function formatAmount(n: number) {
+  return (Number.isInteger(n) ? rupees : rupeesWithPaise).format(n);
 }
 
 function formatBillingPeriod(payment: PaymentRow) {
@@ -180,10 +177,10 @@ export default function OwnerPaymentsPage() {
   const [historySearch, setHistorySearch] = useState("");
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | PaymentStatus>("all");
-  const [attention, setAttention] = useState("all");
+  const [ledgerStatus, setLedgerStatus] = useState<LedgerStatus>("all");
+  const [ledgerSort, setLedgerSort] = useState<LedgerSort>("room");
   const [historyPeriod, setHistoryPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
   const [summaryPeriod, setSummaryPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
-  const [ledgerPeriod, setLedgerPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
   const [sort, setSort] = useState<(typeof paymentSorts)[number]>(paymentSorts[0]);
   const [activeTab, setActiveTab] = useState<PaymentsView>("ledger");
 
@@ -203,19 +200,24 @@ export default function OwnerPaymentsPage() {
 
   const isLedger = activeTab === "ledger";
   const isHistory = activeTab === "payments";
-  const period = isHistory ? historyPeriod : isLedger ? ledgerPeriod : summaryPeriod;
-  const setPeriod = isHistory ? setHistoryPeriod : isLedger ? setLedgerPeriod : setSummaryPeriod;
+  const period = isHistory ? historyPeriod : isLedger ? DEFAULT_PERIOD : summaryPeriod;
+  const setPeriod = isHistory ? setHistoryPeriod : setSummaryPeriod;
   const { from, to } = resolvePeriod(period);
   const search = isHistory ? historySearch : ledgerSearch;
-  const setSearch = isHistory ? setHistorySearch : setLedgerSearch;
-  const hasActiveFilters = property !== "all" || period.preset !== "this-month" ||
-    (isHistory && (Boolean(historySearch.trim()) || filterStatus !== "all" || sort.value !== "newest")) ||
-    (isLedger && (Boolean(ledgerSearch.trim()) || attention !== "all"));
+  const changedSettings = [
+    property !== "all",
+    period.preset !== "this-month",
+    isHistory && filterStatus !== "all",
+    isHistory && sort.value !== "newest",
+    isLedger && ledgerStatus !== "all",
+    isLedger && ledgerSort !== "room",
+  ].filter(Boolean).length;
+  const hasActiveFilters = changedSettings > 0 || ((isHistory || isLedger) && Boolean(search));
 
   function resetFilters() {
     setProperty("all");
     setPage(1);
-    setPeriod(DEFAULT_PERIOD);
+    if (!isLedger) setPeriod(DEFAULT_PERIOD);
     if (isHistory) {
       setHistorySearch("");
       setFilterStatus("all");
@@ -223,8 +225,10 @@ export default function OwnerPaymentsPage() {
     }
     if (isLedger) {
       setLedgerSearch("");
-      setAttention("all");
+      setLedgerStatus("all");
+      setLedgerSort("room");
     }
+    if (isHistory || isLedger) document.getElementById(`${activeTab}-search`)?.focus();
   }
 
   function changePeriod(preset: Period) {
@@ -235,12 +239,11 @@ export default function OwnerPaymentsPage() {
 
   const query = new URLSearchParams({ view: isHistory ? "page" : activeTab });
   if (property !== "all") query.set("hostel_id", property);
-  if (from) query.set("from", from);
-  if (to) query.set("to", to);
-  if ((isHistory || isLedger) && search.trim()) query.set("q", search.trim());
+  if (!isLedger && from) query.set("from", from);
+  if (!isLedger && to) query.set("to", to);
+  if (isHistory && search.trim()) query.set("q", search.trim());
   if (isHistory && filterStatus !== "all") query.set("status", filterStatus);
   if (isHistory && sort.value !== "newest") query.set("sort", JSON.stringify([{ id: sort.column, desc: sort.desc }]));
-  if (isLedger && attention === "review") query.set("attention", attention);
 
   const queryKey = query.toString();
   const requestKey = `${queryKey}|${page}|${revision}`;
@@ -248,7 +251,10 @@ export default function OwnerPaymentsPage() {
   const data = loading ? undefined : result?.data;
   const readError = !loading && !data;
   const payments = data?.payments ?? [];
-  const visibleRows = isLedger ? data?.ledger ?? [] : payments;
+  const ledger = useMemo(
+    () => selectLedger(data?.ledger ?? [], ledgerSearch, ledgerStatus, ledgerSort),
+    [data?.ledger, ledgerSearch, ledgerStatus, ledgerSort],
+  );
   const total = data?.total ?? 0;
   const previousTotal = result?.key.startsWith(`${queryKey}|`) ? result.data?.total ?? 0 : 0;
   const lastPage = Math.ceil(previousTotal / PAYMENTS_PER_PAGE);
@@ -256,8 +262,10 @@ export default function OwnerPaymentsPage() {
   useEffect(() => {
     const request = new AbortController();
     const params = new URLSearchParams(queryKey);
-    params.set("offset", String((page - 1) * PAYMENTS_PER_PAGE));
-    params.set("limit", String(PAYMENTS_PER_PAGE));
+    if (params.get("view") === "page") {
+      params.set("offset", String((page - 1) * PAYMENTS_PER_PAGE));
+      params.set("limit", String(PAYMENTS_PER_PAGE));
+    }
 
     async function load() {
       try {
@@ -548,130 +556,152 @@ export default function OwnerPaymentsPage() {
     : sameMonth ? `${Number(from.slice(-2))}–${formatDateShort(to)}`
     : `${formatDateShort(from)} – ${formatDateShort(to)}`;
   const propertyName = hostels.find((hostel) => hostel.id === property)?.name ?? "All properties";
-  const scopeLabel = `${propertyName} · ${isLedger ? "Collection period" : "Payment date"}: ${rangeLabel}`;
-  const listLabel = isLedger ? (total === 1 ? "tenant" : "tenants") : (total === 1 ? "payment" : "payments");
-  const ranges = total > 0 && visibleRows.length > 0 ? `${(page - 1) * PAYMENTS_PER_PAGE + 1}–${(page - 1) * PAYMENTS_PER_PAGE + visibleRows.length} of ${total} ${listLabel}` : `0 ${listLabel}`;
-  const periodSpan = isHistory ? "lg:col-span-2" : isLedger ? "lg:col-span-3" : "lg:col-span-4";
+  const scopeLabel = `${propertyName} · Payment date: ${rangeLabel}`;
+  const displayPeriod = period.preset === "this-month" || period.preset === "last-month"
+    ? formatDateInIndia(isLedger && data?.monthStart ? data.monthStart : from, { month: "long", year: "numeric" })
+    : rangeLabel;
+  const offset = (page - 1) * PAYMENTS_PER_PAGE;
+  const ranges = total > PAYMENTS_PER_PAGE ? `${offset + 1}–${offset + payments.length} of ${total}` : String(total);
+
+  const propertySelect = (
+    <DirectorySelect label="Property" icon={Building2} value={property} onChange={(value) => {
+      setProperty(value);
+      setPage(1);
+    }}>
+      <option value="all">All properties</option>
+      {hostels.map((hostel) => <option key={hostel.id} value={hostel.id}>{hostel.name}</option>)}
+    </DirectorySelect>
+  );
+  const dateSelect = (
+    <DirectorySelect label="Payment date" icon={CalendarDays} value={period.preset} onChange={changePeriod}>
+      <option value="this-month">This month</option>
+      <option value="last-month">Last month</option>
+      <option value="all">All dates</option>
+      <option value="custom">Custom range</option>
+    </DirectorySelect>
+  );
+  const customDates = period.preset === "custom" && (
+    <PaymentCustomDates
+      key={activeTab}
+      range={from && to ? { from, to } : getMonthRange()}
+      onApply={(range) => { setPeriod({ preset: "custom", range }); setPage(1); }}
+    />
+  );
 
   return (
-    <div className="payments-workspace mx-auto min-w-0 max-w-[90rem] space-y-3 sm:space-y-4">
-      <header className="payment-heading">
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-accent text-primary sm:grid">
-              <WalletCards aria-hidden="true" className="size-[18px]" />
-            </span>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">Rent &amp; payments</h1>
-            </div>
+    <div className="payments-workspace">
+      <h1 className="sr-only">Payments</h1>
+      <header className="payment-header">
+        <PaymentsTabs activeTab={activeTab} onTabChange={(tab) => {
+          if (tab !== activeTab) {
+            setActiveTab(tab);
+            setPage(1);
+          }
+        }} />
+        <div className="payment-period">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+              <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              {isLedger ? (
+                <ValueInfo
+                  label="Rent collection"
+                  detail="Rent is the full agreed monthly amount. Paid counts confirmed payments dated this month. Due is the remaining rent for each tenant, never less than zero. Totals reflect the current filters."
+                >
+                  {displayPeriod}
+                </ValueInfo>
+              ) : displayPeriod}
+            </h2>
+            {!isLedger && <p className="text-xs text-muted-foreground">By payment date</p>}
           </div>
-          <Button type="button" onClick={openRecordModal} className="h-10 shrink-0 rounded-full px-3 text-[13px] sm:px-4">
+          <Button type="button" size="sm" variant="outline" onClick={openRecordModal}>
             <Plus aria-hidden="true" /> Record payment
           </Button>
         </div>
       </header>
 
-      <PaymentsTabs activeTab={activeTab} onTabChange={(tab) => {
-        if (tab !== activeTab) {
-          setActiveTab(tab);
-          setPage(1);
-        }
-      }} />
-
       {(["ledger", "payments", "summary"] as const).filter((tab) => tab !== activeTab).map((tab) => (
         <div key={tab} hidden id={`payment-${tab}-panel`} role="tabpanel" aria-labelledby={`payment-${tab}-tab`} />
       ))}
-      <section id={`payment-${activeTab}-panel`} role="tabpanel" aria-labelledby={`payment-${activeTab}-tab`} className="min-w-0 space-y-3">
-        <PaymentsFilters
-          scope={[
-            propertyName,
-            period.preset === "this-month" ? "This month" : period.preset === "last-month" ? "Last month" : period.preset === "all" ? "All dates" : "Custom range",
-            isHistory ? (filterStatus === "all" ? "All statuses" : filterStatus === "paid" ? "Paid" : "Disputed") : null,
-            isHistory ? sort.label : null,
-            isLedger ? (attention === "review" ? "Pending Amount" : "All tenants") : null,
-          ].filter(Boolean).join(" · ")}
-          search={isHistory || isLedger ? {
-            label: isHistory ? "Search tenant, room, or receipt" : "Search tenant or room",
-            value: search,
-            onChange: (value) => { setSearch(value); setPage(1); },
-          } : undefined}
-          description={property === "all" ? rangeLabel : `${propertyName} · ${rangeLabel}`}
-          canReset={hasActiveFilters}
-          onReset={resetFilters}
-        >
-          <div className={periodSpan}>
-            <PaymentSelect label="Property" value={property} onChange={(event) => { setProperty(event.target.value); setPage(1); }}>
-              <option value="all">All properties</option>
-              {hostels.map((hostel) => <option key={hostel.id} value={hostel.id}>{hostel.name}</option>)}
-            </PaymentSelect>
-          </div>
-          <div className={periodSpan}>
-            <PaymentSelect
-              label={isLedger ? "Collection month" : "Payment date"}
-              value={period.preset}
-              onChange={(event) => changePeriod(event.target.value as Period)}
-            >
-              <option value="this-month">This month</option>
-              <option value="last-month">Last month</option>
-              {!isLedger && <option value="all">All dates</option>}
-              {!isLedger && <option value="custom">Custom range</option>}
-            </PaymentSelect>
-          </div>
-          {isHistory && (
-            <>
-              <div className="lg:col-span-2">
-                <PaymentSelect label="Status" value={filterStatus} onChange={(event) => {
-                  setFilterStatus(event.target.value as typeof filterStatus);
+      <section id={`payment-${activeTab}-panel`} role="tabpanel" aria-labelledby={`payment-${activeTab}-tab`}>
+        {isLedger && data && <LedgerTotals totals={ledger.totals} formatAmount={formatAmount} />}
+
+        {isLedger || isHistory ? (
+          <DirectoryToolbar
+            key={activeTab}
+            id={`${activeTab}-search`}
+            label={VIEW_LABEL[activeTab]}
+            placeholder={isHistory ? "Search payments" : "Search tenant or room"}
+            hint={isHistory ? "Search by tenant, room or receipt number." : "Search by tenant name or room number."}
+            searchQuery={search}
+            onSearchChange={(value) => {
+              if (isHistory) { setHistorySearch(value); setPage(1); }
+              else setLedgerSearch(value);
+            }}
+            changedSettings={changedSettings}
+          >
+            {propertySelect}
+            {isLedger ? (
+              <>
+                <DirectorySelect label="Rent status" value={ledgerStatus} onChange={setLedgerStatus}>
+                  <option value="all">All active</option>
+                  <option value="due">Amount due</option>
+                  <option value="partial">Partly paid</option>
+                  <option value="paid">Fully paid</option>
+                </DirectorySelect>
+                <DirectorySelect label="Sort by" icon={ArrowUpDown} value={ledgerSort} onChange={setLedgerSort}>
+                  {Object.entries(ledgerSorts).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </DirectorySelect>
+              </>
+            ) : (
+              <>
+                {dateSelect}
+                <DirectorySelect label="Status" value={filterStatus} onChange={(value: typeof filterStatus) => {
+                  setFilterStatus(value);
                   setPage(1);
                 }}>
                   <option value="all">All statuses</option>
                   <option value="paid">Paid</option>
                   <option value="disputed">Disputed</option>
-                </PaymentSelect>
-              </div>
-              <div className="lg:col-span-2">
-                <PaymentSelect label="Sort by" value={sort.value} onChange={(event) => {
-                  const selection = paymentSorts.find(({ value }) => value === event.target.value);
+                </DirectorySelect>
+                <DirectorySelect label="Sort by" icon={ArrowUpDown} value={sort.value} onChange={(value) => {
+                  const selection = paymentSorts.find((item) => item.value === value);
                   if (selection) { setSort(selection); setPage(1); }
                 }}>
                   {paymentSorts.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                </PaymentSelect>
-              </div>
-            </>
-          )}
-          {isLedger && (
-            <div className="ledger-followup col-span-2 lg:col-span-2">
-              <PaymentSelect label="Follow-up" value={attention} onChange={(event) => {
-                setAttention(event.target.value);
-                setPage(1);
-              }}>
-                <option value="all">All tenants</option>
-                <option value="review">Pending Amount</option>
-              </PaymentSelect>
+                </DirectorySelect>
+                {customDates}
+              </>
+            )}
+          </DirectoryToolbar>
+        ) : (
+          <div className="directory-toolbar">
+            <div className="directory-controls payment-summary-controls">
+              {propertySelect}
+              {dateSelect}
+              {customDates}
             </div>
-          )}
-          {period.preset === "custom" && (
-            <PaymentCustomDates
-              key={activeTab}
-              range={from && to ? { from, to } : getMonthRange()}
-              onApply={(range) => { setPeriod({ preset: "custom", range }); setPage(1); }}
-            />
-          )}
-        </PaymentsFilters>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <h2 className="text-base font-semibold tracking-tight">{VIEW_LABEL[activeTab]}</h2>
-            <p role="status" className="mt-0.5 min-h-5 text-sm text-muted-foreground">
-              {loading ? "Loading…" : readError ? "Could not load this view." : activeTab === "summary" ? "" : ranges}
-            </p>
           </div>
-          {isHistory && (
-            <Button type="button" variant="outline" className="h-11 shrink-0 px-3" disabled={loading || !payments.length} onClick={() => setExportOpen(true)}>
-              <Download aria-hidden="true" /> Export
-            </Button>
-          )}
-        </div>
+        )}
+
+        {(isHistory || hasActiveFilters) && (
+          <div className="payment-results">
+            <span role="status">
+              {loading ? "Loading…" : readError ? "Could not load results" : isLedger
+                ? `${ledger.count} matching ${ledger.count === 1 ? "tenant" : "tenants"}`
+                : isHistory ? `${ranges} ${total === 1 ? "payment" : "payments"}` : propertyName}
+            </span>
+            {hasActiveFilters && (
+              <button type="button" onClick={resetFilters} aria-label="Reset filters">
+                <RotateCcw aria-hidden="true" /> Reset
+              </button>
+            )}
+            {isHistory && (
+              <button type="button" disabled={loading || !payments.length} onClick={() => setExportOpen(true)}>
+                <Download aria-hidden="true" /> Export
+              </button>
+            )}
+          </div>
+        )}
 
         <div aria-busy={loading}>
           {loading ? (
@@ -683,31 +713,22 @@ export default function OwnerPaymentsPage() {
             </div>
           ) : activeTab === "summary" ? (
             <PaymentsSummary summary={paymentSummary} formatAmount={formatAmount} />
-          ) : !visibleRows.length ? (
-            <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed bg-card px-4 py-10 text-center sm:py-14">
-              <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Receipt aria-hidden="true" className="size-5" />
-              </span>
-              <div>
-                <p className="font-semibold">{isLedger ? "No tenants match this view" : "No payments match this view"}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {isLedger ? "Try another property or collection month." : "Try widening the payment date range or changing your filters."}
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                {hasActiveFilters && <Button type="button" variant="outline" onClick={resetFilters}>Reset filters</Button>}
-                {isHistory && period.preset !== "all" && <Button type="button" variant="outline" onClick={() => changePeriod("all")}>Show all dates</Button>}
-                {isHistory && <Button type="button" onClick={openRecordModal}>Record payment</Button>}
-              </div>
+          ) : (isLedger ? !ledger.count : !payments.length) ? (
+            <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
+              <Receipt aria-hidden="true" className="size-5 text-muted-foreground" />
+              <p className="text-sm font-medium">
+                {isLedger ? (hasActiveFilters ? "No matching active tenants" : "No active tenants") : "No matching payments"}
+              </p>
+              {isHistory && period.preset !== "all" && <Button type="button" variant="outline" size="sm" onClick={() => changePeriod("all")}>Show all dates</Button>}
             </div>
           ) : isLedger ? (
-            <PaymentsLedger rows={data?.ledger ?? []} formatDate={formatDateShort} formatAmount={formatAmount} />
+            <PaymentsLedger ledger={ledger} formatAmount={formatAmount} />
           ) : (
             <PaymentsHistory payments={payments} sort={sort} formatAmount={formatAmount} formatDate={formatDateShort} billingPeriod={formatBillingPeriod} onDetails={openDetailModal} />
           )}
         </div>
 
-        {activeTab !== "summary" && lastPage > 1 && (
+        {isHistory && lastPage > 1 && (
           <nav aria-label={`${VIEW_LABEL[activeTab]} pages`} className="flex items-center justify-between gap-2 rounded-xl border bg-card p-2 sm:px-3">
             <Button type="button" variant="outline" className="h-11 px-3 aria-disabled:opacity-50" aria-disabled={loading || page <= 1} onClick={() => { if (!loading && page > 1) setPage(page - 1); }}>
               Previous
@@ -775,13 +796,23 @@ export default function OwnerPaymentsPage() {
                 ))}
               </dl>
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="mr-auto size-11 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  aria-label="Delete payment"
+                  title="Delete payment"
+                  onClick={() => setPaymentAction("delete")}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
                 {selectedPayment.receipt_number && (
                   <Button type="button" variant="outline" className="h-11" onClick={() => printInvoice(selectedPayment)}>
                     <FileDown aria-hidden="true" /> Invoice
                   </Button>
                 )}
                 <Button type="button" variant="outline" className="h-11" onClick={() => openEditModal(selectedPayment)}><Pencil aria-hidden="true" /> Edit</Button>
-                <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={() => setPaymentAction("delete")}><Trash2 aria-hidden="true" /> Delete</Button>
               </div>
             </>
           ) : paymentAction === "delete" ? (

@@ -4,6 +4,7 @@ import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
 import { buildPaymentLedger, type LedgerTenant } from "../../../lib/payment-ledger";
+import { getMonthRange } from "../../../lib/date";
 
 type BillingDataRow = {
   hostel_id: string;
@@ -109,7 +110,6 @@ const paymentRead = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   status: z.enum(["paid", "disputed"]).optional(),
-  attention: z.enum(["review"]).optional(),
   q: z.string().max(200).default(""),
   sort: z.array(z.object({ id: z.string().max(30), desc: z.boolean() })).max(6).default([]),
   offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
@@ -120,11 +120,12 @@ type PaymentFilters = z.infer<typeof paymentRead>;
 type PaymentAdmin = ReturnType<typeof createAdminClient>;
 const paymentFields = "id, tenant_id, hostel_id, amount, month, billing_start, billing_end, status, method, receipt_number, notes, paid_at, paid_on, created_at, updated_at, tenants(full_name, status, move_out_date, rooms(room_number))";
 
-async function loadPaymentTenants(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[]): Promise<LedgerTenant[]> {
+async function loadPaymentTenants(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[], activeOnly = false): Promise<LedgerTenant[]> {
   if (!hostelIds.length) return [];
-  const query = admin.from("tenants")
+  let query = admin.from("tenants")
     .select("id, hostel_id, full_name, status, rent_start_date, join_date, move_out_date, agreed_rent_amount, rooms(hostel_id, room_number, deleted_at)")
     .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null).order("id");
+  if (activeOnly) query = query.eq("status", "active");
   const rows = await readAllPages((from, to) => query.range(from, to));
   return rows.map(({ rooms, ...tenant }) => {
     const room = rooms as unknown as { hostel_id: string; room_number: string; deleted_at: string | null } | null;
@@ -194,19 +195,17 @@ async function loadPaymentSummary(admin: PaymentAdmin, hostelIds: string[], filt
   return [...methods.values()];
 }
 
-async function loadPaymentLedger(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[], filters: PaymentFilters) {
-  if (!hostelIds.length) return { ledger: [], total: 0 };
-  let query = admin.from("payments").select("tenant_id, paid_on, billing_end, amount")
-    .eq("status", "paid").in("hostel_id", hostelIds).order("id");
-  if (filters.to) query = query.lte("paid_on", filters.to);
-  const tenants = await loadPaymentTenants(admin, ctx, hostelIds);
-  const ledger = await buildPaymentLedger(tenants, readPages((from, to) => query.range(from, to)), filters.from, filters.to);
-  const search = filters.q.trim().toLowerCase();
-  const matching = ledger.filter((row) =>
-    (filters.attention !== "review" || row.pending > 0) &&
-    (!search || [row.full_name, row.room_number].some((value) => value?.toLowerCase().includes(search))),
-  );
-  return { ledger: matching.slice(filters.offset, filters.offset + filters.limit), total: matching.length };
+async function loadPaymentLedger(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[]) {
+  const { from, to } = getMonthRange();
+  if (!hostelIds.length) return { ledger: [], total: 0, monthStart: from };
+  // Match the payment-date basis used by History and Summary, regardless of billing coverage.
+  const query = admin.from("payments").select("tenant_id, hostel_id, paid_on, amount")
+    .eq("status", "paid").in("hostel_id", hostelIds)
+    .gte("paid_on", from).lte("paid_on", to)
+    .order("id");
+  const tenants = await loadPaymentTenants(admin, ctx, hostelIds, true);
+  const ledger = await buildPaymentLedger(tenants, readPages((start, end) => query.range(start, end)), from, to);
+  return { ledger, total: ledger.length, monthStart: from };
 }
 
 const databaseSorts = new Set(["month", "amount", "paid_on"]);
@@ -329,7 +328,7 @@ export async function GET(request: NextRequest) {
       const data = view === "summary"
         ? { methods: await loadPaymentSummary(admin, hostelIds, filters) }
         : view === "ledger"
-          ? await loadPaymentLedger(admin, ctx, hostelIds, filters)
+          ? await loadPaymentLedger(admin, ctx, hostelIds)
           : await loadPaymentPage(admin, ctx, hostelIds, filters);
       return NextResponse.json({
         ...data,

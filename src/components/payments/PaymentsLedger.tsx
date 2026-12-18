@@ -1,180 +1,118 @@
-﻿import { ValueInfo } from "../ui/value-info";
-import { Building2, CircleAlert } from "lucide-react";
-import { Badge } from "../ui/badge";
+import { Building2 } from "lucide-react";
+import type { PaymentLedgerRow } from "../../lib/payment-ledger";
 
-export type PaymentLedgerRow = {
-  id: string;
-  hostel_id: string;
-  hostel_name: string;
-  room_number: string | null;
-  full_name: string;
-  status: string;
-  billing_end: string | null;
-  coverage_from_move_out: boolean;
-  received: number;
-  pending: number;
-  property_received: number;
-  property_pending: number;
+export const ledgerSorts = {
+  room: "Room number",
+  name: "Name (A–Z)",
+  due: "Highest due",
+  paid: "Highest paid",
 };
 
-function roomLabel(row: PaymentLedgerRow) {
-  if (row.status === "moved_out") return "Moved out";
-  return row.room_number ? `Room ${row.room_number}` : "No room assigned";
+export type LedgerSort = keyof typeof ledgerSorts;
+export type LedgerStatus = "all" | "due" | "partial" | "paid";
+
+function sumRent(rows: PaymentLedgerRow[]) {
+  const sums = { rent: 0, received: 0, pending: 0 };
+  for (const row of rows) {
+    sums.rent += Math.round((row.rent ?? 0) * 100);
+    sums.received += Math.round(row.received * 100);
+    sums.pending += Math.round((row.pending ?? 0) * 100);
+  }
+  return { rent: sums.rent / 100, received: sums.received / 100, pending: sums.pending / 100 };
 }
 
-const pendingHelp =
-  "Agreed rent is flagged when payments don’t cover the end of the selected month. It isn’t a balance or a calculation of arrears.";
-
-const reviewBadgeClass =
-  "border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/70 dark:text-amber-200";
-
-export function PaymentsLedger({
-  rows,
-  formatAmount,
-  formatDate,
-}: {
-  rows: PaymentLedgerRow[];
-  formatAmount: (amount: number) => string;
-  formatDate: (date: string) => string;
-}) {
-  const properties = new Map<string, PaymentLedgerRow[]>();
-  for (const row of rows) {
-    const group = properties.get(row.hostel_id);
+export function selectLedger(rows: PaymentLedgerRow[], search: string, status: LedgerStatus, sort: LedgerSort) {
+  const term = search.trim().toLowerCase();
+  const groups = new Map<string, PaymentLedgerRow[]>();
+  const matches = rows.filter((row) => {
+    if (status === "paid" && (row.pending !== 0 || !row.received)) return false;
+    if ((status === "due" || status === "partial") && !row.pending) return false;
+    if (status === "partial" && !row.received) return false;
+    return !term || row.full_name.toLowerCase().includes(term) ||
+      (row.room_number && ("room " + row.room_number).toLowerCase().includes(term));
+  });
+  for (const row of matches) {
+    const group = groups.get(row.hostel_id);
     if (group) group.push(row);
-    else properties.set(row.hostel_id, [row]);
+    else groups.set(row.hostel_id, [row]);
   }
+  const properties = Array.from(groups, ([id, tenants]) => {
+    // The server's natural room order is also the tie-breaker for other sorts.
+    if (sort === "name") tenants.sort((a, b) => a.full_name.localeCompare(b.full_name));
+    if (sort === "due") tenants.sort((a, b) => (b.pending ?? -1) - (a.pending ?? -1));
+    if (sort === "paid") tenants.sort((a, b) => b.received - a.received);
+    return { id, name: tenants[0].hostel_name, tenants, totals: sumRent(tenants) };
+  });
+  return { properties, count: matches.length, totals: sumRent(matches) };
+}
 
-  function coverage(row: PaymentLedgerRow) {
-    if (!row.billing_end) return "No paid period";
-    return row.coverage_from_move_out ? "No paid period recorded" : formatDate(row.billing_end);
-  }
+type Ledger = ReturnType<typeof selectLedger>;
+type Amount = (amount: number) => string;
 
+export function LedgerTotals({ totals, formatAmount }: { totals: Ledger["totals"]; formatAmount: Amount }) {
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2 border-l-2 border-warning/50 pl-3 text-xs leading-relaxed text-muted-foreground">
-        <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-        <p>Pending amounts flag month-end coverage, not arrears.</p>
-      </div>
+    <dl className="payment-metrics" aria-label="Rent totals for matching tenants">
+      <div><dt>Rent</dt><dd>{formatAmount(totals.rent)}</dd></div>
+      <div><dt>Paid</dt><dd className="text-success">{formatAmount(totals.received)}</dd></div>
+      <div><dt>Due</dt><dd className={totals.pending ? "text-warning" : undefined}>{formatAmount(totals.pending)}</dd></div>
+    </dl>
+  );
+}
 
-      {Array.from(properties, ([id, tenants]) => {
-        const property = tenants[0];
-        return (
-          <section
-            key={id}
-            aria-labelledby={`collection-${id}`}
-            className="min-w-0 rounded-2xl border bg-card shadow-sm"
-          >
-            <header className="grid gap-3 rounded-t-2xl border-b bg-muted/40 p-3.5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                  <Building2 aria-hidden="true" className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id={`collection-${id}`} className="break-words text-sm font-semibold">
-                    {property.hostel_name}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">All tenants · selected period</p>
-                </div>
-              </div>
-              <dl className="grid grid-cols-2 gap-4 lg:min-w-64">
-                <div className="min-w-0">
-                  <dt className="text-xs font-medium text-muted-foreground">Received</dt>
-                  <dd className="break-words text-lg font-semibold tracking-tight tabular-nums">
-                    <ValueInfo
-                      label="Received"
-                      detail="Payments received for all tenants at this property during the selected period."
-                    >
-                      {formatAmount(property.property_received)}
-                    </ValueInfo>
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-xs font-medium text-muted-foreground">Pending Amount</dt>
-                  <dd className="break-words text-lg font-semibold tracking-tight tabular-nums">
-                    <ValueInfo label="Pending amount" detail={pendingHelp}>
-                      {formatAmount(property.property_pending)}
-                    </ValueInfo>
-                  </dd>
-                </div>
-              </dl>
-            </header>
-
-            <ul role="list" className="divide-y lg:hidden">
-              {tenants.map((row) => (
-                <li key={row.id} className="ledger-line px-4 py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words font-semibold">{row.full_name}</p>
-                      <p className="text-sm text-muted-foreground">{roomLabel(row)}</p>
-                    </div>
-                    {row.pending > 0 && <Badge className={`shrink-0 ${reviewBadgeClass}`}>Review</Badge>}
-                  </div>
-                  <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Received</dt>
-                      <dd className="break-words font-semibold tabular-nums">
-                        {formatAmount(row.received)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Pending Amount</dt>
-                      <dd className="break-words font-semibold tabular-nums">
-                        <ValueInfo label="Pending amount" detail={pendingHelp}>
-                          {formatAmount(row.pending)}
-                        </ValueInfo>
-                      </dd>
-                    </div>
-                    <div className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-xs">
-                      <dt className="text-xs text-muted-foreground">Paid through</dt>
-                      <dd>{coverage(row)}</dd>
-                    </div>
-                  </dl>
-                </li>
-              ))}
-            </ul>
-
-            <table className="hidden w-full text-left text-sm lg:table">
-              <caption className="sr-only">Rent collection for {property.hostel_name}</caption>
-              <thead className="bg-muted/30 text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-5 py-3 font-semibold">
-                    Tenant
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
-                    Paid through
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">
-                    Received
-                  </th>
-                  <th scope="col" className="px-5 py-3 text-right font-semibold">
-                    Pending Amount
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {tenants.map((row) => (
-                  <tr key={row.id} className="border-t hover:bg-muted/40">
-                    <th scope="row" className="break-words px-5 py-3 font-semibold">
+export function PaymentsLedger({ ledger, formatAmount }: { ledger: Ledger; formatAmount: Amount }) {
+  return (
+    <div className="rent-ledger">
+      {ledger.properties.map(({ id, name, totals, tenants }) => (
+        <section key={id} className="payment-sheet" aria-labelledby={`property-${id}`}>
+          <header className="sheet-heading">
+            <h3 id={`property-${id}`}><Building2 aria-hidden="true" />{name}</h3>
+            <span>{tenants.length} active {tenants.length === 1 ? "tenant" : "tenants"}</span>
+          </header>
+          <table>
+            <caption className="sr-only">Current month rent for {name}</caption>
+            <thead>
+              <tr>
+                <th scope="col" className="ledger-room">Room</th>
+                <th scope="col" className="ledger-person">Tenant</th>
+                <th scope="col" className="ledger-rate">Rent</th>
+                <th scope="col">Paid</th>
+                <th scope="col">Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tenants.map((row) => {
+                const room = row.room_number ? "Room " + row.room_number : "Unassigned";
+                const rent = row.rent === null ? "Not set" : formatAmount(row.rent);
+                return (
+                  <tr key={row.id}>
+                    <td className="ledger-room">{row.room_number || "—"}</td>
+                    <th className="ledger-person" scope="row">
                       {row.full_name}
-                      <span className="block font-normal text-muted-foreground">{roomLabel(row)}</span>
+                      <span className="ledger-subline">{room}</span>
                     </th>
-                    <td className="px-4 py-3">{coverage(row)}</td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums">
-                      {formatAmount(row.received)}
-                    </td>
-                    <td className="px-5 py-3 text-right font-semibold tabular-nums">
-                      {row.pending > 0 && <Badge className={`mr-2 ${reviewBadgeClass}`}>Review</Badge>}
-                      <ValueInfo label="Pending amount" detail={pendingHelp}>
-                        {formatAmount(row.pending)}
-                      </ValueInfo>
+                    <td className="ledger-rate">{rent}</td>
+                    <td className={row.received ? "text-success" : "text-muted-foreground"}>{formatAmount(row.received)}</td>
+                    <td className={row.pending ? "font-semibold text-warning" : "text-muted-foreground"}>
+                      {row.pending === null ? "—" : formatAmount(row.pending)}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        );
-      })}
+                );
+              })}
+            </tbody>
+            {ledger.properties.length > 1 && (
+              <tfoot>
+                <tr>
+                  <td className="ledger-room" />
+                  <th className="ledger-person" scope="row">Subtotal</th>
+                  <td className="ledger-rate">{formatAmount(totals.rent)}</td>
+                  <td>{formatAmount(totals.received)}</td>
+                  <td>{formatAmount(totals.pending)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </section>
+      ))}
     </div>
   );
 }

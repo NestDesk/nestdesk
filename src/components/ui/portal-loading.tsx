@@ -49,10 +49,14 @@ export function PortalLoading({ layout = "list" }: { layout?: Layout }) {
         </>
       ) : layout === "properties" ? (
         <>
-          <Skeleton className="h-16 rounded-2xl" />
-          <div className="property-list grid gap-4">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+          </div>
+          <Skeleton className="h-9 rounded-lg" />
+          <div className="property-list grid gap-3">
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-72 rounded-2xl" />
+              <Skeleton key={i} className="h-40 rounded-xl" />
             ))}
           </div>
         </>

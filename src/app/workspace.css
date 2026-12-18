@@ -176,10 +176,6 @@
 }
 
 @media (max-width: 639px) {
-  .setup-steps { display: grid; min-width: 0; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .3rem; }
-  .setup-steps button { flex-direction: column; justify-content: center; padding-inline: .15rem; gap: .35rem; width: 100%; font-size: .71rem; }
-  .setup-steps > div > svg:not(.animate-spin) { display: none; }
-  .setup-sync { grid-column: 1 / -1; margin: .25rem 0 0; }
   .report-tabs { scroll-snap-type: x proximity; scrollbar-width: thin; }
   .report-tabs button { scroll-snap-align: start; font-size: .78rem; }
 }

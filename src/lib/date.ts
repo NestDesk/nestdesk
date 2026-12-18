@@ -86,3 +86,10 @@ export function toIndianDate(value: string | Date | null): string | null {
   if (!date) return null;
   return toIndianDateString(date);
 }
+
+export function getMonthRange(offset = 0, month = toIndianDateString().slice(0, 7)) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
+  const last = new Date(Date.UTC(year, monthNumber + offset, 0));
+  return { from: toIndianDateString(first), to: toIndianDateString(last) };
+}

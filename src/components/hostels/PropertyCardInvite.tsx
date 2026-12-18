@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Download, Hash, Link2 } from "lucide-react";
+import { Check, Copy, Download, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 
 type Props = {
   joinToken: string;
@@ -143,83 +144,48 @@ export function PropertyCardInvite({
   }
 
   return (
-    <div className="mt-4 space-y-3 border-t pt-4">
-      <p className="text-sm font-semibold text-foreground">Tenant Signup</p>
-
-      {/* Property code */}
-      {propertyCode ? (
-        <div className="flex items-center gap-2">
-          <Hash className="h-3 w-3 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1 break-all font-mono text-sm font-semibold tracking-wider text-foreground">
-            {propertyCode}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={copyCode}
-            className="h-10 rounded-lg text-xs"
-          >
-            {codeCopied ? (
-              <Check className="h-2.5 w-2.5 text-emerald-500" />
-            ) : (
-              <Copy className="h-2.5 w-2.5" />
-            )}
-            {codeCopied ? "Copied" : "Copy"}
-          </Button>
-        </div>
-      ) : null}
-
-      {/* QR + link row */}
-      <div className="flex items-start gap-3">
-        {/* QR code */}
-        <div className="shrink-0 rounded-lg border border-border/60 bg-white p-1.5">
-          <QRCodeSVG
-            ref={svgRef}
-            value={joinUrl || "about:blank"}
-            size={80}
-            level="M"
-          />
-        </div>
-
-        {/* Link + buttons */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5">
-            <Link2 className="h-3 w-3 shrink-0 text-muted-foreground" />
-            <span className="flex-1 truncate font-mono text-xs text-muted-foreground">
-              {joinUrl || "Loading…"}
-            </span>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" size="sm" variant="outline" aria-label={`Invite tenants to ${propertyName}`}>
+          <QrCode aria-hidden="true" /> Invite tenants
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm grid-cols-[minmax(0,1fr)]">
+        <DialogHeader>
+          <DialogTitle>Invite tenants</DialogTitle>
+          <DialogDescription className="break-words">{propertyName}</DialogDescription>
+        </DialogHeader>
+        {joinUrl && (
+          <div className="mx-auto rounded-xl border bg-white p-1">
+            <QRCodeSVG ref={svgRef} value={joinUrl} size={176} marginSize={4} level="M" title="Tenant sign-up QR code" />
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-h-10 rounded-lg px-2 text-xs"
-              onClick={copyLink}
-              disabled={!joinUrl}
-            >
-              {linkCopied ? (
-                <Check className="mr-1 h-2.5 w-2.5 text-emerald-500" />
-              ) : (
-                <Copy className="mr-1 h-2.5 w-2.5" />
-              )}
-              {linkCopied ? "Copied" : "Copy link"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-h-10 rounded-lg px-2 text-xs"
-              onClick={downloadQr}
-              disabled={!joinUrl}
-            >
-              <Download className="mr-1 h-2.5 w-2.5" />
-              QR PDF
+        )}
+        <div className="divide-y rounded-xl border px-3">
+          {propertyCode && (
+            <div className="flex items-center justify-between gap-2 py-2.5">
+              <div>
+                <p className="text-xs text-muted-foreground">Property code</p>
+                <p className="break-all font-mono text-sm font-semibold tracking-wider">{propertyCode}</p>
+              </div>
+              <Button type="button" size="sm" variant="ghost" onClick={copyCode} aria-label="Copy property code">
+                {codeCopied ? <Check /> : <Copy />}{codeCopied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Invite link</p>
+              <p className="truncate text-sm" title={joinUrl}>{joinUrl}</p>
+            </div>
+            <Button type="button" size="sm" variant="ghost" onClick={copyLink} disabled={!joinUrl} aria-label="Copy invite link">
+              {linkCopied ? <Check /> : <Copy />}{linkCopied ? "Copied" : "Copy"}
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+        <Button type="button" variant="outline" onClick={downloadQr} disabled={!joinUrl}>
+          <Download aria-hidden="true" /> Download QR guide (PDF)
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }

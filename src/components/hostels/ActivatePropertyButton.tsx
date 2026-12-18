@@ -1,66 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CircleCheck, Loader2, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "../ui/tooltip";
 
-type ActivatePropertyButtonProps = {
-  hostelId: string;
-  disabled?: boolean;
-  disabledReason?: string;
-};
-
-type ActivateResponse = {
-  success?: boolean;
-  message?: string;
-  error?: string;
-};
-
-export function ActivatePropertyButton({
-  hostelId,
-  disabled = false,
-  disabledReason,
-}: ActivatePropertyButtonProps) {
+export function ActivatePropertyButton({ hostelId, verified }: { hostelId: string; verified: boolean }) {
   const [activating, setActivating] = useState(false);
+  const [refreshing, startTransition] = useTransition();
   const router = useRouter();
 
-  async function onActivate() {
-    if (activating || disabled) {
-      if (disabled && disabledReason) {
-        toast.error(disabledReason);
-      }
-      return;
-    }
-
+  async function activate() {
+    if (activating || refreshing || !verified) return;
     setActivating(true);
     try {
-      const response = await fetch(`/api/hostels/${hostelId}/activate`, {
-        method: "POST",
-      });
-
-      let payload: ActivateResponse = {};
-      try {
-        payload = (await response.json()) as ActivateResponse;
-      } catch {
-        payload = {};
-      }
-
+      const response = await fetch(`/api/hostels/${hostelId}/activate`, { method: "POST" });
+      const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         toast.error(payload.error ?? "Could not activate property.");
         return;
       }
-
       toast.success(payload.message ?? "Property activated.");
       window.dispatchEvent(new CustomEvent("hostel-status-changed"));
-      router.refresh();
+      startTransition(() => router.refresh());
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
@@ -68,40 +32,20 @@ export function ActivatePropertyButton({
     }
   }
 
-  const button = (
-    <Button
-      type="button"
-      size="sm"
-      className="rounded-lg h-6 px-2 text-xs"
-      onClick={onActivate}
-      disabled={activating || disabled}
-    >
-      {activating ? (
-        <>
-          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-          Activating...
-        </>
-      ) : (
-        <>
-          <CheckCircle2 className="mr-1 h-3 w-3" />
-          Activate Property
-        </>
-      )}
-    </Button>
-  );
-
-  if (!disabledReason) {
-    return button;
+  if (!verified) {
+    return (
+      <Button asChild variant="outline" size="sm">
+        <Link href="/profile" title="Verify your phone number to activate this property">
+          <Phone aria-hidden="true" /> Verify to activate
+        </Link>
+      </Button>
+    );
   }
 
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span>{button}</span>
-        </TooltipTrigger>
-        <TooltipContent>{disabledReason}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Button type="button" size="sm" onClick={activate} disabled={activating || refreshing}>
+      {activating || refreshing ? <Loader2 aria-hidden="true" className="animate-spin" /> : <CircleCheck aria-hidden="true" />}
+      {activating || refreshing ? "Activating…" : "Activate"}
+    </Button>
   );
 }
