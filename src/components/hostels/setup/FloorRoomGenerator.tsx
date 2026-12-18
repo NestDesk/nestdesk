@@ -6,12 +6,11 @@ import { toast } from "sonner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
-import { DraftRoomCard } from "./RoomCard";
+import { Beds, DraftRoomCard } from "./RoomCard";
 import {
   OCCUPANCY_PRESETS,
   occupancyColor,
   occupancyLabel,
-  bedIcons,
 } from "./helpers";
 import type { Floor, Room, DraftRoom } from "./types";
 
@@ -416,7 +415,7 @@ export function FloorRoomGenerator({
                     </span>
                   </div>
                   <span className="text-2xl leading-none opacity-70">
-                    {bedIcons(savedRoom.capacity)}
+                    <Beds capacity={savedRoom.capacity} />
                   </span>
                   <span className="mt-1 w-full rounded-lg border border-current/30 px-1.5 py-1 text-xs font-semibold text-center">
                     {savedRoom.capacity} bed{savedRoom.capacity !== 1 ? "s" : ""}

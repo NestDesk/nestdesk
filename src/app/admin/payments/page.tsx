@@ -138,14 +138,14 @@ export default async function AdminPaymentsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/10">
-          <CreditCard className="h-6 w-6 text-violet-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <CreditCard className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Payment Health
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Payments
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -155,11 +155,11 @@ export default async function AdminPaymentsPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="admin-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
         {summaryCards.map(({ label, value, sub, icon: Icon, color, bg }) => (
           <Card
             key={label}
-            className="rounded-2xl border border-border/60 shadow-sm"
+            className="rounded-2xl border-border bg-card"
           >
             <CardContent className="flex items-start gap-4 p-5">
               <div
@@ -181,7 +181,7 @@ export default async function AdminPaymentsPage() {
 
       {/* Payment method breakdown */}
       {Object.keys(methodCounts).length > 0 && (
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold">
               Payment Methods (This Month)
@@ -209,7 +209,7 @@ export default async function AdminPaymentsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Overdue Payments */}
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <AlertCircle className="h-4 w-4 text-red-500" />
@@ -267,7 +267,7 @@ export default async function AdminPaymentsPage() {
         </Card>
 
         {/* Disputed Payments */}
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <AlertCircle className="h-4 w-4 text-orange-500" />
@@ -327,15 +327,15 @@ export default async function AdminPaymentsPage() {
       </div>
 
       {/* Recent payments */}
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold">
             Recent Payments (All Properties)
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0 pb-2">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div tabIndex={0} className="overflow-x-auto">
+            <table className="data-records w-full text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30">
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -372,32 +372,32 @@ export default async function AdminPaymentsPage() {
 
                   return (
                   <tr key={p.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3 font-semibold text-foreground">
+                    <td data-label="Amount" className="px-4 py-3 font-semibold text-foreground">
                       {fmt(Number(p.amount))}
                     </td>
-                    <td className="px-4 py-3 text-foreground">
+                    <td data-label="Owner" className="px-4 py-3 text-foreground">
                       <div className="font-medium">{owner?.full_name ?? "—"}</div>
                       <div className="text-xs text-muted-foreground">
                         {owner?.email ?? owner?.phone ?? "No contact details"}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${STATUS_COLORS[p.status] ?? ""}`}
                       >
                         {p.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-foreground">
+                    <td data-label="Property" className="px-4 py-3 text-foreground">
                       {hostel?.name ?? "—"}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    <td data-label="Method" className="px-4 py-3 text-muted-foreground">
                       {p.method ? (METHOD_LABELS[p.method] ?? p.method) : "—"}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                    <td data-label="Receipt" className="px-4 py-3 font-mono text-xs text-muted-foreground">
                       {p.receipt_number ?? "—"}
                     </td>
-                    <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                    <td data-label="Date" className="px-4 py-3 text-right text-xs text-muted-foreground">
                       {formatDateInIndia(p.paid_on, {
                         day: "numeric",
                         month: "short",

@@ -1,5 +1,8 @@
 "use client";
 
+import { ValueInfo } from "../../../components/ui/value-info";
+import { PortalLoading } from "../../../components/ui/portal-loading";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -475,7 +478,7 @@ export default function OwnerExpensesPage() {
         cell: ({ row }) => {
           const expense = row.original;
           return (
-            <div className="min-w-[240px] space-y-1">
+            <div className="min-w-0 space-y-1 md:min-w-[240px]">
               <div className="flex flex-wrap items-center gap-1.5">
                 <p className="text-sm font-semibold text-foreground">
                   {expense.title}
@@ -526,7 +529,7 @@ export default function OwnerExpensesPage() {
         header: "Date",
         enableSorting: true,
         cell: ({ getValue }) => (
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
             <CalendarDays className="h-3 w-3" />
             {formatDate(getValue())}
           </span>
@@ -587,7 +590,8 @@ export default function OwnerExpensesPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 w-8 p-0 text-muted-foreground"
+                  aria-label={`Actions for ${expense.title}`}
+                  className="h-9 w-9 p-0 text-muted-foreground"
                 >
                   <MoreVertical className="h-4 w-4" />
                 </Button>
@@ -824,7 +828,7 @@ export default function OwnerExpensesPage() {
       <ExpensesTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
       {activeTab === "expense" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="expense-toolbar flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 max-w-full items-center gap-2">
             {!loading && hasProperties ? (
               <Button
@@ -834,23 +838,18 @@ export default function OwnerExpensesPage() {
                 aria-label="Add expense"
                 title="Add expense"
                 onClick={openCreateModal}
-                className="h-10 w-10 shrink-0"
+                className="h-11 w-11 shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground sm:w-auto sm:px-4"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" /><span className="hidden sm:inline">Add expense</span>
               </Button>
             ) : !loading && !hasProperties ? (
-              <Link href="/hostels/new">
-                <Button
-                  type="button"
+              <Button asChild
                   variant="outline"
                   size="icon"
                   aria-label="Add property"
                   title="Add property"
                   className="h-10 w-10 shrink-0"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </Link>
+                ><Link href="/hostels/new"><Plus className="h-4 w-4" /></Link></Button>
             ) : null}
             <div className="relative w-56 max-w-full shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1045,9 +1044,6 @@ export default function OwnerExpensesPage() {
                       <h3 className="text-sm font-semibold text-foreground">
                         Status distribution
                       </h3>
-                      <p className="text-xs text-muted-foreground">
-                        Where the selected spend currently stands
-                      </p>
                     </div>
                     <IndianRupee className="h-4 w-4 text-muted-foreground" />
                   </div>
@@ -1084,9 +1080,9 @@ export default function OwnerExpensesPage() {
                               <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                               {item.label}
                             </span>
-                            <span className="text-muted-foreground">
+                            <ValueInfo label={item.label + " expenses"} detail={`${percentage}% of total spending for the selected period.`}>
                               {formatAmount(item.value)} · {percentage}%
-                            </span>
+                            </ValueInfo>
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-muted">
                             <div
@@ -1169,40 +1165,12 @@ export default function OwnerExpensesPage() {
         </div>
       ) : null}
 
+      <div role="tabpanel" id="expense-panel" aria-labelledby="expense-tab" hidden={activeTab !== "expense"}>
       {activeTab === "expense" &&
         (readError ? (
           <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Could not load expenses. Retry</Button>
         ) : loading ? (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Skeleton className="h-10 w-10 rounded-xl" />
-                <div className="space-y-2">
-                  <Skeleton className="h-6 w-40" />
-                  <Skeleton className="h-4 w-72" />
-                </div>
-              </div>
-              <Skeleton className="h-9 w-36 rounded-md" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16 rounded-xl" />
-              ))}
-            </div>
-
-            <div className="flex gap-3">
-              <Skeleton className="h-9 flex-1 rounded-md" />
-              <Skeleton className="h-9 w-36 rounded-md" />
-              <Skeleton className="h-9 w-36 rounded-md" />
-            </div>
-
-            <div className="space-y-2.5">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-              ))}
-            </div>
-          </div>
+          <PortalLoading />
         ) : !hasProperties ? (
           <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border py-20 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
@@ -1224,17 +1192,19 @@ export default function OwnerExpensesPage() {
           </div>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border text-left text-[13px]">
-                <thead className="bg-muted text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+            <div tabIndex={0} className="overflow-x-auto">
+              <table className="data-records sortable-records min-w-full divide-y divide-border text-left text-[13px]">
+                <thead className="bg-muted text-xs font-medium text-muted-foreground">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id} className="border-b border-border">
                       {headerGroup.headers.map((header) => (
-                        <th key={header.id} className="px-3 py-2 align-top">
-                          {header.isPlaceholder ? null : (
+                        <th key={header.id} data-sortable={header.column.getCanSort()} aria-sort={header.column.getIsSorted() === "asc" ? "ascending" : header.column.getIsSorted() === "desc" ? "descending" : undefined} className="px-3 py-2 align-top">
+                          {header.isPlaceholder ? null : !header.column.getCanSort() ? (
+                            header.column.id === "actions" ? <span className="sr-only">Actions</span> : flexRender(header.column.columnDef.header, header.getContext())
+                          ) : (
                             <button
                               type="button"
-                              className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-muted-foreground"
+                              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-muted-foreground"
                               onClick={
                                 header.column.getCanSort()
                                   ? header.column.getToggleSortingHandler()
@@ -1270,6 +1240,7 @@ export default function OwnerExpensesPage() {
                       {row.getVisibleCells().map((cell) => (
                         <td
                           key={cell.id}
+                          data-label={cell.column.id === "actions" ? "Actions" : String(cell.column.columnDef.header)}
                           className={
                             cell.column.id === "actions"
                               ? "px-3 py-2 text-right align-top"
@@ -1293,28 +1264,16 @@ export default function OwnerExpensesPage() {
       {!loading && !readError && activeTab === "expense" && (
         <ListPagination page={page} total={total} pageSize={EXPENSES_PER_PAGE} onPageChange={setPage} label="Expenses pagination" />
       )}
+      </div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-3 py-4 backdrop-blur-sm sm:flex sm:items-center sm:justify-center sm:px-0">
-          <div className="mx-auto w-full max-h-[calc(100vh-2rem)] max-w-xl overflow-y-auto rounded-t-2xl border border-border bg-background p-6 shadow-xl sm:rounded-2xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
-                {editingId ? "Edit Expense" : "Add Expense"}
-              </h3>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
+      <Dialog open={modalOpen} onOpenChange={open => { if (!open) closeModal(); }}>
+        <DialogContent className="max-w-xl" aria-describedby={undefined} onInteractOutside={event => event.preventDefault()}>
+          <DialogHeader><DialogTitle>{editingId ? "Edit Expense" : "Add Expense"}</DialogTitle></DialogHeader>
+          <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Property</Label>
-                  <select
+                  <Label htmlFor="expense-property" className="text-sm font-medium">Property</Label>
+                  <select id="expense-property"
                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                     value={draft.hostel_id}
                     onChange={(e) =>
@@ -1334,8 +1293,8 @@ export default function OwnerExpensesPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Date</Label>
-                  <DatePicker
+                  <Label htmlFor="expense-date" className="text-sm font-medium">Date</Label>
+                  <DatePicker id="expense-date"
                     value={draft.expense_date}
                     onChange={(value) =>
                       setDraft((prev) => ({ ...prev, expense_date: value }))
@@ -1346,9 +1305,9 @@ export default function OwnerExpensesPage() {
               </div>
 
               <div className="space-y-1.5" ref={categoryComboRef}>
-                <Label className="text-xs font-medium">Category</Label>
+                <Label htmlFor="expense-category" className="text-sm font-medium">Category</Label>
                 <div className="relative">
-                  <Input
+                  <Input id="expense-category"
                     placeholder={
                       categoryQuery
                         ? "Search or select category"
@@ -1454,8 +1413,8 @@ export default function OwnerExpensesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Expense Title</Label>
-                <Input
+                <Label htmlFor="expense-expense-title" className="text-sm font-medium">Expense Title</Label>
+                <Input id="expense-expense-title"
                   placeholder="e.g. Electricity Bill - May"
                   value={draft.title}
                   onChange={(e) =>
@@ -1467,8 +1426,8 @@ export default function OwnerExpensesPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Amount (INR)</Label>
-                  <Input
+                  <Label htmlFor="expense-amount-inr" className="text-sm font-medium">Amount (INR)</Label>
+                  <Input id="expense-amount-inr"
                     type="number"
                     min="0"
                     step="0.01"
@@ -1481,8 +1440,8 @@ export default function OwnerExpensesPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Payment Mode</Label>
-                  <select
+                  <Label htmlFor="expense-payment-mode" className="text-sm font-medium">Payment Mode</Label>
+                  <select id="expense-payment-mode"
                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                     value={draft.payment_mode}
                     onChange={(e) =>
@@ -1503,10 +1462,10 @@ export default function OwnerExpensesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">
+                <Label htmlFor="expense-bill-no-optional" className="text-sm font-medium">
                   Bill No. (optional)
                 </Label>
-                <Input
+                <Input id="expense-bill-no-optional"
                   placeholder="Invoice / Bill reference"
                   value={draft.bill_number}
                   onChange={(e) =>
@@ -1549,8 +1508,8 @@ export default function OwnerExpensesPage() {
                 {draft.is_recurring ? (
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium">Frequency</Label>
-                      <select
+                      <Label htmlFor="expense-frequency" className="text-sm font-medium">Frequency</Label>
+                      <select id="expense-frequency"
                         className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                         value={draft.recurring_frequency}
                         onChange={(e) =>
@@ -1572,10 +1531,10 @@ export default function OwnerExpensesPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium">
+                      <Label htmlFor="expense-due-date" className="text-sm font-medium">
                         Due Date <span className="text-rose-600">*</span>
                       </Label>
-                      <DatePicker
+                      <DatePicker id="expense-due-date"
                         value={draft.next_due_date}
                         onChange={(value) =>
                           setDraft((prev) => ({
@@ -1591,8 +1550,8 @@ export default function OwnerExpensesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Notes (optional)</Label>
-                <Input
+                <Label htmlFor="expense-notes-optional" className="text-sm font-medium">Notes (optional)</Label>
+                <Input id="expense-notes-optional"
                   placeholder="Any additional details"
                   value={draft.notes}
                   onChange={(e) =>
@@ -1603,7 +1562,7 @@ export default function OwnerExpensesPage() {
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="dialog-actions flex justify-end gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -1624,9 +1583,8 @@ export default function OwnerExpensesPage() {
                 {editingId ? "Save Changes" : "Add Expense"}
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

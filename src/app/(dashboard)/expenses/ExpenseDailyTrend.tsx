@@ -1,5 +1,7 @@
 "use client";
 
+import { useReducedMotion } from "motion/react";
+
 import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import type { ApexOptions } from "apexcharts";
@@ -31,6 +33,7 @@ export default function ExpenseDailyTrend({
   isDarkTheme,
   className,
 }: Props) {
+  const reduce = useReducedMotion();
   const isMobile = useIsMobile();
   const [isMounted, setIsMounted] = useState(false);
 
@@ -48,8 +51,8 @@ export default function ExpenseDailyTrend({
 
   const chartOptions = useMemo<ApexOptions>(() => {
     const colors = isDarkTheme
-      ? ["#22d3ee", "#a78bfa", "#34d399", "#fbbf24", "#fb7185", "#60a5fa"]
-      : ["#0284c7", "#7c3aed", "#059669", "#d97706", "#e11d48", "#2563eb"];
+      ? ["#81f9cb", "#61bafa", "#34d399", "#fbbf24", "#fb7185", "#60a5fa"]
+      : ["#118670", "#47719c", "#b47725", "#a74e78", "#527d36", "#42585f"];
     // Compute how many labels we can reasonably display based on viewport
     const approxLabelWidth = isMobile ? 96 : 120; // px per label, larger = fewer labels
     const maxLabels = Math.max(2, Math.floor(viewportWidth / approxLabelWidth));
@@ -81,7 +84,7 @@ export default function ExpenseDailyTrend({
           autoScaleYaxis: true,
           allowMouseWheelZoom: false,
         },
-        animations: { enabled: false },
+        animations: { enabled: !reduce, speed: 260, animateGradually: { enabled: false }, dynamicAnimation: { enabled: !reduce, speed: 200 } },
         fontFamily: "inherit",
       },
       theme: { mode: isDarkTheme ? "dark" : "light" },
@@ -138,13 +141,8 @@ export default function ExpenseDailyTrend({
       colors,
       fill: {
         colors,
-        type: "gradient",
-        gradient: {
-          shadeIntensity: 1,
-          opacityFrom: 0.32,
-          opacityTo: 0.04,
-          stops: [0, 90, 100],
-        },
+        type: "solid",
+        opacity: 0.14,
       },
       stroke: { curve: "smooth", width: 2 },
       markers: {
@@ -173,7 +171,7 @@ export default function ExpenseDailyTrend({
         markers: { size: 5 },
       },
     } as ApexOptions;
-  }, [dailyPropertyTotals.length, dailyTotals, isDarkTheme, isMobile, viewportWidth]);
+  }, [dailyPropertyTotals.length, dailyTotals, isDarkTheme, isMobile, viewportWidth, reduce]);
 
   const series = useMemo(
     () =>

@@ -256,7 +256,7 @@ export function PricingPlans({
         },
       },
       theme: {
-        color: "#2563EB",
+        color: "#0a685c",
       },
     });
 
@@ -381,7 +381,7 @@ export function PricingPlans({
     const distance = Math.round(carousel.clientWidth * 0.8);
     carousel.scrollBy({
       left: direction === "left" ? -distance : distance,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   };
 
@@ -447,7 +447,7 @@ export function PricingPlans({
           }}
         />
         {title ? (
-          <div className="mb-12 flex flex-col items-center text-center">
+          <div className="mb-8 flex flex-col items-center text-center">
             <h2 className="max-w-2xl text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               {title}
             </h2>
@@ -462,20 +462,22 @@ export function PricingPlans({
         <div className="mb-6 flex flex-col items-center gap-2">
           <div className="flex w-full max-w-sm items-center gap-1 rounded-full border border-border bg-background p-1 shadow-sm sm:w-auto">
             <button
+              aria-pressed={!isYearly}
               onClick={() => setIsYearly(false)}
-              className={`flex-1 rounded-full px-3 py-1.5 text-sm font-medium transition-all sm:flex-none sm:px-4 ${
+              className={`flex-1 min-h-10 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none sm:px-4 ${
                 !isYearly
-                  ? "bg-primary text-white shadow"
+                  ? "bg-primary text-primary-foreground shadow-soft"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
               Monthly
             </button>
             <button
+              aria-pressed={isYearly}
               onClick={() => setIsYearly(true)}
-              className={`flex-1 rounded-full px-3 py-1.5 text-sm font-medium transition-all sm:flex-none sm:px-4 ${
+              className={`flex-1 min-h-10 rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none sm:px-4 ${
                 isYearly
-                  ? "bg-primary text-white shadow"
+                  ? "bg-primary text-primary-foreground shadow-soft"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -483,9 +485,9 @@ export function PricingPlans({
             </button>
           </div>
           {isYearly && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
               <Tag className="h-3 w-3" />
-              Yearly billing 10% Additonal discount
+              Yearly billing 10% additional discount
             </span>
           )}
         </div>
@@ -506,7 +508,7 @@ export function PricingPlans({
 
           <div
             ref={carouselRef}
-            className="flex gap-4 overflow-x-auto pb-3 pt-3 snap-x snap-mandatory scroll-smooth"
+            className="plan-rail flex items-start gap-4 overflow-x-auto pb-3 pt-4 snap-x snap-mandatory scroll-smooth"
           >
             {planCards.map((plan) => {
               const planId = plan.id;
@@ -569,10 +571,10 @@ export function PricingPlans({
               return (
                 <div
                   key={`${name}-${plan.customPlanId ?? planId}`}
-                  className={`relative flex min-w-[88vw] max-w-none flex-col rounded-3xl border p-5 shadow-none snap-start sm:min-w-[18rem] sm:max-w-sm md:min-w-[20rem] lg:min-w-[22rem] xl:min-w-[24rem] ${
+                  className={`plan-slide relative flex flex-col rounded-2xl border p-5 shadow-none snap-start ${
                     highlighted
-                      ? "card-hover border-primary bg-primary/5"
-                      : "card-hover border-border/60 bg-card"
+                      ? "border-primary/50 bg-accent/50"
+                      : "border-border bg-card"
                   }`}
                 >
                   {highlighted && (
@@ -614,7 +616,7 @@ export function PricingPlans({
                               <span className="line-through text-muted-foreground">
                                 Rs.{monthly ? formatINR(monthly * 2 + 1) : ""}
                               </span>
-                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-800">
                                Early Bird : 50% off
                               </span>
                             </div>
@@ -720,7 +722,7 @@ export function PricingPlans({
                       >
                         {currentButtonText}
                       </Button>
-                      <p className="text-xs text-amber-600">
+                      <p className="text-xs text-warning">
                         Downgrades are blocked while your current subscription is
                         active.
                       </p>
@@ -747,14 +749,10 @@ export function PricingPlans({
                       )}
                     </Button>
                   ) : (
-                    <Link href={ctaLinkHref}>
-                      <Button
+                    <Button asChild
                         className="w-full rounded-xl"
                         variant="default"
-                      >
-                        {buttonText}
-                      </Button>
-                    </Link>
+                      ><Link href={ctaLinkHref}>{buttonText}</Link></Button>
                   )}
                 </div>
               );
@@ -848,7 +846,7 @@ export function PricingPlans({
                   ) : null}
                 </div>
                 {previewData.amountDuePaise === 0 ? (
-                  <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
+                  <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
                     No payment is required. This upgrade will apply immediately.
                   </p>
                 ) : null}

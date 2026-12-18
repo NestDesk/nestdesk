@@ -1,4 +1,4 @@
-import { Building2, CheckCircle2, Home, Layers3, MapPin } from "lucide-react";
+import { Plus, Building2, CheckCircle2, Home, Layers3, MapPin } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "../../../lib/supabase/server";
 import {
@@ -142,23 +142,13 @@ export default async function PropertiesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-primary/10 via-background to-blue-500/10">
-        <div className="grid grid-cols-2 gap-3 border-t border-border/60 bg-background/60 p-4">
-          <div className="rounded-xl border border-border/70 bg-background/70 p-3">
-            <p className="text-xs text-muted-foreground">Total Properties</p>
-            <p className="mt-1 text-xl font-semibold text-foreground">
-              {totalProperties}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border/70 bg-background/70 p-3">
-            <p className="text-xs text-muted-foreground">Active</p>
-            <p className="mt-1 text-xl font-semibold text-foreground">
-              {activeProperties}
-            </p>
-          </div>
-        </div>
-      </div>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <dl className="flex gap-5">
+          <div><dt className="text-xs text-muted-foreground">Total Properties</dt><dd className="text-2xl font-semibold tracking-tight">{totalProperties}</dd></div>
+          <div className="border-l pl-5"><dt className="text-xs text-muted-foreground">Active</dt><dd className="text-2xl font-semibold tracking-tight">{activeProperties}</dd></div>
+        </dl>
+        <Button asChild className="max-[420px]:w-full"><Link href="/hostels/new"><Plus />Add new property</Link></Button>
+      </header>
 
       {properties.length === 0 ? (
         <Card className="rounded-2xl border-border/70">
@@ -174,18 +164,18 @@ export default async function PropertiesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="property-list grid items-stretch gap-4">
           {propertiesWithPlanState.map((property) => (
             <Card
               key={property.id}
-              className="flex h-full flex-col overflow-hidden rounded-2xl border-border/70 bg-gradient-to-b from-background to-muted/20"
+              className="flex h-full flex-col overflow-hidden rounded-2xl border-border/70 bg-card"
             >
               <CardHeader className="space-y-3 pb-3">
                 <div className="flex items-start justify-between gap-3">
-                  <CardTitle className="line-clamp-1 text-base">
+                  <CardTitle className="break-words text-lg">
                     {property.name}
                   </CardTitle>
-                  <Badge variant={property.is_active ? "default" : "secondary"}>
+                  <Badge variant={property.is_active ? "success" : "secondary"}>
                     {property.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </div>
@@ -208,7 +198,7 @@ export default async function PropertiesPage() {
                     {property.isFloorPlanComplete ? (
                       <>
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                        <span className="text-emerald-600 dark:text-emerald-400">
+                        <span className="text-success">
                           Floor plan configured
                         </span>
                       </>
@@ -224,7 +214,7 @@ export default async function PropertiesPage() {
 
                   <div className="flex items-start gap-2">
                     <MapPin className="h-5 w-5" />
-                    <p className="line-clamp-3">
+                    <p className="break-words">
                       {property.address}, {property.city}, {property.state}{" "}
                       {property.pincode}
                     </p>
@@ -265,7 +255,7 @@ export default async function PropertiesPage() {
                 <div className="mt-auto pt-4">
                   <Button
                     asChild
-                    variant="default"
+                    variant={property.isFloorPlanComplete ? "outline" : "default"}
                     className="w-full rounded-xl"
                   >
                     <Link href={`/hostels/${property.id}/setup`}>
@@ -277,11 +267,7 @@ export default async function PropertiesPage() {
             </Card>
           ))}
 
-          <div className="flex flex-col justify-end rounded-2xl border-0 bg-transparent p-0 mx-2 md:min-h-full md:items-center md:justify-center md:gap-3 md:border md:border-dashed md:border-primary/35 md:bg-primary/[0.03] md:p-6 md:text-center">
-            <Button asChild className="w-full rounded-xl md:w-auto">
-              <Link href="/hostels/new">Add new property</Link>
-            </Button>
-          </div>
+
         </div>
       )}
     </div>

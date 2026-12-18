@@ -4,23 +4,23 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../../lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
   {
     variants: {
       variant: {
         default:
-          "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
+          "border-transparent bg-primary text-primary-foreground",
         secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+          "border-transparent bg-secondary text-secondary-foreground",
         destructive:
-          "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
+          "border-transparent bg-destructive text-destructive-foreground",
         outline: "text-foreground",
         success:
-          "border-transparent bg-success/15 text-emerald-700 ring-1 ring-inset ring-success/25 dark:text-emerald-400",
+          "border-transparent bg-success/10 text-success ring-1 ring-inset ring-success/20",
         warning:
-          "border-transparent bg-warning/15 text-amber-700 ring-1 ring-inset ring-warning/25 dark:text-amber-400",
+          "border-transparent bg-warning/10 text-warning ring-1 ring-inset ring-warning/20",
         info:
-          "border-transparent bg-info/15 text-blue-700 ring-1 ring-inset ring-info/25 dark:text-blue-400",
+          "border-transparent bg-info/10 text-info ring-1 ring-inset ring-info/20",
       },
     },
     defaultVariants: {

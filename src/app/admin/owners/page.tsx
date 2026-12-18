@@ -185,14 +185,14 @@ export default function AdminOwnersPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/10">
-            <Users className="h-6 w-6 text-blue-500" />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+            <Users className="size-5 text-primary" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               Accounts
             </p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
               Owners
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -225,10 +225,10 @@ export default function AdminOwnersPage() {
       </div>
 
       {/* Table */}
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div tabIndex={0} className="overflow-x-auto">
+            <table className="data-records w-full text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30">
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -285,7 +285,7 @@ export default function AdminOwnersPage() {
                         key={owner.id}
                         className="group transition-colors hover:bg-muted/30"
                       >
-                        <td className="px-4 py-3">
+                        <td data-label="Owner" className="px-4 py-3">
                           <p className="font-medium text-foreground">
                             {owner.full_name}
                           </p>
@@ -298,10 +298,10 @@ export default function AdminOwnersPage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3 align-top">
+                        <td data-label="Plan" className="px-4 py-3 align-top">
                           <div className="space-y-1">
                             <span
-                              className={`inline-flex items-center rounded-full border border-border/30 px-2.5 py-0.5 text-[11px] font-semibold uppercase ${PLAN_BADGE_CLASSES[plan] ?? ""}`}
+                              className={`inline-flex items-center rounded-full border border-border/30 px-2.5 py-0.5 text-[11px] font-semibold uppercase plan-badge ${PLAN_BADGE_CLASSES[plan] ?? ""}`}
                             >
                               {owner.custom_plan_name ?? owner.plan_label ?? plan}
                             </span>
@@ -322,18 +322,18 @@ export default function AdminOwnersPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="Properties" className="px-4 py-3 text-right">
                           <span className="flex items-center justify-end gap-1 font-medium text-foreground">
                             <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
                             {owner.hostel_count}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-foreground">
+                        <td data-label="Tenants" className="px-4 py-3 text-right font-medium text-foreground">
                           {owner.active_tenant_count}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="Credits" className="px-4 py-3 text-right">
                           {owner.unused_credit_paise > 0 ? (
-                            <span className="flex items-center justify-end gap-0.5 text-indigo-600 dark:text-indigo-400">
+                            <span className="flex items-center justify-end gap-0.5 text-teal-600 dark:text-teal-400">
                               <IndianRupee className="h-3.5 w-3.5" />
                               {(owner.unused_credit_paise / 100).toFixed(2)}
                             </span>
@@ -341,21 +341,21 @@ export default function AdminOwnersPage() {
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="Status" className="px-4 py-3 text-right">
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${owner.onboarding_completed ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}
                           >
                             {owner.onboarding_completed ? "Active" : "Onboarding"}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                        <td data-label="Joined" className="px-4 py-3 text-right text-xs text-muted-foreground">
                           {formatDateInIndia(owner.created_at, {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
                           })}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="Actions" className="px-4 py-3 text-right">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button

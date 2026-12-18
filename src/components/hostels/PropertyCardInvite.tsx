@@ -143,14 +143,14 @@ export function PropertyCardInvite({
   }
 
   return (
-    <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-2.5">
-      <p className="text-xs font-semibold text-foreground">Tenant Signup</p>
+    <div className="mt-4 space-y-3 border-t pt-4">
+      <p className="text-sm font-semibold text-foreground">Tenant Signup</p>
 
       {/* Property code */}
       {propertyCode ? (
         <div className="flex items-center gap-2">
           <Hash className="h-3 w-3 shrink-0 text-primary" />
-          <span className="flex-1 font-mono text-xs font-bold tracking-widest text-foreground">
+          <span className="min-w-0 flex-1 break-all font-mono text-sm font-semibold tracking-wider text-foreground">
             {propertyCode}
           </span>
           <Button
@@ -158,7 +158,7 @@ export function PropertyCardInvite({
             size="sm"
             variant="outline"
             onClick={copyCode}
-            className="w-[75px] h-6 rounded-lg text-[10px]"
+            className="h-10 rounded-lg text-xs"
           >
             {codeCopied ? (
               <Check className="h-2.5 w-2.5 text-emerald-500" />
@@ -186,16 +186,16 @@ export function PropertyCardInvite({
         <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
           <div className="flex items-center gap-1.5">
             <Link2 className="h-3 w-3 shrink-0 text-muted-foreground" />
-            <span className="flex-1 truncate font-mono text-[10px] text-muted-foreground">
+            <span className="flex-1 truncate font-mono text-xs text-muted-foreground">
               {joinUrl || "Loading…"}
             </span>
           </div>
-          <div className="flex flex-col gap-1.5 self-start">
+          <div className="flex flex-wrap gap-1.5">
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="w-[100px] h-6 rounded-lg px-2 text-[10px]"
+              className="min-h-10 rounded-lg px-2 text-xs"
               onClick={copyLink}
               disabled={!joinUrl}
             >
@@ -210,7 +210,7 @@ export function PropertyCardInvite({
               type="button"
               size="sm"
               variant="outline"
-              className="w-[100px] h-6 rounded-lg px-2 text-[10px]"
+              className="min-h-10 rounded-lg px-2 text-xs"
               onClick={downloadQr}
               disabled={!joinUrl}
             >

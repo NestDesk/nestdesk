@@ -8,10 +8,7 @@ import {
   normalizeOwnerPlan,
   type SubscriptionStatus,
 } from "../../../lib/subscriptions";
-import {
-  getActivePlanCatalog,
-  getPlanLimitsForOwner,
-} from "../../../lib/subscription-plans";
+import { getActivePlanCatalog, getPlanLimitsForOwner } from "../../../lib/subscription-plans";
 import { SubscriptionsUsageClient } from "../../../components/subscriptions/SubscriptionsUsageClient";
 import { SubscriptionHistoryClient } from "../../../components/subscriptions/SubscriptionHistoryClient";
 import { PricingPlans } from "../../../components/layout/PricingPlans";
@@ -68,9 +65,7 @@ export default async function SubscriptionsPage() {
   const effectivePlan = getEffectivePlan(subscription ?? null);
   const planLimits = await getPlanLimitsForOwner(admin, effectivePlan, owner.id);
   const planCatalog = await getActivePlanCatalog(admin, owner.id);
-  const currentSubscriptionPlan = subscription
-    ? normalizeOwnerPlan(subscription.plan)
-    : null;
+  const currentSubscriptionPlan = subscription ? normalizeOwnerPlan(subscription.plan) : null;
 
   const isDowngradedToFreeAfterExpiry =
     effectivePlan === "free" &&
@@ -78,8 +73,7 @@ export default async function SubscriptionsPage() {
     !isSubscriptionCurrent(subscription) &&
     currentSubscriptionPlan !== "free";
 
-  const displayExpiresOn =
-    effectivePlan === "free" ? null : (subscription?.ends_at ?? null);
+  const displayExpiresOn = effectivePlan === "free" ? null : (subscription?.ends_at ?? null);
 
   const downgradeNote = isDowngradedToFreeAfterExpiry
     ? `${currentSubscriptionPlan === "institution" && customPlanDisplayName ? customPlanDisplayName : formatPlanLabel(currentSubscriptionPlan ?? "free")} expired on ${formatDateInIndia(
@@ -96,9 +90,7 @@ export default async function SubscriptionsPage() {
     effectivePlan === "institution" && customPlanDisplayName
       ? customPlanDisplayName
       : formatPlanLabel(effectivePlan);
-  const currentPlanDisplayLabel = downgradeNote
-    ? `${currentPlanLabel} (downgraded)`
-    : currentPlanLabel;
+  const currentPlanDisplayLabel = downgradeNote ? `${currentPlanLabel} (downgraded)` : currentPlanLabel;
 
   const { count: propertyCount } = await admin
     .from("hostels")
@@ -137,63 +129,26 @@ export default async function SubscriptionsPage() {
   const unusedCreditPaise = owner.unused_credit_paise ?? 0;
 
   return (
-    <div className="mx-auto">
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="space-y-4">
-          <SubscriptionsUsageClient
-            currentPlanDisplayName={currentPlanLabel}
-            propertyCount={propertyCount ?? 0}
-            tenantCount={tenantCount ?? 0}
-            maxProperties={planLimits.maxProperties}
-            maxTenants={planLimits.maxTenants}
-            unusedCreditPaise={unusedCreditPaise}
-            displayExpiresOn={displayExpiresOn}
-            downgradeNote={downgradeNote}
-          />
-        </div>
-        <aside className="space-y-4">
-          <div className="rounded-[28px] border border-border/70 bg-background/80 p-6 shadow-sm">
-            <p className="text-sm font-semibold text-foreground">Quick summary</p>
-            <div className="mt-2 space-y-3 text-sm text-muted-foreground">
-              <p>
-                Current plan:{" "}
-                <span className="font-semibold text-foreground">
-                  {currentPlanDisplayLabel}
-                </span>
-              </p>
-              {downgradeNote ? (
-                <p className="text-foreground">{downgradeNote}</p>
-              ) : (
-                <p>
-                  Proration-based upgrades apply unused credit instantly. Downgrades
-                  are blocked while your active subscription is still live.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-[28px] border border-border/70 bg-background/80 p-6 shadow-sm">
-            <p className="text-sm font-semibold text-foreground">How it works</p>
-            <div className="mt-4 space-y-3 text-sm text-muted-foreground">
-              <p>
-                When you upgrade, your new plan begins immediately and any unused
-                days from your current plan are credited toward the new charge. If
-                the amount due becomes zero, the upgrade is applied instantly without
-                requiring payment.
-              </p>
-            </div>
-          </div>
-        </aside>
-      </div>
-        <PricingPlans
-          isLoggedIn
-          currentPlan={effectivePlan}
-          currentCustomPlanId={subscription?.custom_plan_id ?? null}
-          initialPlans={planCatalog}
-          ctaText="Buy"
-          title=""
-          description=""
-        />     
+    <div className="plan-workspace mx-auto space-y-6">
+      <SubscriptionsUsageClient
+        currentPlanDisplayName={currentPlanDisplayLabel}
+        propertyCount={propertyCount ?? 0}
+        tenantCount={tenantCount ?? 0}
+        maxProperties={planLimits.maxProperties}
+        maxTenants={planLimits.maxTenants}
+        unusedCreditPaise={unusedCreditPaise}
+        displayExpiresOn={displayExpiresOn}
+        downgradeNote={downgradeNote}
+      />
+      <PricingPlans
+        isLoggedIn
+        currentPlan={effectivePlan}
+        currentCustomPlanId={subscription?.custom_plan_id ?? null}
+        initialPlans={planCatalog}
+        ctaText="Buy"
+        title=""
+        description=""
+      />
       <SubscriptionHistoryClient
         currentPlan={effectivePlan}
         subscriptionHistory={subscriptionHistory ?? []}

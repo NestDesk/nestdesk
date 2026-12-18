@@ -1,11 +1,23 @@
 "use client";
 
-import { Pencil, Trash2, Loader2 } from "lucide-react";
+import { BedSingle, X, Pencil, Trash2, Loader2 } from "lucide-react";
 import { Button } from "../../ui/button";
-import { occupancyColor, occupancyLabel, bedIcons } from "./helpers";
+import { occupancyColor, occupancyLabel } from "./helpers";
 import type { Room, DraftRoom } from "./types";
 
 // ─── Live room card (DB-backed) ──────────────────────────────────────────────
+
+export function Beds({ capacity }: { capacity: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs">
+      <span className="sr-only">{capacity} beds</span>
+      {Array.from({ length: capacity > 3 ? 1 : capacity }, (_, index) => (
+        <BedSingle aria-hidden="true" className="size-4" key={index} />
+      ))}
+      {capacity > 3 && <span aria-hidden="true">×{capacity}</span>}
+    </span>
+  );
+}
 
 type LiveRoomCardProps = {
   room: Room;
@@ -28,12 +40,13 @@ export function LiveRoomCard({
     >
       <div className="flex items-start justify-between gap-1">
         <span className="font-bold text-sm leading-tight">{room.room_number}</span>
-        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="flex items-center gap-0.5 text-muted-foreground">
           <Button
             type="button"
             size="icon"
             variant="ghost"
             className="h-6 w-6"
+            aria-label={`Edit room ${room.room_number}`}
             onClick={() => onEdit(room)}
           >
             <Pencil className="h-3 w-3" />
@@ -44,6 +57,7 @@ export function LiveRoomCard({
             variant="ghost"
             className="h-6 w-6 text-destructive hover:text-destructive"
             disabled={deleting}
+            aria-label={`Delete room ${room.room_number}`}
             onClick={() => onDelete(room.id)}
           >
             {deleting ? (
@@ -55,7 +69,7 @@ export function LiveRoomCard({
         </div>
       </div>
       <span className="text-[11px] leading-none opacity-70">
-        {bedIcons(room.capacity)}
+        <Beds capacity={room.capacity} />
       </span>
       <span className="text-[10px] font-medium uppercase tracking-wide opacity-60">
         {occupancyLabel(room.capacity)}
@@ -93,20 +107,21 @@ export function DraftRoomCard({
         <span className="font-bold text-sm leading-tight">{room.roomNumber}</span>
         <button
           type="button"
-          className="h-4 w-4 rounded-full text-[10px] leading-none text-muted-foreground opacity-80 hover:opacity-100 transition-opacity"
+          className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
           onClick={() => onRemove(room.localId)}
           aria-label="Remove room"
           disabled={disabled}
         >
-          ✕
+          <X aria-hidden="true" className="size-4" />
         </button>
       </div>
       <span className="text-2xl leading-none opacity-70">
-        {bedIcons(room.capacity)}
+        <Beds capacity={room.capacity} />
       </span>
 
       {/* Occupancy dropdown — always visible */}
       <select
+        aria-label={`Room ${room.roomNumber} capacity`}
         value={room.capacity}
         onChange={(e) => onChangeCapacity(room.localId, parseInt(e.target.value))}
         onClick={(e) => e.stopPropagation()}

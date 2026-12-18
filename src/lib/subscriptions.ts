@@ -220,7 +220,7 @@ export const PLAN_BADGE_CLASSES: Record<OwnerPlan, string> = {
   free: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
   micro: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
   starter: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  pro: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  pro: "bg-primary/10 text-primary",
   institution: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
 };
 

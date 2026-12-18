@@ -1,8 +1,6 @@
-import { useMemo } from "react";
-import { BookOpen, CalendarDays, Funnel } from "lucide-react";
-import { Button } from "../ui/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../ui/accordion";
-import { PaymentsFilterPopover } from "./PaymentsFilterPopover";
+﻿import { ValueInfo } from "../ui/value-info";
+import { Building2, CircleAlert } from "lucide-react";
+import { Badge } from "../ui/badge";
 
 export type PaymentLedgerRow = {
   id: string;
@@ -12,160 +10,171 @@ export type PaymentLedgerRow = {
   full_name: string;
   status: string;
   billing_end: string | null;
+  coverage_from_move_out: boolean;
   received: number;
   pending: number;
   property_received: number;
   property_pending: number;
 };
 
-type PaymentsLedgerProps = {
-  rows: PaymentLedgerRow[];
-  hostels: { id: string; name: string }[];
-  hostelFilter: string;
-  fromDate: string;
-  toDate: string;
-  hasActiveFilters: boolean;
-  onHostelChange: (value: string) => void;
-  onClear: () => void;
-  formatAmount: (amount: number) => string;
-  formatDate: (value: string) => string;
-};
-
-function formatTenantStatus(status: string | null | undefined) {
-  const normalized = (status ?? "").toLowerCase();
-  const labelMap: Record<string, string> = {
-    pending: "Pending",
-    active: "Active",
-    moved_out: "Moved Out",
-    rejected: "Rejected",
-  };
-
-  return labelMap[normalized] ?? "Profile Status";
+function roomLabel(row: PaymentLedgerRow) {
+  if (row.status === "moved_out") return "Moved out";
+  return row.room_number ? `Room ${row.room_number}` : "No room assigned";
 }
+
+const pendingHelp =
+  "Agreed rent is flagged when payments don’t cover the end of the selected month. It isn’t a balance or a calculation of arrears.";
+
+const reviewBadgeClass =
+  "border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/70 dark:text-amber-200";
 
 export function PaymentsLedger({
   rows,
-  hostels,
-  hostelFilter,
-  fromDate,
-  toDate,
-  hasActiveFilters,
-  onHostelChange,
-  onClear,
   formatAmount,
   formatDate,
-}: PaymentsLedgerProps) {
-  const propertyGroups = useMemo(() => {
-    const groups = new Map<string, { id: string; name: string; rows: PaymentLedgerRow[] }>();
-    for (const row of rows) {
-      const current = groups.get(row.hostel_id) ?? { id: row.hostel_id, name: row.hostel_name, rows: [] };
-      current.rows.push(row);
-      groups.set(row.hostel_id, current);
-    }
-    return Array.from(groups.values());
-  }, [rows]);
+}: {
+  rows: PaymentLedgerRow[];
+  formatAmount: (amount: number) => string;
+  formatDate: (date: string) => string;
+}) {
+  const properties = new Map<string, PaymentLedgerRow[]>();
+  for (const row of rows) {
+    const group = properties.get(row.hostel_id);
+    if (group) group.push(row);
+    else properties.set(row.hostel_id, [row]);
+  }
 
-  function renderPropertySection(property: (typeof propertyGroups)[number]) {
-    const receivedTotal = property.rows[0].property_received;
-    const pendingTotal = property.rows[0].property_pending;
-
-    return (
-      <section key={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card">
-        <div className="border-b border-border/70 px-3 py-3">
-          <h3 className="text-sm font-semibold text-foreground">{property.name}</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border text-left text-[13px]">
-            <thead className="bg-muted text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              <tr className="border-b border-border">
-                <th className="px-3 py-2">Tenant / Room</th>
-                <th className="px-3 py-2">Billing Covered Until</th>
-                <th className="px-3 py-2 text-right">Amount Received</th>
-                <th className="px-3 py-2 text-right">Amount Pending</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border bg-background">
-              {property.rows.map((row) => (
-                <tr key={row.id} className="hover:bg-muted/50">
-                  <td className="px-3 py-2 text-foreground">
-                    <div>{row.full_name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {row.room_number ? `Room ${row.room_number}` : `Status: ${formatTenantStatus(row.status)}`}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                    {row.billing_end ? formatDate(row.billing_end) : "Not covered"}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right text-emerald-600">{formatAmount(row.received)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right text-amber-600">{formatAmount(row.pending)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t-2 border-border bg-muted/50">
-              <tr>
-                <td className="px-3 py-3 font-semibold text-foreground" colSpan={2}>Total</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-emerald-600">{formatAmount(receivedTotal)}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-amber-600">{formatAmount(pendingTotal)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </section>
-    );
+  function coverage(row: PaymentLedgerRow) {
+    if (!row.billing_end) return "No paid period";
+    return row.coverage_from_move_out ? "No paid period recorded" : formatDate(row.billing_end);
   }
 
   return (
-    <div id="payment-ledger-panel" role="tabpanel" aria-labelledby="payment-ledger-tab" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
-          <p className="truncate text-xs font-semibold text-foreground">
-            {fromDate && toDate ? `${formatDate(fromDate)} - ${formatDate(toDate)}` : "All dates"}
-          </p>
-        </div>
-        <PaymentsFilterPopover
-          showStatus={false}
-          hostelFilter={hostelFilter}
-          statusFilter="all"
-          fromDate={fromDate}
-          toDate={toDate}
-          hostels={hostels}
-          hasActiveFilters={hasActiveFilters}
-          onHostelChange={onHostelChange}
-          onStatusChange={() => {}}
-          showDateRange={false}
-          onFromDateChange={() => {}}
-          onToDateChange={() => {}}
-          onClear={onClear}
-        >
-          <Button type="button" variant="outline" size="icon" aria-label="Open ledger filters" title="Open ledger filters" className="h-10 w-10 shrink-0">
-            <Funnel className="h-4 w-4" />
-          </Button>
-        </PaymentsFilterPopover>
+    <div className="space-y-4">
+      <div className="flex items-start gap-2 border-l-2 border-warning/50 pl-3 text-xs leading-relaxed text-muted-foreground">
+        <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+        <p>Pending amounts flag month-end coverage, not arrears.</p>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <BookOpen className="h-8 w-8 text-muted-foreground/40" />
-          <p className="text-sm font-medium text-muted-foreground">No passbook entries found</p>
-          <p className="text-xs text-muted-foreground/70">Try adjusting the property or date filters.</p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {hostelFilter === "all" && propertyGroups.length > 1 ? (
-            <Accordion type="multiple" className="space-y-2">
-              {propertyGroups.map((property) => (
-                <AccordionItem key={property.id} value={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card px-3">
-                  <AccordionTrigger className="py-3 text-sm hover:no-underline">{property.name}</AccordionTrigger>
-                  <AccordionContent className="pb-0">{renderPropertySection(property)}</AccordionContent>
-                </AccordionItem>
+      {Array.from(properties, ([id, tenants]) => {
+        const property = tenants[0];
+        return (
+          <section
+            key={id}
+            aria-labelledby={`collection-${id}`}
+            className="min-w-0 rounded-2xl border bg-card shadow-sm"
+          >
+            <header className="grid gap-3 rounded-t-2xl border-b bg-muted/40 p-3.5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                  <Building2 aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 id={`collection-${id}`} className="break-words text-sm font-semibold">
+                    {property.hostel_name}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">All tenants · selected period</p>
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-4 lg:min-w-64">
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">Received</dt>
+                  <dd className="break-words text-lg font-semibold tracking-tight tabular-nums">
+                    <ValueInfo
+                      label="Received"
+                      detail="Payments received for all tenants at this property during the selected period."
+                    >
+                      {formatAmount(property.property_received)}
+                    </ValueInfo>
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">Pending Amount</dt>
+                  <dd className="break-words text-lg font-semibold tracking-tight tabular-nums">
+                    <ValueInfo label="Pending amount" detail={pendingHelp}>
+                      {formatAmount(property.property_pending)}
+                    </ValueInfo>
+                  </dd>
+                </div>
+              </dl>
+            </header>
+
+            <ul role="list" className="divide-y lg:hidden">
+              {tenants.map((row) => (
+                <li key={row.id} className="ledger-line px-4 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words font-semibold">{row.full_name}</p>
+                      <p className="text-sm text-muted-foreground">{roomLabel(row)}</p>
+                    </div>
+                    {row.pending > 0 && <Badge className={`shrink-0 ${reviewBadgeClass}`}>Review</Badge>}
+                  </div>
+                  <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Received</dt>
+                      <dd className="break-words font-semibold tabular-nums">
+                        {formatAmount(row.received)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Pending Amount</dt>
+                      <dd className="break-words font-semibold tabular-nums">
+                        <ValueInfo label="Pending amount" detail={pendingHelp}>
+                          {formatAmount(row.pending)}
+                        </ValueInfo>
+                      </dd>
+                    </div>
+                    <div className="col-span-2 flex flex-wrap items-baseline gap-x-2 text-xs">
+                      <dt className="text-xs text-muted-foreground">Paid through</dt>
+                      <dd>{coverage(row)}</dd>
+                    </div>
+                  </dl>
+                </li>
               ))}
-            </Accordion>
-          ) : (
-            propertyGroups.map(renderPropertySection)
-          )}
-        </div>
-      )}
+            </ul>
+
+            <table className="hidden w-full text-left text-sm lg:table">
+              <caption className="sr-only">Rent collection for {property.hostel_name}</caption>
+              <thead className="bg-muted/30 text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-5 py-3 font-semibold">
+                    Tenant
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Paid through
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Received
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right font-semibold">
+                    Pending Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {tenants.map((row) => (
+                  <tr key={row.id} className="border-t hover:bg-muted/40">
+                    <th scope="row" className="break-words px-5 py-3 font-semibold">
+                      {row.full_name}
+                      <span className="block font-normal text-muted-foreground">{roomLabel(row)}</span>
+                    </th>
+                    <td className="px-4 py-3">{coverage(row)}</td>
+                    <td className="px-4 py-3 text-right font-medium tabular-nums">
+                      {formatAmount(row.received)}
+                    </td>
+                    <td className="px-5 py-3 text-right font-semibold tabular-nums">
+                      {row.pending > 0 && <Badge className={`mr-2 ${reviewBadgeClass}`}>Review</Badge>}
+                      <ValueInfo label="Pending amount" detail={pendingHelp}>
+                        {formatAmount(row.pending)}
+                      </ValueInfo>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
     </div>
   );
 }

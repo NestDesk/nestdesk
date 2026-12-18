@@ -1,5 +1,9 @@
 "use client";
 
+import { ValueInfo } from "../../../components/ui/value-info";
+import { Indicator } from "../../../components/ui/motion";
+import { Skeleton } from "../../../components/ui/skeleton";
+
 import {
   useCallback,
   useEffect,
@@ -264,18 +268,12 @@ function KPICard({
   icon: React.ElementType;
 }) {
   return (
-    <article className="rounded-2xl border border-border/70 bg-card/95 p-4 shadow-sm transition-colors hover:border-primary/30 hover:bg-card">
-      <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-primary/10 p-2.5 text-primary shadow-sm shrink-0">
-          <Icon className="h-4 w-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/90">
-            {label}
-          </p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-          {sub && <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{sub}</p>}
-        </div>
+    <article>
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />{label}
+      </h3>
+      <div className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+        {sub ? <ValueInfo label={label} detail={sub}>{value}</ValueInfo> : value}
       </div>
     </article>
   );
@@ -355,7 +353,7 @@ function ReportTable<T extends object>({
           />
           {globalFilter && (
             <button
-              onClick={() => setGlobalFilter("")}
+              aria-label="Clear report search" onClick={() => setGlobalFilter("")}
               className="absolute right-2 top-1/2 -translate-y-1/2"
             >
               <X className="h-3.5 w-3.5 text-muted-foreground" />
@@ -374,8 +372,8 @@ function ReportTable<T extends object>({
         </Button>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-[780px] w-full text-sm">
+      <div tabIndex={0} className="overflow-x-auto">
+        <table className="data-records sortable-records min-w-[780px] w-full text-sm">
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id} className="border-b bg-muted/30">
@@ -383,12 +381,10 @@ function ReportTable<T extends object>({
                   <th
                     key={header.id}
                     className="px-4 py-2.5 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap"
-                    style={{
-                      cursor: header.column.getCanSort() ? "pointer" : "default",
-                    }}
-                    onClick={header.column.getToggleSortingHandler()}
+                    data-sortable={header.column.getCanSort()}
+                    aria-sort={header.column.getIsSorted() === "asc" ? "ascending" : header.column.getIsSorted() === "desc" ? "descending" : undefined}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button type="button" className="inline-flex items-center gap-1" disabled={!header.column.getCanSort()} onClick={header.column.getToggleSortingHandler()}>
                       {flexRender(
                         header.column.columnDef.header,
                         header.getContext(),
@@ -396,7 +392,7 @@ function ReportTable<T extends object>({
                       {header.column.getCanSort() && (
                         <ArrowUpDown className="h-3 w-3 text-muted-foreground/50" />
                       )}
-                    </span>
+                    </button>
                   </th>
                 ))}
               </tr>
@@ -412,6 +408,7 @@ function ReportTable<T extends object>({
                   {row.getVisibleCells().map((cell) => (
                     <td
                       key={cell.id}
+                      data-label={String(cell.column.columnDef.header)}
                       className="px-4 py-2.5 whitespace-nowrap text-sm"
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -514,31 +511,31 @@ function useReportSections<KPI, Point, Row>(endpoint: "financial" | "expenses") 
 
 function FinancialTab({ isDark }: { isDark: boolean }) {
   const { loading, error, retry, kpis, chart, rows, showRows, setShowRows, rowsLoading, setRowsLoading, rowsError, retryRows } = useReportSections<FinancialKPI, FinancialChartRow, FinancialRow>("financial");
-  if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (loading) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (error || !kpis) return <Button variant="outline" onClick={() => retry((value) => value + 1)}>Could not load financial report. Retry</Button>;
 
   const noi = kpis?.netOperatingIncome ?? 0;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="report-metrics">
         <KPICard
           label="Rent Collected"
           value={fmt(kpis?.totalCollected ?? 0)}
           icon={IndianRupee}
-          sub="Paid in period"
+          sub="Rent payments received during the selected period."
         />
         <KPICard
           label="Total Expenses"
           value={fmt(kpis?.totalExpenses ?? 0)}
           icon={TrendingDown}
-          sub="Paid expenses in period"
+          sub="Paid expenses during the selected period."
         />
         <KPICard
           label="Net Operating Income"
           value={fmt(noi)}
           icon={noi >= 0 ? TrendingUp : TrendingDown}
-          sub={noi >= 0 ? "Surplus" : "Deficit"}
+          sub={noi >= 0 ? "Surplus: rent collected covers paid expenses." : "Deficit: paid expenses exceed rent collected."}
         />
         {/* <KPICard
           label="Outstanding Dues"
@@ -563,7 +560,7 @@ function FinancialTab({ isDark }: { isDark: boolean }) {
               { name: "Rent Collected", data: chart.map((c) => c.income) },
               { name: "Expenses", data: chart.map((c) => c.expenses) },
             ]}
-            colors={["#6366f1", "#f59e0b"]}
+            colors={["#118670", "#d99135"]}
             yFormatter={fmt}
           />
         </div>
@@ -630,7 +627,7 @@ function OccupancyTab({ isDark }: { isDark: boolean }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="report-metrics">
         <KPICard
           label="Total Beds"
           value={fmtNum(kpis?.totalBeds ?? 0)}
@@ -647,13 +644,13 @@ function OccupancyTab({ isDark }: { isDark: boolean }) {
           label="Vacancy Rate"
           value={`${kpis?.vacancyRate ?? 0}%`}
           icon={Building2}
-          sub="Empty beds / total"
+          sub="Vacant beds as a percentage of all beds."
         />
         <KPICard
           label="New Move-ins"
           value={fmtNum(kpis?.newMoveIns ?? 0)}
           icon={TrendingUp}
-          sub="In selected period"
+          sub="Count for the selected reporting period."
         />
         <KPICard
           label="Move-outs"
@@ -695,11 +692,11 @@ function OccupancyTab({ isDark }: { isDark: boolean }) {
             ]}
             colors={[
               "#ffc73a",
-              "#2563eb",
-              "#38bdf8",
+              "#118670",
+              "#80b3c6",
               "#64748b",
               "#ad6d00",
-              "#10b981",
+              "#12a68f",
             ]}
             yFormatter={fmtNum}
           />
@@ -707,9 +704,7 @@ function OccupancyTab({ isDark }: { isDark: boolean }) {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <Skeleton className="h-64 w-full rounded-xl" />
       ) : (
         <ReportTable columns={occCols} data={rows} fileName="occupancy-report" />
       )}
@@ -772,30 +767,30 @@ function DefaultersTab({ isDark }: { isDark: boolean }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="report-metrics">
         <KPICard
           label="Defaulters"
           value={fmtNum(kpis?.totalDefaulters ?? 0)}
           icon={Users}
-          sub="Unique tenants with dues"
+          sub="Each tenant with unpaid rent is counted once."
         />
         <KPICard
           label="Total Overdue"
           value={fmt(kpis?.totalOverdue ?? 0)}
           icon={IndianRupee}
-          sub="All unpaid amounts"
+          sub="Total unpaid rent in the selected report."
         />
         <KPICard
           label="Disputed"
           value={fmt(kpis?.disputed ?? 0)}
           icon={TrendingDown}
-          sub="Status = disputed"
+          sub="Payments marked as disputed."
         />
         <KPICard
           label="0–30 Day Dues"
           value={fmt(kpis?.bucket30 ?? 0)}
           icon={CalendarDays}
-          sub="Early warning bucket"
+          sub="Unpaid rent that is up to 30 days overdue."
         />
       </div>
 
@@ -815,9 +810,7 @@ function DefaultersTab({ isDark }: { isDark: boolean }) {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <Skeleton className="h-64 w-full rounded-xl" />
       ) : (
         <ReportTable columns={defCols} data={rows} fileName="defaulters-report" />
       )}
@@ -850,12 +843,12 @@ const expCols = [
 
 function ExpensesTab({ isDark }: { isDark: boolean }) {
   const { loading, error, retry, kpis, chart, rows, showRows, setShowRows, rowsLoading, setRowsLoading, rowsError, retryRows } = useReportSections<ExpensesKPI, ExpensesChartRow, ExpensesRow>("expenses");
-  if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (loading) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (error || !kpis) return <Button variant="outline" onClick={() => retry((value) => value + 1)}>Could not load expenses report. Retry</Button>;
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KPICard label="Total Expenses" value={fmt(kpis?.totalExpenses ?? 0)} icon={IndianRupee} sub="All recorded expenses" />
+      <div className="report-metrics">
+        <KPICard label="Total Expenses" value={fmt(kpis?.totalExpenses ?? 0)} icon={IndianRupee} sub="All recorded expenses for the selected period." />
         <KPICard label="Paid" value={fmt(kpis?.paidExpenses ?? 0)} icon={TrendingUp} sub="Completed payments" />
         <KPICard label="Pending" value={fmt(kpis?.pendingExpenses ?? 0)} icon={CalendarDays} sub="Still outstanding" />
         <KPICard label="Disputed" value={fmt(kpis?.disputedExpenses ?? 0)} icon={TrendingDown} sub="Needs review" />
@@ -870,7 +863,7 @@ function ExpensesTab({ isDark }: { isDark: boolean }) {
             isDark={isDark}
             categories={chart.map((c) => monthLabel(c.month))}
             series={[{ name: "Expenses", data: chart.map((c) => c.amount) }]}
-            colors={["#f59e0b"]}
+            colors={["#d99135"]}
             yFormatter={fmt}
           />
         </div>
@@ -938,18 +931,18 @@ function MaintenanceTab({ isDark }: { isDark: boolean }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="report-metrics">
         <KPICard
           label="Total Tickets"
           value={fmtNum(kpis?.total ?? 0)}
           icon={Wrench}
-          sub="All in period"
+          sub="Requests raised during this period."
         />
         <KPICard
           label="Open Backlog"
           value={fmtNum(kpis?.open ?? 0)}
           icon={TrendingDown}
-          sub="Open / in progress"
+          sub="Requests that are open or in progress."
         />
         <KPICard
           label="Completed"
@@ -961,7 +954,7 @@ function MaintenanceTab({ isDark }: { isDark: boolean }) {
           label="Avg Resolution"
           value={`${kpis?.avgResolutionDays ?? 0}d`}
           icon={CalendarDays}
-          sub="Days to close"
+          sub="Average number of days to close a maintenance request."
         />
       </div>
 
@@ -978,16 +971,14 @@ function MaintenanceTab({ isDark }: { isDark: boolean }) {
               { name: "Open", data: chart.map((c) => c.open) },
               { name: "Completed", data: chart.map((c) => c.completed) },
             ]}
-            colors={["#f59e0b", "#10b981"]}
+            colors={["#d99135", "#12a68f"]}
             yFormatter={fmtNum}
           />
         </div>
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <Skeleton className="h-64 w-full rounded-xl" />
       ) : (
         <ReportTable columns={mntCols} data={rows} fileName="maintenance-report" />
       )}
@@ -1014,14 +1005,17 @@ function FiltersBar({ hostels }: { hostels: Hostel[] }) {
   const currentMonth = getCurrentMonthRange();
 
   return (
-    <section className="rounded-2xl border border-border/70 bg-card/95 px-2 py-1 shadow-sm sm:px-2">
+    <section className="rounded-xl border bg-card px-3 py-2 shadow-soft">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted-foreground">Reporting period</p>
-          <p className="truncate text-sm font-semibold text-foreground">
+          <p className="text-sm font-semibold text-foreground">
             {formatReportDate(filters.startDate)} <span className="px-1 text-muted-foreground">-</span>{" "}
             {formatReportDate(filters.endDate)}
           </p>
+          {hasActivePropertyFilter && (
+            <p className="mt-1 text-xs text-primary">{hostels.filter(h => filters.hostelIds.includes(h.id)).map(h => h.name).join(" · ")}</p>
+          )}
         </div>
         <Popover>
           <PopoverTrigger asChild>
@@ -1181,23 +1175,25 @@ function ReportsShell() {
   return (
     <FiltersCtx.Provider value={ctxValue}>
       <div className="space-y-2">
-        <div className="sticky top-0 z-20 rounded-2xl border border-border/60 bg-background/90 p-2 shadow-sm backdrop-blur-md">
+        <div className="sticky top-0 z-20 bg-background pb-1">
           <FiltersBar hostels={hostels} />
         </div>
 
         {/* tab strip */}
-        <div className="flex gap-1 rounded-2xl border border-border/70 bg-card p-1 shadow-sm w-full overflow-x-auto">
+        <div role="group" aria-label="Report type" className="report-tabs flex w-full gap-1 overflow-x-auto rounded-xl border bg-muted/60 p-1">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
+              aria-pressed={activeTab === id}
               onClick={() => setActiveTab(id)}
               className={cn(
-                "flex min-w-max items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all whitespace-nowrap sm:flex-1 sm:justify-center",
+                "relative isolate flex min-w-max items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap sm:flex-1 sm:justify-center",
                 activeTab === id
-                  ? "bg-primary text-primary-foreground shadow"
+                  ? "text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
               )}
             >
+              {activeTab === id && <Indicator id="report-view" className="absolute inset-0 -z-10 rounded-lg bg-card shadow-soft ring-1 ring-border" />}
               <Icon className="h-4 w-4 shrink-0" />
               {label}
             </button>
@@ -1218,16 +1214,14 @@ function ReportsShell() {
 
 export default function ReportsPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl">
       <Suspense
         fallback={
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+          <Skeleton className="h-64 w-full rounded-xl" />
         }
       >
         <ReportsShell />
       </Suspense>
-    </main>
+    </div>
   );
 }

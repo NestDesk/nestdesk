@@ -64,7 +64,7 @@ export function occupancyColor(capacity: number): string {
   if (capacity === 1)
     return "bg-sky-500/15 border-sky-400/50 text-sky-700 dark:text-sky-300";
   if (capacity === 2)
-    return "bg-violet-500/15 border-violet-400/50 text-violet-700 dark:text-violet-300";
+    return "bg-accent border-primary/30 text-accent-foreground";
   if (capacity === 3)
     return "bg-amber-500/15 border-amber-400/50 text-amber-700 dark:text-amber-300";
   if (capacity === 4)

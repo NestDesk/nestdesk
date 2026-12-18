@@ -1,5 +1,7 @@
 "use client";
 
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -464,9 +466,7 @@ export default function TenantProfilePage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+      <PortalLoading layout="form" />
     );
   }
 
@@ -610,7 +610,7 @@ export default function TenantProfilePage() {
             <input
               type="file"
               accept="image/*"
-              className="hidden"
+              className="sr-only"
               disabled={uploadDisabled}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -632,12 +632,12 @@ export default function TenantProfilePage() {
     <div className="space-y-6 pb-8">
      
       {/* ── Account status card ─────────────────────────────────────────── */}
-      <Card className="rounded-3xl border-border/70 bg-gradient-to-br from-background via-background to-primary/[0.04] shadow-sm">
+      <Card className="rounded-2xl border-border bg-card shadow-sm">
         <CardContent className="flex flex-col gap-4 p-3 sm:gap-5 sm:p-5">
           <div className="flex min-w-0 items-start gap-3 sm:gap-5">
             {/* Avatar */}
             <div className="flex shrink-0 flex-col items-center gap-1">
-              <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary shadow-inner ring-1 ring-primary/10 sm:h-36 sm:w-36">
+              <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-2xl bg-accent text-primary shadow-inner ring-1 ring-primary/10 sm:h-36 sm:w-36">
                 {profile?.profile_photo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -649,7 +649,7 @@ export default function TenantProfilePage() {
                   <User className="h-9 w-9 sm:h-11 sm:w-11" />
                 )}
                 <label
-                  className="absolute inset-x-1 bottom-0 flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/65 px-4 py-1.5 text-[10px] font-semibold text-white shadow-sm transition-colors hover:bg-black/80"
+                  className="absolute inset-x-1 bottom-0 flex cursor-pointer items-center justify-center gap-1 min-h-10 rounded-xl bg-black/75 px-2 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-black/80"
                 >
                   {uploadingDoc === "profile_photo" ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -664,7 +664,7 @@ export default function TenantProfilePage() {
                   <input
                     type="file"
                     accept="image/*"
-                    className="hidden"
+                    className="sr-only"
                     disabled={uploadingDoc === "profile_photo"}
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -720,7 +720,7 @@ export default function TenantProfilePage() {
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 transition-all"
+                className="h-full rounded-full bg-brand transition-all"
                 style={{ width: `${completion}%` }}
               />
             </div>
@@ -777,6 +777,7 @@ export default function TenantProfilePage() {
             </span>
             <Button
               type="button"
+              aria-label={isEditingDetails ? "Cancel editing personal details" : "Edit personal details"}
               variant={isEditingDetails ? "outline" : "default"}
               size="sm"
               className="shrink-0 rounded-xl"

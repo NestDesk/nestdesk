@@ -58,6 +58,7 @@ export default async function PropertySetupPage({ params }: Props) {
 
   return (
     <div className="w-full space-y-2 sm:space-y-4">
+      <h2 className="break-words text-xl font-semibold tracking-tight">{property.name}</h2>
       <PropertySetupManager
         hostelId={property.id}
         propertyName={property.name}

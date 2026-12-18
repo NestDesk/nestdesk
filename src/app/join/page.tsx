@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import Link from "next/link";
+import { BrandMark } from "../../components/layout/BrandMark";
+import { ThemeToggle } from "../../components/layout/ThemeToggle";
 
 /**
  * /join — public page where a tenant can:
@@ -95,13 +97,13 @@ export default function JoinPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      {/* Brand */}
+    <div className="join-layout flex min-h-dvh flex-col items-center justify-center px-4 py-16">
+      <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <Link
         href="/"
         className="mb-8 flex items-center gap-2 text-foreground hover:opacity-80"
       >
-        <Building2 className="h-6 w-6 text-primary" />
+        <BrandMark />
         <span className="text-xl font-bold tracking-tight">NestDesk</span>
       </Link>
 

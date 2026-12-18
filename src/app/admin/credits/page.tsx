@@ -254,14 +254,14 @@ export default function AdminCreditsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/10">
-          <Coins className="h-6 w-6 text-indigo-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <Coins className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Credit Management
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Credits
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -277,11 +277,11 @@ export default function AdminCreditsPage() {
           <Input
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search by name or email…"
-            className="h-10 rounded-xl pl-9 text-sm  w-[25rem]"
+            aria-label="Search owner accounts" placeholder="Search by name or email…"
+            className="h-10 rounded-xl pl-9 text-sm w-full max-w-[25rem]"
           />
         </div>
-        <Button
+        <Button aria-label="Refresh accounts"
           type="button"
           variant="outline"
           size="sm"
@@ -315,7 +315,7 @@ export default function AdminCreditsPage() {
           {owners.map((owner) => (
             <Card
               key={owner.id}
-              className="rounded-2xl border border-border/60 shadow-sm transition-shadow hover:shadow-md"
+              className="rounded-2xl border-border bg-card transition-shadow hover:shadow-soft"
             >
               <CardHeader className="pb-2 pt-4">
                 <div className="flex items-start justify-between gap-2">
@@ -328,20 +328,20 @@ export default function AdminCreditsPage() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${PLAN_BADGE_CLASSES[normalizeOwnerPlan(owner.plan)] ?? ""}`}
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase plan-badge ${PLAN_BADGE_CLASSES[normalizeOwnerPlan(owner.plan)] ?? ""}`}
                   >
                     {normalizeOwnerPlan(owner.plan)}
                   </span>
                 </div>
               </CardHeader>
               <CardContent className="pb-4">
-                <div className="mb-3 flex items-center gap-2 rounded-xl bg-indigo-500/10 px-3 py-2">
-                  <IndianRupee className="h-4 w-4 shrink-0 text-indigo-500" />
+                <div className="mb-3 flex items-center gap-2 rounded-xl bg-teal-500/10 px-3 py-2">
+                  <IndianRupee className="h-4 w-4 shrink-0 text-teal-500" />
                   <div>
                     <p className="text-[10px] text-muted-foreground">
                       Unused Credits
                     </p>
-                    <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                    <p className="text-sm font-bold text-teal-600 dark:text-teal-400">
                       {fmt(owner.unused_credit_paise)}
                     </p>
                   </div>
@@ -389,7 +389,7 @@ export default function AdminCreditsPage() {
                 {selectedOwner?.full_name}
               </span>
               . Current balance:{" "}
-              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+              <span className="font-semibold text-teal-600 dark:text-teal-400">
                 {fmt(selectedOwner?.unused_credit_paise ?? 0)}
               </span>
             </DialogDescription>

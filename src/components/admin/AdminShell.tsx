@@ -1,5 +1,7 @@
 "use client";
 
+import { BottomBar } from "../layout/BottomBar";
+
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AdminSidebar } from "./AdminSidebar";
@@ -14,18 +16,19 @@ export function AdminShell({ children }: AdminShellProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="workspace admin-workspace flex h-dvh overflow-hidden bg-background">
       <AdminSidebar collapsed={isSidebarCollapsed} />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <AdminTopBar
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />
-        <main className="flex-1 overflow-y-auto px-3 py-4 sm:p-4 md:p-6 lg:p-8">
-          <div key={pathname} className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 animate-fade-in">
+        <main className="workspace-main min-h-0 flex-1 overflow-y-auto">
+          <div key={pathname} className="workspace-page relative mx-auto w-full max-w-[1500px]">
             {children}
           </div>
         </main>
+        <BottomBar portal="admin" />
       </div>
     </div>
   );

@@ -102,8 +102,8 @@ export default async function AdminMaintenancePage() {
       label: "Total All Time",
       value: totalCount ?? 0,
       icon: Wrench,
-      color: "text-violet-500",
-      bg: "bg-violet-500/10",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
     },
   ];
 
@@ -111,14 +111,14 @@ export default async function AdminMaintenancePage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/10">
-          <Wrench className="h-6 w-6 text-amber-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <Wrench className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Platform Operations
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Maintenance Requests
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -128,11 +128,11 @@ export default async function AdminMaintenancePage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="admin-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
         {summaryCards.map(({ label, value, icon: Icon, color, bg }) => (
           <Card
             key={label}
-            className="rounded-2xl border border-border/60 shadow-sm"
+            className="rounded-2xl border-border bg-card"
           >
             <CardContent className="flex items-start gap-4 p-5">
               <div
@@ -152,15 +152,15 @@ export default async function AdminMaintenancePage() {
       </div>
 
       {/* Requests table */}
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold">
             All Requests (most recent first)
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0 pb-2">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div tabIndex={0} className="overflow-x-auto">
+            <table className="data-records w-full text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30">
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -206,7 +206,7 @@ export default async function AdminMaintenancePage() {
                         key={req.id}
                         className="group hover:bg-muted/30 transition-colors"
                       >
-                        <td className="px-4 py-3">
+                        <td data-label="Title" className="px-4 py-3">
                           <p className="font-medium text-foreground">{req.title}</p>
                           {req.description && (
                             <p className="mt-0.5 max-w-xs truncate text-xs text-muted-foreground">
@@ -214,25 +214,25 @@ export default async function AdminMaintenancePage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-muted-foreground">
+                        <td data-label="Property" className="px-4 py-3 text-muted-foreground">
                           <p className="text-sm">{hostel?.name ?? "—"}</p>
                           <p className="text-xs">{hostel?.city ?? ""}</p>
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td data-label="Status" className="px-4 py-3 text-center">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cfg.class}`}
                           >
                             {cfg.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                        <td data-label="Raised" className="px-4 py-3 text-right text-xs text-muted-foreground">
                           {formatDateInIndia(req.created_at, {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
                           })}
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                        <td data-label="Updated" className="px-4 py-3 text-right text-xs text-muted-foreground">
                           {formatDateInIndia(req.updated_at, {
                             day: "numeric",
                             month: "short",

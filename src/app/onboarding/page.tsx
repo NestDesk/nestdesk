@@ -104,19 +104,21 @@ function StepIndicator({ current }: { current: number }) {
 
 // ── Reusable field wrapper ────────────────────────────────────────────────────
 function Field({
+  fieldId,
   label,
   error,
   children,
 }: {
+  fieldId: string;
   label: string;
   error?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-sm font-medium text-foreground">{label}</Label>
+      <Label htmlFor={fieldId} className="text-sm font-medium text-foreground">{label}</Label>
       {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p id={fieldId + "-error"} className="field-error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -380,7 +382,7 @@ export default function OnboardingPage() {
 
   if (bootstrapping) {
     return (
-      <div className="min-h-screen bg-background px-4 pt-6">
+      <div className="onboarding min-h-dvh bg-background px-4 pt-6">
         <div className="mx-auto flex h-[70vh] w-full max-w-lg items-center justify-center rounded-2xl border bg-card">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -392,7 +394,7 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 pb-8">
+    <div className="onboarding min-h-dvh bg-background px-4 pb-8">
       <TopBar title="Onboarding" />
 
       <div className="relative z-10 mt-2 mx-auto w-full max-w-lg">
@@ -426,7 +428,7 @@ export default function OnboardingPage() {
               onSubmit={ownerForm.handleSubmit(handleOwnerSubmit)}
               className="space-y-4"
             >
-              <Field
+              <Field fieldId="phone"
                 label="Phone number"
                 error={ownerForm.formState.errors.phone?.message}
               >
@@ -442,7 +444,7 @@ export default function OnboardingPage() {
                     pattern="[0-9]*"
                     maxLength={10}
                     className="rounded-none border-0 bg-transparent text-foreground placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
-                    {...ownerForm.register("phone", {
+                    id="phone" aria-invalid={!!ownerForm.formState.errors.phone} aria-describedby={ownerForm.formState.errors.phone ? "phone-error" : undefined} {...ownerForm.register("phone", {
                       setValueAs: (value) =>
                         String(value ?? "")
                           .replace(/\D/g, "")
@@ -459,47 +461,47 @@ export default function OnboardingPage() {
                 <div className="mt-2">
                   <span className="text-xs text-muted-foreground">
                     {phoneVerified
-                      ? "Phone verified ✅"
+                      ? <>Phone verified <CheckCircle2 className="inline size-4 text-success" /></>
                       : "A WhatsApp OTP prompt will appear when you finish setup."}
                   </span>
                 </div>
               </Field>
 
 
-              <Field
+              <Field fieldId="addressLine1"
                 label="Address line 1"
                 error={ownerForm.formState.errors.addressLine1?.message}
               >
                 <Input
                   placeholder="176/1 Atif Vihar, Opp BBD University"
                   className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                  {...ownerForm.register("addressLine1")}
+                  id="addressLine1" aria-invalid={!!ownerForm.formState.errors.addressLine1} aria-describedby={ownerForm.formState.errors.addressLine1 ? "addressLine1-error" : undefined} {...ownerForm.register("addressLine1")}
                 />
               </Field>
 
-              <Field
+              <Field fieldId="addressLine2"
                 label="Address line 2 (optional)"
                 error={ownerForm.formState.errors.addressLine2?.message}
               >
                 <Input
                   placeholder="Area / locality"
                   className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                  {...ownerForm.register("addressLine2")}
+                  id="addressLine2" aria-invalid={!!ownerForm.formState.errors.addressLine2} aria-describedby={ownerForm.formState.errors.addressLine2 ? "addressLine2-error" : undefined} {...ownerForm.register("addressLine2")}
                 />
               </Field>
 
-              <Field
+              <Field fieldId="landmark"
                 label="Landmark (optional)"
                 error={ownerForm.formState.errors.landmark?.message}
               >
                 <Input
                   placeholder="Near main gate"
                   className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                  {...ownerForm.register("landmark")}
+                  id="landmark" aria-invalid={!!ownerForm.formState.errors.landmark} aria-describedby={ownerForm.formState.errors.landmark ? "landmark-error" : undefined} {...ownerForm.register("landmark")}
                 />
               </Field>
 
-              <Field
+              <Field fieldId="ownerPincode"
                 label="Pincode"
                 error={
                   ownerForm.formState.errors.ownerPincode?.message ||
@@ -511,7 +513,7 @@ export default function OnboardingPage() {
                   placeholder="226010"
                   maxLength={6}
                   className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                  {...ownerForm.register("ownerPincode", {
+                  id="ownerPincode" aria-invalid={!!ownerForm.formState.errors.ownerPincode} aria-describedby={ownerForm.formState.errors.ownerPincode ? "ownerPincode-error" : undefined} {...ownerForm.register("ownerPincode", {
                     setValueAs: (value) =>
                       String(value ?? "")
                         .replace(/\D/g, "")
@@ -535,15 +537,15 @@ export default function OnboardingPage() {
               </Field>
 
               <div className="grid grid-cols-2 gap-3">
-                <Field label="City" error={ownerForm.formState.errors.city?.message}>
+                <Field fieldId="city" label="City" error={ownerForm.formState.errors.city?.message}>
                   <Input
                     disabled={true}
                     placeholder="Lucknow"
                     className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                    {...ownerForm.register("city")}
+                    id="city" aria-invalid={!!ownerForm.formState.errors.city} aria-describedby={ownerForm.formState.errors.city ? "city-error" : undefined} {...ownerForm.register("city")}
                   />
                 </Field>
-                <Field
+                <Field fieldId="state"
                   label="State"
                   error={ownerForm.formState.errors.state?.message}
                 >
@@ -551,7 +553,7 @@ export default function OnboardingPage() {
                     disabled={true}
                     placeholder="Uttar Pradesh"
                     className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
-                    {...ownerForm.register("state")}
+                    id="state" aria-invalid={!!ownerForm.formState.errors.state} aria-describedby={ownerForm.formState.errors.state ? "state-error" : undefined} {...ownerForm.register("state")}
                   />
                 </Field>
               </div>
@@ -604,7 +606,7 @@ export default function OnboardingPage() {
               </div>
             </div>
             <h2 className="mb-2 text-xl font-bold text-foreground">
-              You&apos;re all set! 🎉
+              You&apos;re all set! <CheckCircle2 className="inline size-5 text-success" />
             </h2>
             <p className="mb-2 text-sm text-muted-foreground">
               Your owner profile is ready. Taking you to the dashboard...

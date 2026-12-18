@@ -1,14 +1,21 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/geist";
 import { ThemeProvider } from "../providers/ThemeProvider";
-import { Toaster } from "sonner";
+
 import { Analytics } from "@vercel/analytics/next";
 
 import "./globals.css";
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
+import "./interactions.css";
+import "./public.css";
+import "./workspace.css";
+import "./overview.css";
+import "./operations.css";
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
 
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://nestdesk.in";
 
@@ -68,8 +75,8 @@ export const metadata: Metadata = {
     images: ["/og-image.svg"],
   },
   icons: {
-    icon: "/favicon.ico",
-    shortcut: "/favicon.ico",
+    icon: "/nestdesk.svg",
+    shortcut: "/nestdesk.svg",
     apple: "/favicon.ico",
   },
   manifest: "/manifest.webmanifest",
@@ -78,15 +85,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
-      <body className={`${inter.variable} font-sans`}>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
+      <body className="font-sans">
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           {children}
-          <Toaster richColors closeButton position="top-right" />
+
           <Analytics />
         </ThemeProvider>
       </body>

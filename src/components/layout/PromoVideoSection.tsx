@@ -1,13 +1,14 @@
 "use client";
 
+import preview from "../../assets/screenshots/2.png";
 import { useEffect, useRef } from "react";
 
-export function PromoVideoSection({ videoUrl }: { videoUrl?: string }) {
+export function PromoVideoSection({ videoUrl }: { videoUrl: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -15,18 +16,13 @@ export function PromoVideoSection({ videoUrl }: { videoUrl?: string }) {
 
         if (!entry) return;
 
-        if (entry.isIntersecting) {
-          video.muted = true;
-          void video.play()
-            .then(() => {
-              video.muted = false;
-            })
-            .catch(() => {
-              // Autoplay can still be blocked until the user interacts with the page.
-            });
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.35) {
+          // Only the viewer should enable sound. Unmuting on autoplay can pause playback.
+          void video.play().catch(() => {
+            // The native play button remains available when autoplay is blocked.
+          });
         } else {
           video.pause();
-          video.muted = true;
         }
       },
       { threshold: 0.35 },
@@ -39,8 +35,8 @@ export function PromoVideoSection({ videoUrl }: { videoUrl?: string }) {
 
   return (
     <section id="video" className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-4">
-      <div className="w-full rounded-3xl border border-border/60 bg-card p-6 sm:p-8">
-        <div className="mb-6 flex flex-col gap-3 text-center lg:flex-row lg:items-end lg:justify-between lg:text-left">
+      <div className="walkthrough">
+        <div className="flex flex-col gap-3">
           <div className="space-y-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
               Video walkthrough
@@ -55,10 +51,12 @@ export function PromoVideoSection({ videoUrl }: { videoUrl?: string }) {
           </div>
         </div>
 
-        <div className="mx-auto w-full max-w-3xl rounded-2xl border border-border/60 bg-black p-2 sm:p-3">
+        <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border bg-foreground shadow-lift">
           <video
             ref={videoRef}
             src={videoUrl}
+            aria-label="NestDesk owner workflow walkthrough"
+            poster={preview.src}
             controls
             playsInline
             muted

@@ -313,7 +313,7 @@ export function BuildingBlueprint({
                       <div className="flex items-center gap-1.5">
                         <Input
                           className="h-7 w-44 text-xs"
-                          value={editingFloorName}
+                          aria-label="Floor name" value={editingFloorName}
                           onChange={(e) => {
                             setEditingFloorName(e.target.value);
                             setFloorNameError("");
@@ -329,6 +329,7 @@ export function BuildingBlueprint({
                           variant="ghost"
                           className="h-7 w-7 text-emerald-600"
                           disabled={!!savingFloorId}
+                          aria-label="Save floor name"
                           onClick={() => saveFloorEdit(floor.id)}
                         >
                           {savingFloorId === floor.id ? (
@@ -341,6 +342,7 @@ export function BuildingBlueprint({
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7"
+                          aria-label="Cancel editing floor"
                           onClick={() => {
                             setEditingFloorId(null);
                             setFloorNameError("");
@@ -363,11 +365,12 @@ export function BuildingBlueprint({
                           {floorRooms.length}
                         </span>
                       </span>
-                      <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex items-center gap-0.5 text-muted-foreground">
                         <Button
                           size="icon"
                           variant="ghost"
                           className="h-6 w-6"
+                          aria-label={`Edit ${floor.name}`}
                           onClick={() => startFloorEdit(floor)}
                         >
                           <Pencil className="h-3 w-3" />
@@ -377,6 +380,7 @@ export function BuildingBlueprint({
                           variant="ghost"
                           className="h-6 w-6 text-destructive hover:text-destructive"
                           disabled={deletingFloorId === floor.id}
+                          aria-label={`Delete ${floor.name}`}
                           onClick={() => deleteFloor(floor.id)}
                         >
                           {deletingFloorId === floor.id ? (

@@ -1,5 +1,9 @@
 "use client";
 
+import { PortalLoading } from "../../../components/ui/portal-loading";
+
+import { AnimatePresence, ListCard, Expansion } from "../../../components/ui/motion";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -187,9 +191,7 @@ export default function OwnerMaintenancePage() {
 
       {/* Body */}
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="list" />
       ) : requests.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <Wrench className="h-8 w-8 text-muted-foreground/40" />
@@ -202,14 +204,16 @@ export default function OwnerMaintenancePage() {
         </div>
       ) : (
         <div className="space-y-2">
-          {requests.map((request) => {
+          <AnimatePresence>
+          {requests.map((request, index) => {
             const isDirty =
               (statusDrafts[request.id] ?? request.status) !== request.status ||
               (commentDrafts[request.id] ?? "").trim().length > 0;
             const isExpanded = expandedId === request.id;
 
             return (
-              <Card
+              <ListCard
+                index={index}
                 key={request.id}
                 className={cn(
                   "overflow-hidden rounded-2xl border transition-shadow duration-150",
@@ -222,10 +226,11 @@ export default function OwnerMaintenancePage() {
                   {/* ── Accordion header (always visible) ── */}
                   <button
                     type="button"
-                    className="w-full text-left"
+                    className="request-summary w-full text-left"
+                    aria-expanded={isExpanded}
                     onClick={() => toggleExpand(request.id)}
                   >
-                    <div className="flex items-center gap-2.5 p-3">
+                    <div className="flex items-center gap-3 p-4">
                       {/* Icon pill */}
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                         <Wrench className="h-3.5 w-3.5 text-primary" />
@@ -237,18 +242,18 @@ export default function OwnerMaintenancePage() {
                         </p>
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                             <User className="h-3 w-3 shrink-0" />
                             {request.tenant_name}
                             {request.room_number
                               ? ` · Room ${request.room_number}`
                               : ""}
                           </span>
-                          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Building2 className="h-3 w-3 shrink-0 text-primary/60" />
                             {request.hostel_name}
                           </span>
-                          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                             <CalendarDays className="h-3 w-3 shrink-0 text-muted-foreground/60" />
                             {formatDateInIndia(request.created_at, {
                               day: "numeric",
@@ -257,7 +262,7 @@ export default function OwnerMaintenancePage() {
                             })}
                           </span>
                           {request.owner_comments.length > 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                               <MessageSquare className="h-3 w-3" />
                               {request.owner_comments.length}
                             </span>
@@ -288,11 +293,11 @@ export default function OwnerMaintenancePage() {
                   </button>
 
                   {/* ── Expandable panel ── */}
-                  {isExpanded ? (
+                  <Expansion open={isExpanded}>
                     <div className="border-t border-border/60 bg-muted/20 px-3 pb-3 pt-3">
                       {/* Description */}
                       {request.description ? (
-                        <p className="mb-2.5 rounded-lg border border-border/50 bg-background/60 px-2 py-1.5 text-xs text-muted-foreground">
+                        <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
                           {request.description}
                         </p>
                       ) : null}
@@ -303,20 +308,20 @@ export default function OwnerMaintenancePage() {
                           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
                             Comments
                           </p>
-                          <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                          <div className="space-y-2 border-l-2 border-primary/20 pl-3">
                             {request.owner_comments.map((comment) => (
                               <div
                                 key={comment.id}
-                                className="flex gap-2 rounded-lg border border-border/60 bg-background/80 px-2.5 py-2"
+                                className="flex gap-2 py-1"
                               >
                                 <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10">
                                   <MessageSquare className="h-2.5 w-2.5 text-primary" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="text-xs leading-relaxed text-foreground/90">
+                                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
                                     {comment.comment}
                                   </p>
-                                  <p className="mt-1 text-[10px] text-muted-foreground">
+                                  <p className="mt-1 text-xs text-muted-foreground">
                                     {formatDateInIndia(comment.created_at, {
                                       day: "numeric",
                                       month: "short",
@@ -338,6 +343,7 @@ export default function OwnerMaintenancePage() {
                           </label>
                           <textarea
                             rows={2}
+                            aria-label={`Add comment on ${request.title}`}
                             value={commentDrafts[request.id] ?? ""}
                             onChange={(e) =>
                               setCommentDrafts((prev) => ({
@@ -356,6 +362,7 @@ export default function OwnerMaintenancePage() {
                           </label>
                           <select
                             className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                            aria-label={`Status for ${request.title}`}
                             value={statusDrafts[request.id] ?? request.status}
                             disabled={savingId === request.id}
                             onChange={(e) =>
@@ -392,7 +399,7 @@ export default function OwnerMaintenancePage() {
                       </div>
 
                       {/* Last updated footer */}
-                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
+                      <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                         {request.status === "rejected" ? (
                           <AlertCircle className="h-3 w-3" />
                         ) : (
@@ -406,11 +413,12 @@ export default function OwnerMaintenancePage() {
                         })}
                       </div>
                     </div>
-                  ) : null}
+                  </Expansion>
                 </CardContent>
-              </Card>
+              </ListCard>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
     </div>

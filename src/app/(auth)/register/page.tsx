@@ -336,11 +336,11 @@ function RegisterPageBody() {
               autoComplete="name"
               className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               {...register("fullName")}
+              aria-invalid={!!errors.fullName}
+              aria-describedby={errors.fullName ? "fullName-error" : undefined}
             />
             {errors.fullName && (
-              <p className="field-error">
-                {errors.fullName.message}
-              </p>
+              <p role="alert" id="fullName-error" className="field-error">{errors.fullName.message}</p>
             )}
           </div>
 
@@ -357,11 +357,11 @@ function RegisterPageBody() {
               disabled={emailVerified}
               className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-80"
               {...register("email")}
+              aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? "email-error" : undefined}
             />
             {errors.email && (
-              <p className="field-error">
-                {errors.email.message}
-              </p>
+              <p role="alert" id="email-error" className="field-error">{errors.email.message}</p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {emailVerified ? (
@@ -401,11 +401,13 @@ function RegisterPageBody() {
                 autoComplete="new-password"
                 className="rounded-xl border-border bg-background pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
                 {...register("password")}
+                aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? "password-error" : undefined}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? (
@@ -416,9 +418,7 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.password ? (
-              <p className="field-error">
-                {errors.password.message}
-              </p>
+              <p role="alert" id="password-error" className="field-error">{errors.password.message}</p>
             ) : (
               <PasswordStrength
                 password={passwordValue}
@@ -454,11 +454,13 @@ function RegisterPageBody() {
                 autoComplete="new-password"
                 className="rounded-xl border-border bg-background pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
                 {...register("confirmPassword")}
+                aria-invalid={!!errors.confirmPassword}
+                aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((p) => !p)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label={showConfirm ? "Hide password" : "Show password"}
               >
                 {showConfirm ? (
@@ -469,9 +471,7 @@ function RegisterPageBody() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="field-error">
-                {errors.confirmPassword.message}
-              </p>
+              <p role="alert" id="confirmPassword-error" className="field-error">{errors.confirmPassword.message}</p>
             )}
           </div>
 
@@ -482,6 +482,8 @@ function RegisterPageBody() {
               type="checkbox"
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
               {...register("consentGiven")}
+              aria-invalid={!!errors.consentGiven}
+              aria-describedby={errors.consentGiven ? "consentGiven-error" : undefined}
             />
             <Label
               htmlFor="consentGiven"
@@ -493,9 +495,7 @@ function RegisterPageBody() {
             </Label>
           </div>
           {errors.consentGiven && (
-            <p className="field-error">
-              {errors.consentGiven.message}
-            </p>
+            <p role="alert" id="consentGiven-error" className="field-error">{errors.consentGiven.message}</p>
           )}
 
           {/* Validation Checklist */}

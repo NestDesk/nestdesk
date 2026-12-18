@@ -1,5 +1,10 @@
 "use client";
 
+import { ValueInfo } from "../../../../components/ui/value-info";
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+
+import { AnimatePresence, Expansion, ListCard } from "../../../../components/ui/motion";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -243,22 +248,18 @@ export default function TenantMaintenancePage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Maintenance
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Raise and track maintenance requests for your room.
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Requests raised: {requestsRaised}/{maintenanceLimit} (remaining: {requestsRemaining})
-          </p>
+          <h2 className="text-sm font-semibold">Room requests</h2>
+          <ValueInfo label="Requests raised" className="text-xs text-muted-foreground" detail="Raise and track maintenance requests for your room. The limit resets each month.">
+            {requestsRaised}/{maintenanceLimit} raised · {requestsRemaining} left
+          </ValueInfo>
         </div>
         <Button
           size="sm"
           variant={showForm ? "outline" : "default"}
-          className="shrink-0 rounded-xl"
+          className="shrink-0 rounded-full"
+          aria-expanded={showForm}
           onClick={() => setShowForm((v) => !v)}
         >
           {showForm ? (
@@ -276,14 +277,14 @@ export default function TenantMaintenancePage() {
       </div>
 
       {/* New request form */}
-      {showForm ? (
+      <Expansion open={showForm}>
         <Card className="overflow-hidden rounded-2xl border-primary/30 shadow-md shadow-primary/5">
           <CardContent className="p-0">
             <div className="border-b border-border/60 bg-primary/5 px-3 py-2.5">
               <p className="text-sm font-semibold text-foreground">
                 New Maintenance Request
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Describe the issue and we&apos;ll notify your property manager.
               </p>
               <p className="text-[11px] text-amber-600 dark:text-amber-400">
@@ -352,31 +353,31 @@ export default function TenantMaintenancePage() {
             </form>
           </CardContent>
         </Card>
-      ) : null}
+      </Expansion>
 
       {/* List */}
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="list" />
       ) : requests.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <Wrench className="h-8 w-8 text-muted-foreground/40" />
           <p className="text-sm font-medium text-muted-foreground">
             No requests yet.
           </p>
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             Use &ldquo;New Request&rdquo; above to report an issue.
           </p>
         </div>
       ) : (
         <div className="space-y-2">
-          {requests.map((r) => {
+          <AnimatePresence>
+          {requests.map((r, index) => {
             const isEditing = editingId === r.id;
             const canEdit = r.status === "open";
 
             return (
-              <Card
+              <ListCard
+                index={index}
                 key={r.id}
                 className={cn(
                   "overflow-hidden rounded-2xl border transition-shadow duration-150",
@@ -557,9 +558,10 @@ export default function TenantMaintenancePage() {
                     </div>
                   ) : null}
                 </CardContent>
-              </Card>
+              </ListCard>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
     </div>

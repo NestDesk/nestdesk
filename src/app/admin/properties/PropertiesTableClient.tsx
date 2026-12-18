@@ -57,7 +57,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 const TYPE_COLORS: Record<string, string> = {
   pg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  hostel: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  hostel: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
   coliving: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   rental: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
 };
@@ -97,8 +97,8 @@ export default function AdminPropertiesTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div tabIndex={0} className="overflow-x-auto">
+        <table className="data-records w-full text-sm">
           <thead>
             <tr className="border-b border-border/60 bg-muted/30">
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -147,14 +147,14 @@ export default function AdminPropertiesTable({
                     key={hostel.id}
                     className="group hover:bg-muted/30 transition-colors"
                   >
-                    <td className="px-4 py-3">
+                    <td data-label="Property" className="px-4 py-3">
                       <p className="font-medium text-foreground">{hostel.name}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {hostel.address}, {hostel.city}, {hostel.state}{" "}
                         {hostel.pincode}
                       </p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Owner" className="px-4 py-3">
                       <p className="text-sm text-foreground">
                         {owner?.full_name ?? "—"}
                       </p>
@@ -164,14 +164,14 @@ export default function AdminPropertiesTable({
                           : (owner?.email ?? "—")}
                       </p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Type" className="px-4 py-3">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_COLORS[hostel.property_type] ?? "bg-muted"}`}
                       >
                         {TYPE_LABELS[hostel.property_type] ?? hostel.property_type}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Rooms" className="px-4 py-3 text-right">
                       {rooms ? (
                         <div className="text-xs">
                           <p className="font-semibold text-foreground">
@@ -185,13 +185,13 @@ export default function AdminPropertiesTable({
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Tenants" className="px-4 py-3 text-right">
                       <span className="flex items-center justify-end gap-1 font-medium text-foreground">
                         <Users className="h-3.5 w-3.5 text-muted-foreground" />
                         {activeTenants}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td data-label="Status" className="px-4 py-3 text-center">
                       {hostel.is_active ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                           <CheckCircle2 className="h-3 w-3" />
@@ -204,7 +204,7 @@ export default function AdminPropertiesTable({
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                    <td data-label="Created" className="px-4 py-3 text-right text-xs text-muted-foreground">
                       {formatDateInIndia(hostel.created_at, {
                         day: "numeric",
                         month: "short",

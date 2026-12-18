@@ -109,6 +109,7 @@ const paymentRead = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   status: z.enum(["paid", "disputed"]).optional(),
+  attention: z.enum(["review"]).optional(),
   q: z.string().max(200).default(""),
   sort: z.array(z.object({ id: z.string().max(30), desc: z.boolean() })).max(6).default([]),
   offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
@@ -162,16 +163,31 @@ async function loadPaymentSummary(admin: PaymentAdmin, hostelIds: string[], filt
   if (filters.from) query = query.gte("paid_on", filters.from);
   if (filters.to) query = query.lte("paid_on", filters.to);
 
-  const methods = new Map<string | null, { method: string | null; row_count: number; paid_count: number; disputed_count: number; amount: number }>();
+  const methods = new Map<string | null, {
+    method: string | null;
+    row_count: number;
+    paid_count: number;
+    disputed_count: number;
+    amount: number;
+    paid_amount: number;
+    disputed_amount: number;
+  }>();
   for await (const rows of readPages((from, to) => query.range(from, to))) {
     for (const row of rows) {
       const total = methods.get(row.method) ?? {
         method: row.method, row_count: 0, paid_count: 0, disputed_count: 0, amount: 0,
+        paid_amount: 0, disputed_amount: 0,
       };
       total.row_count += 1;
-      total.amount += Number(row.amount);
-      if (row.status === "paid") total.paid_count += 1;
-      if (row.status === "disputed") total.disputed_count += 1;
+      const amount = Number(row.amount);
+      total.amount += amount;
+      if (row.status === "paid") {
+        total.paid_count += 1;
+        total.paid_amount += amount;
+      } else if (row.status === "disputed") {
+        total.disputed_count += 1;
+        total.disputed_amount += amount;
+      }
       methods.set(row.method, total);
     }
   }
@@ -185,7 +201,12 @@ async function loadPaymentLedger(admin: PaymentAdmin, ctx: OwnerContext, hostelI
   if (filters.to) query = query.lte("paid_on", filters.to);
   const tenants = await loadPaymentTenants(admin, ctx, hostelIds);
   const ledger = await buildPaymentLedger(tenants, readPages((from, to) => query.range(from, to)), filters.from, filters.to);
-  return { ledger: ledger.slice(filters.offset, filters.offset + filters.limit), total: ledger.length };
+  const search = filters.q.trim().toLowerCase();
+  const matching = ledger.filter((row) =>
+    (filters.attention !== "review" || row.pending > 0) &&
+    (!search || [row.full_name, row.room_number].some((value) => value?.toLowerCase().includes(search))),
+  );
+  return { ledger: matching.slice(filters.offset, filters.offset + filters.limit), total: matching.length };
 }
 
 const databaseSorts = new Set(["month", "amount", "paid_on"]);

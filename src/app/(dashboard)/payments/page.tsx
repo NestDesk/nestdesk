@@ -1,98 +1,34 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
-import {
-  ArrowUpDown,
-  Download,
-  FileDown,
-  Funnel,
-  IndianRupee,
-  Loader2,
-  MoreVertical,
-  Pencil,
-  Plus,
-  Receipt,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Download, FileDown, Loader2, Pencil, Plus, Receipt, Trash2, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from "../../../components/ui/dialog";
 import {
   RecordPaymentModal,
   type PaymentMethod,
   type PaymentStatus,
   type RecordPaymentTenantOption,
 } from "../../../components/payments/RecordPaymentModal";
-import { Badge } from "../../../components/ui/badge";
-import { DatePicker } from "../../../components/ui/DatePicker";
 import { Input } from "../../../components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../../../components/ui/dropdown-menu";
-import { Label } from "../../../components/ui/label";
-import { PaymentsFilterPopover } from "../../../components/payments/PaymentsFilterPopover";
+import { PaymentCustomDates, type PaymentDateRange } from "../../../components/payments/PaymentCustomDates";
+import { PaymentDialog } from "../../../components/payments/PaymentDialog";
+import { PaymentSelect, PaymentsFilters } from "../../../components/payments/PaymentsFilters";
+import { PaymentStatusBadge, PaymentsHistory, paymentSorts, type PaymentRow } from "../../../components/payments/PaymentsHistory";
 import { PaymentsSummary, type PaymentSummaryData } from "../../../components/payments/PaymentsSummary";
-import { PaymentsTabs } from "../../../components/payments/PaymentsTabs";
+import { PaymentsTabs, type PaymentsView } from "../../../components/payments/PaymentsTabs";
 import { PaymentsLedger, type PaymentLedgerRow } from "../../../components/payments/PaymentsLedger";
-import { ListPagination } from "../../../components/ui/list-pagination";
 import { PaymentsLedgerSkeleton } from "../../../components/payments/PaymentsLedgerSkeleton";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  SortingState,
-  useReactTable,
-} from "@tanstack/react-table";
 import { formatDateInIndia, toIndianDateString } from "../../../lib/date";
 import { printInvoice } from "../../../lib/invoice";
-import { getStatusChipClass } from "../../../lib/status-theme";
 
-type PaymentRow = {
-  id: string;
-  tenant_id: string;
-  tenant_name: string;
-  room_number: string | null;
-  tenant_status?: string | null;
-  tenant_move_out_date?: string | null;
-  hostel_id: string;
-  hostel_name: string;
-  hostel_location: string | null;
-  hostel_address?: string | null;
-  hostel_city?: string | null;
-  hostel_state?: string | null;
-  hostel_pincode?: string | null;
-  hostel_billing_address?: string | null;
-  hostel_gst_number?: string | null;
-  hostel_pan_number?: string | null;
-  amount: number;
-  month: string;
-  status: PaymentStatus;
+type PaymentMethodTotal = {
   method: PaymentMethod | null;
-  receipt_number: string | null;
-  notes: string | null;
-  paid_at: string | null;
-  paid_on: string;
-  billing_start: string;
-  billing_end: string;
-  created_at: string;
-  updated_at: string;
+  paid_count: number;
+  disputed_count: number;
+  paid_amount: number;
+  disputed_amount: number;
 };
-
-type PaymentMethodTotal = { method: PaymentMethod | null; row_count: number; paid_count: number; disputed_count: number; amount: number };
-
 type TenantOption = RecordPaymentTenantOption;
 
 type HostelOption = {
@@ -120,27 +56,48 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
 
 const PAYMENTS_PER_PAGE = 30;
 
-const columnHelper = createColumnHelper<PaymentRow>();
+type Period = "this-month" | "last-month" | "all" | "custom";
+type PeriodFilter = { preset: Period; range?: PaymentDateRange };
+
+const VIEW_LABEL: Record<PaymentsView, string> = {
+  ledger: "Rent collection",
+  payments: "Payment history",
+  summary: "Collection summary",
+};
+
+type PaymentResponse = {
+  payments?: PaymentRow[];
+  ledger?: PaymentLedgerRow[];
+  methods?: PaymentMethodTotal[];
+  total?: number;
+  hostels: HostelOption[];
+};
+
+const DEFAULT_PERIOD: PeriodFilter = { preset: "this-month" };
 
 function formatAmount(n: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
   }).format(n);
 }
 
-function formatBillingPeriod(dateStr: string) {
-  const date = new Date(dateStr);
-  const startDate = new Date(date.getFullYear(), date.getMonth(), 1);
-  const endDate = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-  const fmt = (d: Date) =>
-    formatDateInIndia(d, {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).replace(/ /g, "-");
-  return `${fmt(startDate)} - ${fmt(endDate)}`;
+function getMonthRange(offset = 0, month = toIndianDateString().slice(0, 7)): PaymentDateRange {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
+  const last = new Date(Date.UTC(year, monthNumber + offset, 0));
+  return { from: toIndianDateString(first), to: toIndianDateString(last) };
+}
+
+function formatBillingPeriod(payment: PaymentRow) {
+  const { from, to } = getMonthRange(0, payment.month.slice(0, 7));
+  return `${formatDateShort(payment.billing_start || from)} – ${formatDateShort(payment.billing_end || to)}`;
+}
+
+function resolvePeriod(filter: PeriodFilter): PaymentDateRange {
+  if (filter.preset === "all") return { from: "", to: "" };
+  return filter.range ?? getMonthRange(filter.preset === "last-month" ? -1 : 0);
 }
 
 function formatDateShort(dateStr: string) {
@@ -175,75 +132,64 @@ function formatPropertyAddress(payment: PaymentRow) {
   return uniqueParts.join(", ");
 }
 
+const EXPORT_COLUMNS = [
+  "Property", "Address", "GST number", "PAN number", "Room", "Tenant", "Billing period",
+  "Amount (INR)", "Payment date", "Method", "Status", "Receipt", "Paid at", "Created at", "Updated at", "Notes",
+];
+
+function exportFields(payment: PaymentRow, amount: string) {
+  return [
+    payment.hostel_name,
+    formatPropertyAddress(payment),
+    payment.hostel_gst_number ?? "",
+    payment.hostel_pan_number ?? "",
+    payment.room_number ?? "",
+    payment.tenant_name,
+    formatBillingPeriod(payment),
+    amount,
+    formatDateShort(payment.paid_on),
+    payment.method ? METHOD_LABEL[payment.method] : "",
+    payment.status,
+    payment.receipt_number ?? "",
+    payment.paid_at ? formatDateShort(payment.paid_at) : "",
+    payment.created_at ? formatDateShort(payment.created_at) : "",
+    payment.updated_at ? formatDateShort(payment.updated_at) : "",
+    payment.notes ?? "",
+  ];
+}
+
 function todayISO() {
   return toIndianDateString();
 }
 
-function toLocalISO(date: Date) {
-  return toIndianDateString(date);
-}
-
-function getMonthEndDate(dateStr: string) {
-  const [year, month] = dateStr.split("-").map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
-  return toLocalISO(new Date(year, month - 1, lastDay));
-}
-
-function thisMonthRange() {
-  const now = new Date();
-  const first = new Date(now.getFullYear(), now.getMonth(), 1);
-  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return {
-    startDate: toLocalISO(first),
-    endDate: toLocalISO(last),
-  };
-}
-
-function formatTenantStatus(status: string | null | undefined) {
-  const normalized = (status ?? "").toLowerCase();
-  const labelMap: Record<string, string> = {
-    pending: "Pending",
-    active: "Active",
-    moved_out: "Moved Out",
-    rejected: "Rejected",
-  };
-
-  return labelMap[normalized] ?? "Profile status";
+function getMonthEndDate(value: string) {
+  return getMonthRange(0, value.slice(0, 7)).to;
 }
 
 export default function OwnerPaymentsPage() {
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [hostels, setHostels] = useState<HostelOption[]>([]);
   const [tenants, setTenants] = useState<TenantOption[]>([]);
-  const [loading, setLoading] = useState(true);
   const [tenantsLoading, setTenantsLoading] = useState(false);
-  const [ledger, setLedger] = useState<PaymentLedgerRow[]>([]);
-  const [methods, setMethods] = useState<PaymentMethodTotal[]>([]);
+  const [result, setResult] = useState<{ key: string; data?: PaymentResponse }>();
   const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
   const [revision, refresh] = useState(0);
-  const [readError, setReadError] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
-  // Filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterHostelId, setFilterHostelId] = useState("all");
+  const [property, setProperty] = useState("all");
+  const [historySearch, setHistorySearch] = useState("");
+  const [ledgerSearch, setLedgerSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | PaymentStatus>("all");
-  const [fromDate, setFromDate] = useState(() => thisMonthRange().startDate);
-  const [toDate, setToDate] = useState(() => thisMonthRange().endDate);
-  const [summaryHostelId, setSummaryHostelId] = useState("all");
-  const [summaryFromDate, setSummaryFromDate] = useState(() => thisMonthRange().startDate);
-  const [summaryToDate, setSummaryToDate] = useState(() => thisMonthRange().endDate);
-  const [ledgerHostelId, setLedgerHostelId] = useState("all");
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [activeTab, setActiveTab] = useState<"payments" | "summary" | "ledger">("ledger");
+  const [attention, setAttention] = useState("all");
+  const [historyPeriod, setHistoryPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
+  const [summaryPeriod, setSummaryPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
+  const [ledgerPeriod, setLedgerPeriod] = useState<PeriodFilter>(DEFAULT_PERIOD);
+  const [sort, setSort] = useState<(typeof paymentSorts)[number]>(paymentSorts[0]);
+  const [activeTab, setActiveTab] = useState<PaymentsView>("ledger");
 
-  // Record modal
   const [recordOpen, setRecordOpen] = useState(false);
-
-  // Edit modal
-  const [editOpen, setEditOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedPayment, setSelectedPayment] = useState<PaymentRow | null>(null);
+  const [paymentAction, setPaymentAction] = useState<"details" | "edit" | "delete">("details");
   const [editDraft, setEditDraft] = useState<EditDraft>({
     status: "paid",
     method: "",
@@ -253,84 +199,90 @@ export default function OwnerPaymentsPage() {
     startDate: todayISO(),
     endDate: todayISO(),
   });
-  const [editSaving, setEditSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [detailPayment, setDetailPayment] = useState<PaymentRow | null>(null);
-  function openDeleteDialog(paymentId: string) {
-    setDeletingId(paymentId);
-    setDeleteDialogOpen(true);
-  }
+  const isLedger = activeTab === "ledger";
+  const isHistory = activeTab === "payments";
+  const period = isHistory ? historyPeriod : isLedger ? ledgerPeriod : summaryPeriod;
+  const setPeriod = isHistory ? setHistoryPeriod : isLedger ? setLedgerPeriod : setSummaryPeriod;
+  const { from, to } = resolvePeriod(period);
+  const search = isHistory ? historySearch : ledgerSearch;
+  const setSearch = isHistory ? setHistorySearch : setLedgerSearch;
+  const hasActiveFilters = property !== "all" || period.preset !== "this-month" ||
+    (isHistory && (Boolean(historySearch.trim()) || filterStatus !== "all" || sort.value !== "newest")) ||
+    (isLedger && (Boolean(ledgerSearch.trim()) || attention !== "all"));
 
-  async function confirmDelete() {
-    if (!deletingId) return;
-    try {
-      const res = await fetch(`/api/payments/${deletingId}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not delete payment.");
-        return;
-      }
-      refresh((current) => current + 1);
-      toast.success("Payment deleted.");
-      setDeleteDialogOpen(false);
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setDeletingId(null);
+  function resetFilters() {
+    setProperty("all");
+    setPage(1);
+    setPeriod(DEFAULT_PERIOD);
+    if (isHistory) {
+      setHistorySearch("");
+      setFilterStatus("all");
+      setSort(paymentSorts[0]);
+    }
+    if (isLedger) {
+      setLedgerSearch("");
+      setAttention("all");
     }
   }
 
-  const ledgerRange = thisMonthRange();
-  const query = new URLSearchParams({ view: activeTab === "payments" ? "page" : activeTab });
-  const property = activeTab === "ledger" ? ledgerHostelId : activeTab === "summary" ? summaryHostelId : filterHostelId;
-  const start = activeTab === "ledger" ? ledgerRange.startDate : activeTab === "summary" ? summaryFromDate : fromDate;
-  const end = activeTab === "ledger" ? ledgerRange.endDate : activeTab === "summary" ? summaryToDate : toDate;
-  if (property !== "all") query.set("hostel_id", property);
-  if (start) query.set("from", start);
-  if (end) query.set("to", end);
-  if (activeTab === "payments") {
-    if (filterStatus !== "all") query.set("status", filterStatus);
-    if (searchQuery.trim()) query.set("q", searchQuery.trim());
-    if (sorting.length) query.set("sort", JSON.stringify(sorting));
+  function changePeriod(preset: Period) {
+    // Keep the applied range until the owner submits the custom dates.
+    setPeriod(preset === "custom" ? { preset, range: { from, to } } : { preset });
+    setPage(1);
   }
+
+  const query = new URLSearchParams({ view: isHistory ? "page" : activeTab });
+  if (property !== "all") query.set("hostel_id", property);
+  if (from) query.set("from", from);
+  if (to) query.set("to", to);
+  if ((isHistory || isLedger) && search.trim()) query.set("q", search.trim());
+  if (isHistory && filterStatus !== "all") query.set("status", filterStatus);
+  if (isHistory && sort.value !== "newest") query.set("sort", JSON.stringify([{ id: sort.column, desc: sort.desc }]));
+  if (isLedger && attention === "review") query.set("attention", attention);
+
   const queryKey = query.toString();
+  const requestKey = `${queryKey}|${page}|${revision}`;
+  const loading = result?.key !== requestKey;
+  const data = loading ? undefined : result?.data;
+  const readError = !loading && !data;
+  const payments = data?.payments ?? [];
+  const visibleRows = isLedger ? data?.ledger ?? [] : payments;
+  const total = data?.total ?? 0;
+  const previousTotal = result?.key.startsWith(`${queryKey}|`) ? result.data?.total ?? 0 : 0;
+  const lastPage = Math.ceil(previousTotal / PAYMENTS_PER_PAGE);
 
   useEffect(() => {
     const request = new AbortController();
     const params = new URLSearchParams(queryKey);
     params.set("offset", String((page - 1) * PAYMENTS_PER_PAGE));
     params.set("limit", String(PAYMENTS_PER_PAGE));
-    setLoading(true);
-    setReadError(false);
+
     async function load() {
       try {
         const response = await fetch("/api/payments?" + params, { cache: "no-store", signal: request.signal });
         if (!response.ok) throw new Error("Could not load payments.");
-        const payload = await response.json() as {
-          payments?: PaymentRow[]; ledger?: PaymentLedgerRow[]; methods?: PaymentMethodTotal[];
-          total?: number; hostels: HostelOption[];
-        };
+        const payload: PaymentResponse = await response.json();
         if (request.signal.aborted) return;
-        const totalRows = payload.total ?? 0;
-        const lastPage = Math.max(1, Math.ceil(totalRows / PAYMENTS_PER_PAGE));
-        if (page > lastPage) { setPage(lastPage); return; }
-        setPayments(payload.payments ?? []);
-        setLedger(payload.ledger ?? []);
-        setMethods(payload.methods ?? []);
+        const finalPage = Math.max(1, Math.ceil((payload.total ?? 0) / PAYMENTS_PER_PAGE));
+        if (page > finalPage) {
+          setPage(finalPage);
+          return;
+        }
         setHostels(payload.hostels);
-        setTotal(totalRows);
+        setResult({ key: requestKey, data: payload });
       } catch {
-        if (!request.signal.aborted) setReadError(true);
-      } finally {
-        if (!request.signal.aborted) setLoading(false);
+        if (!request.signal.aborted) setResult({ key: requestKey });
       }
     }
+
     const timer = window.setTimeout(load, params.has("q") ? 250 : 0);
-    return () => { window.clearTimeout(timer); request.abort(); };
-  }, [queryKey, page, revision]);
+    return () => {
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [queryKey, page, requestKey]);
 
   async function loadTenants() {
     setTenantsLoading(true);
@@ -347,138 +299,25 @@ export default function OwnerPaymentsPage() {
   }
 
   const paymentSummary: PaymentSummaryData = {
-    totalCount: 0, totalAmount: 0, paidCount: 0, disputedCount: 0, averageAmount: 0, byMethod: {},
+    paidCount: 0,
+    paidAmount: 0,
+    disputedCount: 0,
+    disputedAmount: 0,
+    byMethod: {},
   };
-  for (const { method, row_count, paid_count, disputed_count, amount } of methods) {
-    const key = method ?? "other";
-    paymentSummary.byMethod[key] ??= { label: method ? METHOD_LABEL[method] : "Not specified", count: 0, amount: 0 };
-    paymentSummary.byMethod[key].count += Number(row_count);
-    paymentSummary.byMethod[key].amount += Number(amount);
-    paymentSummary.totalCount += Number(row_count);
-    paymentSummary.totalAmount += Number(amount);
-    paymentSummary.paidCount += Number(paid_count);
-    paymentSummary.disputedCount += Number(disputed_count);
+  for (const method of data?.methods ?? []) {
+    paymentSummary.paidCount += method.paid_count;
+    paymentSummary.paidAmount += method.paid_amount;
+    paymentSummary.disputedCount += method.disputed_count;
+    paymentSummary.disputedAmount += method.disputed_amount;
+    if (method.paid_count > 0) {
+      paymentSummary.byMethod[method.method ?? "unspecified"] = {
+        label: method.method ? METHOD_LABEL[method.method] : "Not specified",
+        count: method.paid_count,
+        amount: method.paid_amount,
+      };
+    }
   }
-  if (paymentSummary.totalCount) paymentSummary.averageAmount = paymentSummary.totalAmount / paymentSummary.totalCount;
-
-  const columns = [
-    columnHelper.accessor("hostel_name", {
-      header: "Property",
-      cell: (info) => <span className="text-foreground">{info.getValue()}</span>,
-      enableSorting: true,
-    }),
-    columnHelper.accessor("room_number", {
-      header: "Room Number",
-      cell: (info) => {
-        const payment = info.row.original;
-        const roomNumber = info.getValue();
-        if (roomNumber) return roomNumber;
-        return formatTenantStatus(payment.tenant_status);
-      },
-      enableSorting: true,
-    }),
-    columnHelper.accessor("tenant_name", {
-      header: "Tenant Name",
-      cell: (info) => <span className="text-foreground">{info.getValue()}</span>,
-      enableSorting: true,
-    }),
-    columnHelper.accessor("month", {
-      header: "Billing Period",
-      cell: (info) => {
-        const payment = info.row.original;
-        if (payment.billing_start && payment.billing_end) {
-          return `${formatDateShort(payment.billing_start)} - ${formatDateShort(
-            payment.billing_end,
-          )}`;
-        }
-        return formatBillingPeriod(info.getValue());
-      },
-      enableSorting: true,
-    }),
-    columnHelper.accessor("amount", {
-      header: "Paid Amount",
-      cell: (info) => {
-        const payment = info.row.original;
-        return (
-          <div className="inline-flex items-center gap-2">
-            <span className="text-foreground">
-              {formatAmount(Number(info.getValue()))}
-            </span>
-            <Badge
-              className={`inline-flex h-6 items-center rounded-full border px-2 text-[11px] font-semibold uppercase ${getStatusChipClass(payment.status)}`}
-            >
-              {payment.status}
-            </Badge>
-          </div>
-        );
-      },
-      enableSorting: true,
-    }),
-    columnHelper.accessor("paid_on", {
-      header: "Paid On",
-      cell: (info) => formatDateShort(info.getValue()),
-      enableSorting: true,
-    }),
-    columnHelper.display({
-      id: "actions",
-      header: "Actions",
-      cell: ({ row }) => {
-        const payment = row.original;
-        return (
-          <div className="flex justify-end">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-full p-0"
-                  aria-label="Open payment actions"
-                >
-                  <MoreVertical className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onSelect={() => openDetailModal(payment)}>
-                  <Receipt className="h-4 w-4" />
-                  View details
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!payment.receipt_number}
-                  onSelect={() => payment.receipt_number && printInvoice(payment)}
-                >
-                  <FileDown className="h-4 w-4" />
-                  {payment.receipt_number ? "Download invoice" : "No invoice"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => openEditModal(payment)}>
-                  <Pencil className="h-4 w-4" />
-                  Edit payment
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => openDeleteDialog(payment.id)}
-                  className="text-rose-600 focus:text-rose-600"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete payment
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        );
-      },
-    }),
-  ];
-
-  const table = useReactTable({
-    data: payments,
-    columns,
-    state: {
-      sorting,
-    },
-    onSortingChange: (update) => { setSorting(update); setPage(1); },
-    getCoreRowModel: getCoreRowModel(),
-    manualSorting: true,
-  });
 
   async function loadExportRows() {
     setExporting(true);
@@ -505,149 +344,87 @@ export default function OwnerPaymentsPage() {
     }
   }
 
-  async function downloadExcel() {
+  async function downloadCsv() {
     const rows = await loadExportRows();
     if (!rows) return;
-    const header = [
-      "Property Name",
-      "Property Address",
-      "GST Number",
-      "PAN Number",
-      "Room Number",
-      "Tenant Name",
-      "Billing Period",
-      "Paid Amount",
-      "Paid On",
-      "Payment Method",
-      "Status",
-      "Receipt Number",
-      "Paid At",
-      "Created At",
-      "Updated At",
-      "Notes",
-    ];
-    const csv = [header.join(",")];
+    const csv = [EXPORT_COLUMNS.join(",")];
 
     for (const payment of rows) {
-      const values = [
-        payment.hostel_name,
-        formatPropertyAddress(payment),
-        payment.hostel_gst_number ?? "",
-        payment.hostel_pan_number ?? "",
-        payment.room_number ?? "",
-        payment.tenant_name,
-        formatBillingPeriod(payment.month),
-        formatAmount(Number(payment.amount)),
-        formatDateShort(payment.paid_on),
-        payment.method ? METHOD_LABEL[payment.method] : "",
-        payment.status,
-        payment.receipt_number ?? "",
-        payment.paid_at ? formatDateShort(payment.paid_at) : "",
-        payment.created_at ? formatDateShort(payment.created_at) : "",
-        payment.updated_at ? formatDateShort(payment.updated_at) : "",
-        payment.notes ?? "",
-      ];
-      csv.push(
-        values.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","),
-      );
+      const fields = exportFields(payment, String(payment.amount));
+      csv.push(fields.map((value) => {
+        const cell = /^[\t\r\n]|^\s*[=+@-]/.test(value) ? "'" + value : value;
+        return `"${cell.replace(/"/g, '""')}"`;
+      }).join(","));
     }
 
-    const blob = new Blob([csv.join("\r\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
+    const blob = new Blob(["\uFEFF", csv.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = `payments-${todayISO()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    setExportOpen(false);
   }
-  // ...existing code...
-  // Place the delete confirmation dialog at the root of the component render
-  // ...existing code...
 
   async function downloadPdf() {
     const win = window.open("", "_blank");
-    if (!win) { toast.error("Pop-up blocked. Please allow pop-ups and try again."); return; }
+    if (!win) {
+      toast.error("Pop-up blocked. Please allow pop-ups and try again.");
+      return;
+    }
     win.opener = null;
-    win.document.body.textContent = "Preparing payment export...";
+    win.document.body.textContent = "Preparing payment export…";
     const rows = await loadExportRows();
-    if (!rows) { win.close(); return; }
-    const htmlRows = rows
-      .map(
-        (payment) => `
-          <tr>
-            <td>${payment.hostel_name}</td>
-            <td>${formatPropertyAddress(payment)}</td>
-            <td>${payment.hostel_gst_number ?? ""}</td>
-            <td>${payment.hostel_pan_number ?? ""}</td>
-            <td>${payment.room_number ?? ""}</td>
-            <td>${payment.tenant_name}</td>
-            <td>${formatBillingPeriod(payment.month)}</td>
-            <td>${formatAmount(Number(payment.amount))}</td>
-            <td>${formatDateShort(payment.paid_on)}</td>
-            <td>${payment.method ? METHOD_LABEL[payment.method] : ""}</td>
-            <td>${payment.status}</td>
-            <td>${payment.receipt_number ?? ""}</td>
-            <td>${payment.paid_at ? formatDateShort(payment.paid_at) : ""}</td>
-            <td>${payment.created_at ? formatDateShort(payment.created_at) : ""}</td>
-            <td>${payment.updated_at ? formatDateShort(payment.updated_at) : ""}</td>
-            <td>${payment.notes ?? ""}</td>
-          </tr>
-        `,
-      )
-      .join("");
+    if (!rows) {
+      win.close();
+      return;
+    }
+    if (win.closed) return;
 
-    const html = `<!DOCTYPE html>
+    win.document.open();
+    win.document.write(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Payments Export</title>
+  <title>Payment history</title>
   <style>
-    body { font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; padding: 20px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    th, td { padding: 10px 8px; border: 1px solid #d1d5db; text-align: left; vertical-align: top; }
-    th { background: #f9fafb; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-    td { font-size: 10px; }
-    h1 { font-size: 18px; margin-bottom: 16px; }
-    .wrap { white-space: pre-wrap; word-wrap: break-word; }
+    @page { size: landscape; margin: 12mm; }
+    body { font: 12px system-ui, sans-serif; color: #111827; }
+    h1 { font-size: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; overflow-wrap: anywhere; }
+    th, td { padding: 6px; border: 1px solid #d1d5db; text-align: left; vertical-align: top; }
+    th { background: #f3f4f6; }
   </style>
 </head>
 <body>
-  <h1>Exported Payments</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>Property Name</th>
-        <th>Address</th>
-        <th>GST Number</th>
-        <th>PAN Number</th>
-        <th>Room</th>
-        <th>Tenant</th>
-        <th>Billing Period</th>
-        <th>Paid Amount</th>
-        <th>Paid On</th>
-        <th>Method</th>
-        <th>Status</th>
-        <th>Receipt</th>
-        <th>Paid At</th>
-        <th>Created At</th>
-        <th>Updated At</th>
-        <th>Notes</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${htmlRows}
-    </tbody>
-  </table>
+  <h1>Payment history</h1>
+  <p></p>
+  <table><thead><tr></tr></thead><tbody></tbody></table>
 </body>
-</html>`;
-
-    win.document.write(html);
+</html>`);
     win.document.close();
+
+    const scope = win.document.querySelector("p")!;
+    scope.textContent = `${scopeLabel} · ${rows.length} matching records`;
+    const headerRow = win.document.querySelector("thead tr")!;
+    for (const label of EXPORT_COLUMNS) {
+      const cell = win.document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      headerRow.append(cell);
+    }
+    const body = win.document.querySelector("tbody")!;
+    for (const payment of rows) {
+      const row = body.insertRow();
+      for (const field of exportFields(payment, formatAmount(payment.amount))) {
+        row.insertCell().textContent = field;
+      }
+    }
+
     win.focus();
-    setTimeout(() => win.print(), 300);
+    setTimeout(() => { if (!win.closed) win.print(); }, 300);
+    setExportOpen(false);
   }
 
   /* ------------------------------------------------------------------ */
@@ -663,31 +440,45 @@ export default function OwnerPaymentsPage() {
   }
 
   function openEditModal(payment: PaymentRow) {
-    const startDate = payment.billing_start ?? `${payment.month}-01`;
-    const endDate =
-      payment.billing_end ||
-      payment.tenant_move_out_date ||
-      getMonthEndDate(payment.month);
-    setEditingId(payment.id);
     setEditDraft({
       status: payment.status,
       method: payment.method ?? "",
       notes: payment.notes ?? "",
       amount: String(payment.amount),
       paid_on: payment.paid_on ?? todayISO(),
-      startDate,
-      endDate,
+      startDate: payment.billing_start || getMonthRange(0, payment.month.slice(0, 7)).from,
+      endDate: payment.billing_end || payment.tenant_move_out_date || getMonthEndDate(payment.month),
     });
-    setEditOpen(true);
+    setPaymentAction("edit");
   }
 
   function openDetailModal(payment: PaymentRow) {
-    setDetailPayment(payment);
-    setDetailOpen(true);
+    setPaymentAction("details");
+    setSelectedPayment(payment);
+  }
+
+  async function confirmDelete() {
+    if (!selectedPayment || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const response = await fetch(`/api/payments/${selectedPayment.id}`, { method: "DELETE" });
+      const payload = await response.json();
+      if (!response.ok) {
+        toast.error(payload.error ?? "Could not delete payment.");
+        return;
+      }
+      setSelectedPayment(null);
+      refresh((current) => current + 1);
+      toast.success("Payment deleted.");
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function handleEditSave() {
-    if (!editingId) return;
+    if (!selectedPayment || actionBusy) return;
     const amount = parseFloat(editDraft.amount);
     if (isNaN(amount) || amount < 0) {
       toast.error("Enter a valid amount.");
@@ -703,38 +494,35 @@ export default function OwnerPaymentsPage() {
       return;
     }
 
-    const current = payments.find((p) => p.id === editingId);
+    const current = selectedPayment;
     const payload: Record<string, unknown> = {};
-    if (current && editDraft.status !== current.status)
+    if (editDraft.status !== current.status)
       payload.status = editDraft.status;
-    if (current && (editDraft.method || null) !== current.method)
+    if ((editDraft.method || null) !== current.method)
       payload.method = editDraft.method || null;
-    if (current && (editDraft.notes.trim() || null) !== current.notes)
+    if ((editDraft.notes.trim() || null) !== current.notes)
       payload.notes = editDraft.notes.trim() || null;
-    if (current && amount !== Number(current.amount)) payload.amount = amount;
-    if (current && editDraft.paid_on !== current.paid_on)
+    if (amount !== Number(current.amount)) payload.amount = amount;
+    if (editDraft.paid_on !== current.paid_on)
       payload.paid_on = editDraft.paid_on;
-    if (current && editDraft.startDate !== current.billing_start)
+    if (editDraft.startDate !== current.billing_start)
       payload.billing_start = editDraft.startDate;
-    if (current && editDraft.endDate !== current.billing_end)
+    if (editDraft.endDate !== current.billing_end)
       payload.billing_end = editDraft.endDate;
-    if (current) {
-      const start = new Date(editDraft.startDate);
-      const monthValue = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}`;
-      if (monthValue !== current.month.slice(0, 7)) {
-        payload.month = monthValue;
-      }
+    const monthValue = editDraft.startDate.slice(0, 7);
+    if (monthValue !== current.month.slice(0, 7)) {
+      payload.month = monthValue;
     }
 
     if (Object.keys(payload).length === 0) {
       toast.info("No changes made.");
-      setEditOpen(false);
+      setSelectedPayment(null);
       return;
     }
 
-    setEditSaving(true);
+    setActionBusy(true);
     try {
-      const res = await fetch(`/api/payments/${editingId}`, {
+      const res = await fetch(`/api/payments/${current.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -746,419 +534,209 @@ export default function OwnerPaymentsPage() {
       }
       refresh((current) => current + 1);
       toast.success("Payment updated.");
-      setEditOpen(false);
+      setSelectedPayment(null);
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
-      setEditSaving(false);
+      setActionBusy(false);
     }
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Render                                                               */
-  /* ------------------------------------------------------------------ */
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const rangeLabel = !from || !to ? "All dates"
+    : from === to ? formatDateShort(to)
+    : sameMonth ? `${Number(from.slice(-2))}–${formatDateShort(to)}`
+    : `${formatDateShort(from)} – ${formatDateShort(to)}`;
+  const propertyName = hostels.find((hostel) => hostel.id === property)?.name ?? "All properties";
+  const scopeLabel = `${propertyName} · ${isLedger ? "Collection period" : "Payment date"}: ${rangeLabel}`;
+  const listLabel = isLedger ? (total === 1 ? "tenant" : "tenants") : (total === 1 ? "payment" : "payments");
+  const ranges = total > 0 && visibleRows.length > 0 ? `${(page - 1) * PAYMENTS_PER_PAGE + 1}–${(page - 1) * PAYMENTS_PER_PAGE + visibleRows.length} of ${total} ${listLabel}` : `0 ${listLabel}`;
+  const periodSpan = isHistory ? "lg:col-span-2" : isLedger ? "lg:col-span-3" : "lg:col-span-4";
+
   return (
-    <div className="space-y-6">
-      {/* Delete Payment Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-5 w-5" />
-              Delete Payment
-            </DialogTitle>
-            <DialogDescription>
-              This will{" "}
-              <strong className="text-foreground">permanently delete</strong> this
-              payment record. <br />
-              <span className="text-destructive font-semibold">
-                This action cannot be undone.
-              </span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
-              Confirm Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {/* â”€â”€ Header â”€â”€ */}
-
-      <PaymentsTabs activeTab={activeTab} onTabChange={(tab) => { setActiveTab(tab); setPage(1); }} />
-
-      {readError ? (
-        <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Could not load payments. Retry</Button>
-      ) : activeTab === "summary" && loading ? (
-        <PaymentsLedgerSkeleton />
-      ) : activeTab === "summary" ? (
-        <PaymentsSummary
-          summary={paymentSummary}
-          formatAmount={formatAmount}
-          hostels={hostels}
-          hostelFilter={summaryHostelId}
-          fromDate={summaryFromDate}
-          toDate={summaryToDate}
-          hasActiveFilters={summaryHostelId !== "all" || summaryFromDate !== thisMonthRange().startDate || summaryToDate !== thisMonthRange().endDate}
-          onHostelChange={setSummaryHostelId}
-          onFromDateChange={setSummaryFromDate}
-          onToDateChange={setSummaryToDate}
-          onClear={() => {
-            setSummaryHostelId("all");
-            const range = thisMonthRange();
-            setSummaryFromDate(range.startDate);
-            setSummaryToDate(range.endDate);
-          }}
-        />
-      ) : activeTab === "ledger" ? (
-        <>
-          {loading ? (
-            <PaymentsLedgerSkeleton />
-          ) : (
-            <PaymentsLedger
-              rows={ledger}
-              hostels={hostels}
-              hostelFilter={ledgerHostelId}
-              fromDate={ledgerRange.startDate}
-              toDate={ledgerRange.endDate}
-              hasActiveFilters={ledgerHostelId !== "all"}
-              onHostelChange={(value) => { setLedgerHostelId(value); setPage(1); }}
-              onClear={() => {
-                setLedgerHostelId("all");
-                setPage(1);
-              }}
-              formatAmount={formatAmount}
-              formatDate={formatDateShort}
-            />
-          )}
-          {!loading && <ListPagination page={page} total={total} pageSize={PAYMENTS_PER_PAGE} onPageChange={setPage} label="Ledger pagination" />}
-        </>
-      ) : (
-        <div id="payments-panel" role="tabpanel" aria-labelledby="payments-tab" className="space-y-4">
-          <div className="flex flex-nowrap items-center justify-between gap-2">
-            <div className="flex min-w-0 max-w-full items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Record payment"
-                title="Record payment"
-                onClick={openRecordModal}
-                className="h-10 w-10 shrink-0"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-              <div className="relative w-48 max-w-full shrink-0">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="h-10 border-border/80 bg-muted/30 pl-9 focus-visible:bg-background"
-                  placeholder="Search payments"
-                  aria-label="Search payments"
-                  value={searchQuery}
-                  onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
-                />
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" aria-label="Export payments" title="Export payments" className="h-10 w-10">
-                    <Download className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem disabled={exporting || loading} onSelect={downloadExcel}>Download Excel</DropdownMenuItem>
-                  <DropdownMenuItem disabled={exporting || loading} onSelect={downloadPdf}>Download PDF</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <PaymentsFilterPopover
-                hostelFilter={filterHostelId}
-                statusFilter={filterStatus}
-                fromDate={fromDate}
-                toDate={toDate}
-                hostels={hostels}
-                hasActiveFilters={filterHostelId !== "all" || filterStatus !== "all" || fromDate !== thisMonthRange().startDate || toDate !== thisMonthRange().endDate}
-                onHostelChange={(value) => { setFilterHostelId(value); setPage(1); }}
-                onStatusChange={(value) => { setFilterStatus(value); setPage(1); }}
-                onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
-                onToDateChange={(value) => { setToDate(value); setPage(1); }}
-                onClear={() => {
-                  setPage(1);
-                  setSearchQuery("");
-                  setFilterHostelId("all");
-                  setFilterStatus("all");
-                  const range = thisMonthRange();
-                  setFromDate(range.startDate);
-                  setToDate(range.endDate);
-                }}
-              >
-                <Button type="button" variant="outline" size="icon" aria-label="Open payment filters" title="Open payment filters" className="h-10 w-10 border-border/80 bg-muted/30 hover:bg-background">
-                  <Funnel className="h-4 w-4" />
-                </Button>
-              </PaymentsFilterPopover>
+    <div className="payments-workspace mx-auto min-w-0 max-w-[90rem] space-y-3 sm:space-y-4">
+      <header className="payment-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-accent text-primary sm:grid">
+              <WalletCards aria-hidden="true" className="size-[18px]" />
+            </span>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">Rent &amp; payments</h1>
             </div>
           </div>
-
-      {/* â”€â”€ Content â”€â”€ */}
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : payments.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border py-20 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-            <IndianRupee className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-foreground">
-              No payments recorded yet
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Record your first payment to start tracking rent collection.
-            </p>
-          </div>
-          <Button size="sm" className="gap-1.5" onClick={openRecordModal}>
-            <Plus className="h-4 w-4" />
-            Record Payment
+          <Button type="button" onClick={openRecordModal} className="h-10 shrink-0 rounded-full px-3 text-[13px] sm:px-4">
+            <Plus aria-hidden="true" /> Record payment
           </Button>
         </div>
-      ) : payments.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <ArrowUpDown className="h-8 w-8 text-muted-foreground/50" />
-          <p className="text-sm text-muted-foreground">
-            No payments match your filters.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery("");
-              setFilterHostelId("all");
-              setFilterStatus("all");
-              setFromDate("");
-              setToDate("");
-              setPage(1);
-            }}
-            className="text-xs text-primary hover:underline"
-          >
-            Clear filters
-          </button>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-border text-left text-[13px]">
-              <thead className="bg-muted text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id} className="border-b border-border">
-                    {headerGroup.headers.map((header) => (
-                      <th key={header.id} className="px-3 py-2 align-top">
-                        {header.isPlaceholder ? null : (
-                          <button
-                            type="button"
-                            className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-muted-foreground"
-                            onClick={
-                              header.column.getCanSort()
-                                ? header.column.getToggleSortingHandler()
-                                : undefined
-                            }
-                          >
-                            {flexRender(
-                              header.column.columnDef.header,
-                              header.getContext(),
-                            )}
-                            {header.column.getCanSort() ? (
-                              <ArrowUpDown
-                                className={
-                                  header.column.getIsSorted()
-                                    ? "h-3.5 w-3.5 text-foreground"
-                                    : "h-3.5 w-3.5 text-muted-foreground"
-                                }
-                              />
-                            ) : null}
-                          </button>
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-              <tbody className="divide-y divide-border bg-background">
-                {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} className="transition-colors hover:bg-muted/50">
-                    {row.getVisibleCells().map((cell) => (
-                      <td
-                        key={cell.id}
-                        className={
-                          cell.column.id === "actions"
-                            ? "px-3 py-2 align-top text-right"
-                            : "px-3 py-2 align-top text-foreground/90"
-                        }
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-        </div>
-      )}
+      </header>
 
-      {!loading && !readError && activeTab === "payments" && (
-        <ListPagination page={page} total={total} pageSize={PAYMENTS_PER_PAGE} onPageChange={setPage} label="Payments pagination" />
-      )}
+      <PaymentsTabs activeTab={activeTab} onTabChange={(tab) => {
+        if (tab !== activeTab) {
+          setActiveTab(tab);
+          setPage(1);
+        }
+      }} />
 
-      {detailOpen && detailPayment && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDetailOpen(false);
-          }}
+      {(["ledger", "payments", "summary"] as const).filter((tab) => tab !== activeTab).map((tab) => (
+        <div key={tab} hidden id={`payment-${tab}-panel`} role="tabpanel" aria-labelledby={`payment-${tab}-tab`} />
+      ))}
+      <section id={`payment-${activeTab}-panel`} role="tabpanel" aria-labelledby={`payment-${activeTab}-tab`} className="min-w-0 space-y-3">
+        <PaymentsFilters
+          scope={[
+            propertyName,
+            period.preset === "this-month" ? "This month" : period.preset === "last-month" ? "Last month" : period.preset === "all" ? "All dates" : "Custom range",
+            isHistory ? (filterStatus === "all" ? "All statuses" : filterStatus === "paid" ? "Paid" : "Disputed") : null,
+            isHistory ? sort.label : null,
+            isLedger ? (attention === "review" ? "Pending Amount" : "All tenants") : null,
+          ].filter(Boolean).join(" · ")}
+          search={isHistory || isLedger ? {
+            label: isHistory ? "Search tenant, room, or receipt" : "Search tenant or room",
+            value: search,
+            onChange: (value) => { setSearch(value); setPage(1); },
+          } : undefined}
+          description={property === "all" ? rangeLabel : `${propertyName} · ${rangeLabel}`}
+          canReset={hasActiveFilters}
+          onReset={resetFilters}
         >
-          <div className="w-full max-w-lg rounded-t-2xl border border-border bg-background p-6 shadow-xl sm:rounded-2xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
-                Payment details
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDetailOpen(false)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Tenant
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-foreground">
-                    {detailPayment.tenant_name}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Room
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {detailPayment.room_number ?? "—"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Billing period
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {formatBillingPeriod(detailPayment.month)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Billing Start
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {formatDateShort(detailPayment.billing_start)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Billing End
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {formatDateShort(detailPayment.billing_end)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Paid on
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {formatDateShort(detailPayment.paid_on)}
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Amount
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-foreground">
-                    {formatAmount(Number(detailPayment.amount))}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Status
-                  </p>
-                  <p className="mt-1 text-sm text-foreground capitalize">
-                    {detailPayment.status}
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Method
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {detailPayment.method
-                      ? METHOD_LABEL[detailPayment.method]
-                      : "Not specified"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Receipt
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {detailPayment.receipt_number ?? "—"}
-                  </p>
-                </div>
-              </div>
-              {detailPayment.notes && (
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Notes
-                  </p>
-                  <p className="mt-1 text-sm text-foreground">
-                    {detailPayment.notes}
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setDetailOpen(false)}
-              >
-                Close
-              </Button>
-              {detailPayment.receipt_number && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    printInvoice(detailPayment);
-                    setDetailOpen(false);
-                  }}
-                  className="gap-2"
-                >
-                  <FileDown className="h-4 w-4" />
-                  Download invoice
-                </Button>
-              )}
-            </div>
+          <div className={periodSpan}>
+            <PaymentSelect label="Property" value={property} onChange={(event) => { setProperty(event.target.value); setPage(1); }}>
+              <option value="all">All properties</option>
+              {hostels.map((hostel) => <option key={hostel.id} value={hostel.id}>{hostel.name}</option>)}
+            </PaymentSelect>
           </div>
+          <div className={periodSpan}>
+            <PaymentSelect
+              label={isLedger ? "Collection month" : "Payment date"}
+              value={period.preset}
+              onChange={(event) => changePeriod(event.target.value as Period)}
+            >
+              <option value="this-month">This month</option>
+              <option value="last-month">Last month</option>
+              {!isLedger && <option value="all">All dates</option>}
+              {!isLedger && <option value="custom">Custom range</option>}
+            </PaymentSelect>
+          </div>
+          {isHistory && (
+            <>
+              <div className="lg:col-span-2">
+                <PaymentSelect label="Status" value={filterStatus} onChange={(event) => {
+                  setFilterStatus(event.target.value as typeof filterStatus);
+                  setPage(1);
+                }}>
+                  <option value="all">All statuses</option>
+                  <option value="paid">Paid</option>
+                  <option value="disputed">Disputed</option>
+                </PaymentSelect>
+              </div>
+              <div className="lg:col-span-2">
+                <PaymentSelect label="Sort by" value={sort.value} onChange={(event) => {
+                  const selection = paymentSorts.find(({ value }) => value === event.target.value);
+                  if (selection) { setSort(selection); setPage(1); }
+                }}>
+                  {paymentSorts.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </PaymentSelect>
+              </div>
+            </>
+          )}
+          {isLedger && (
+            <div className="ledger-followup col-span-2 lg:col-span-2">
+              <PaymentSelect label="Follow-up" value={attention} onChange={(event) => {
+                setAttention(event.target.value);
+                setPage(1);
+              }}>
+                <option value="all">All tenants</option>
+                <option value="review">Pending Amount</option>
+              </PaymentSelect>
+            </div>
+          )}
+          {period.preset === "custom" && (
+            <PaymentCustomDates
+              key={activeTab}
+              range={from && to ? { from, to } : getMonthRange()}
+              onApply={(range) => { setPeriod({ preset: "custom", range }); setPage(1); }}
+            />
+          )}
+        </PaymentsFilters>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-base font-semibold tracking-tight">{VIEW_LABEL[activeTab]}</h2>
+            <p role="status" className="mt-0.5 min-h-5 text-sm text-muted-foreground">
+              {loading ? "Loading…" : readError ? "Could not load this view." : activeTab === "summary" ? "" : ranges}
+            </p>
+          </div>
+          {isHistory && (
+            <Button type="button" variant="outline" className="h-11 shrink-0 px-3" disabled={loading || !payments.length} onClick={() => setExportOpen(true)}>
+              <Download aria-hidden="true" /> Export
+            </Button>
+          )}
         </div>
-      )}
+
+        <div aria-busy={loading}>
+          {loading ? (
+            <PaymentsLedgerSkeleton />
+          ) : readError ? (
+            <div className="rounded-2xl border bg-card p-6 text-center">
+              <p className="mb-3 text-sm text-muted-foreground">Your filters are still applied. Try loading the results again.</p>
+              <Button type="button" variant="outline" onClick={() => refresh((current) => current + 1)}>Retry</Button>
+            </div>
+          ) : activeTab === "summary" ? (
+            <PaymentsSummary summary={paymentSummary} formatAmount={formatAmount} />
+          ) : !visibleRows.length ? (
+            <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed bg-card px-4 py-10 text-center sm:py-14">
+              <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Receipt aria-hidden="true" className="size-5" />
+              </span>
+              <div>
+                <p className="font-semibold">{isLedger ? "No tenants match this view" : "No payments match this view"}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {isLedger ? "Try another property or collection month." : "Try widening the payment date range or changing your filters."}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {hasActiveFilters && <Button type="button" variant="outline" onClick={resetFilters}>Reset filters</Button>}
+                {isHistory && period.preset !== "all" && <Button type="button" variant="outline" onClick={() => changePeriod("all")}>Show all dates</Button>}
+                {isHistory && <Button type="button" onClick={openRecordModal}>Record payment</Button>}
+              </div>
+            </div>
+          ) : isLedger ? (
+            <PaymentsLedger rows={data?.ledger ?? []} formatDate={formatDateShort} formatAmount={formatAmount} />
+          ) : (
+            <PaymentsHistory payments={payments} sort={sort} formatAmount={formatAmount} formatDate={formatDateShort} billingPeriod={formatBillingPeriod} onDetails={openDetailModal} />
+          )}
+        </div>
+
+        {activeTab !== "summary" && lastPage > 1 && (
+          <nav aria-label={`${VIEW_LABEL[activeTab]} pages`} className="flex items-center justify-between gap-2 rounded-xl border bg-card p-2 sm:px-3">
+            <Button type="button" variant="outline" className="h-11 px-3 aria-disabled:opacity-50" aria-disabled={loading || page <= 1} onClick={() => { if (!loading && page > 1) setPage(page - 1); }}>
+              Previous
+            </Button>
+            <span className="text-center text-sm text-muted-foreground">Page {page} of {lastPage}</span>
+            <Button type="button" variant="outline" className="h-11 px-3 aria-disabled:opacity-50" aria-disabled={loading || page >= lastPage} onClick={() => { if (!loading && page < lastPage) setPage(page + 1); }}>
+              Next
+            </Button>
+          </nav>
+        )}
+      </section>
+
+      <PaymentDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        busy={exporting}
+        title="Export matching payments"
+        description={`${total} matching payments · ${scopeLabel}`}
+      >
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="h-11" disabled={exporting} onClick={downloadCsv}>
+            <Download aria-hidden="true" /> Download CSV
+          </Button>
+          <Button type="button" variant="outline" className="h-11" disabled={exporting} onClick={downloadPdf}>
+            <FileDown aria-hidden="true" /> Print or save PDF
+          </Button>
+        </div>
+        <p role="status" className="mt-2 text-sm text-muted-foreground empty:hidden">{exporting ? "Preparing export…" : ""}</p>
+      </PaymentDialog>
 
       <RecordPaymentModal
         open={recordOpen}
@@ -1168,154 +746,94 @@ export default function OwnerPaymentsPage() {
         onRecorded={() => refresh((current) => current + 1)}
       />
 
-      {/* â”€â”€ Edit Payment Modal â”€â”€ */}
-      {editOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md rounded-t-2xl border border-border bg-background p-6 shadow-xl sm:rounded-2xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
-                Edit Payment
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditOpen(false)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Amount (₹)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={editDraft.amount}
-                    onChange={(e) =>
-                      setEditDraft((d) => ({ ...d, amount: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Paid On</Label>
-                  <DatePicker
-                    value={editDraft.paid_on}
-                    onChange={(value) =>
-                      setEditDraft((d) => ({ ...d, paid_on: value }))
-                    }
-                    placeholder="Select payment date"
-                  />
-                </div>
+      <PaymentDialog
+        open={selectedPayment !== null}
+        onClose={() => setSelectedPayment(null)}
+        busy={actionBusy}
+        title={paymentAction === "edit" ? "Edit payment" : paymentAction === "delete" ? "Delete payment?" : "Payment details"}
+        description={selectedPayment ? `${selectedPayment.tenant_name} · ${selectedPayment.hostel_name}${selectedPayment.room_number ? ` · Room ${selectedPayment.room_number}` : ""}` : undefined}
+      >
+        {selectedPayment && (
+          paymentAction === "details" ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 p-4">
+                <p className="break-all text-2xl font-bold tabular-nums"><span className="sr-only">Amount: </span>{formatAmount(selectedPayment.amount)}</p>
+                <PaymentStatusBadge status={selectedPayment.status} />
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Billing Start</Label>
-                  <DatePicker
-                    value={editDraft.startDate}
-                    onChange={(value) =>
-                      setEditDraft((d) => ({
-                        ...d,
-                        startDate: value,
-                        endDate: value ? getMonthEndDate(value) : d.endDate,
-                      }))
-                    }
-                    placeholder="Select start date"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Billing End</Label>
-                  <DatePicker
-                    value={editDraft.endDate}
-                    onChange={(value) =>
-                      setEditDraft((d) => ({ ...d, endDate: value }))
-                    }
-                    placeholder="Select end date"
-                  />
-                </div>
+              <dl className="my-5 grid grid-cols-2 gap-4 text-sm">
+                {[
+                  ["Payment date", formatDateShort(selectedPayment.paid_on)],
+                  ["Billing period", formatBillingPeriod(selectedPayment)],
+                  ["Method", selectedPayment.method ? METHOD_LABEL[selectedPayment.method] : "Not specified"],
+                  ["Receipt", selectedPayment.receipt_number ?? "Not issued"],
+                  ...(selectedPayment.notes ? [["Notes", selectedPayment.notes]] : []),
+                ].map(([label, value]) => (
+                  <div key={label} className={label === "Notes" ? "col-span-2" : "min-w-0"}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="mt-1 whitespace-pre-wrap break-words font-medium">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                {selectedPayment.receipt_number && (
+                  <Button type="button" variant="outline" className="h-11" onClick={() => printInvoice(selectedPayment)}>
+                    <FileDown aria-hidden="true" /> Invoice
+                  </Button>
+                )}
+                <Button type="button" variant="outline" className="h-11" onClick={() => openEditModal(selectedPayment)}><Pencil aria-hidden="true" /> Edit</Button>
+                <Button type="button" variant="ghost" className="h-11 text-destructive" onClick={() => setPaymentAction("delete")}><Trash2 aria-hidden="true" /> Delete</Button>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Status</Label>
-                  <select
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={editDraft.status}
-                    onChange={(e) =>
-                      setEditDraft((d) => ({
-                        ...d,
-                        status: e.target.value as PaymentStatus,
-                      }))
-                    }
-                  >
-                    <option value="paid">Paid</option>
-                    <option value="disputed">Disputed</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Method</Label>
-                  <select
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={editDraft.method}
-                    onChange={(e) =>
-                      setEditDraft((d) => ({
-                        ...d,
-                        method: e.target.value as PaymentMethod | "",
-                      }))
-                    }
-                  >
-                    <option value="">Not specified</option>
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI</option>
-                    <option value="bank_transfer">Bank Transfer</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
+            </>
+          ) : paymentAction === "delete" ? (
+            <>
+              <p className="text-sm">Permanently delete this {formatAmount(selectedPayment.amount)} payment from {formatDateShort(selectedPayment.paid_on)}? This cannot be undone.</p>
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" className="h-11" disabled={actionBusy} onClick={() => setPaymentAction("details")}>Cancel</Button>
+                <Button type="button" variant="destructive" className="h-11" disabled={actionBusy} onClick={confirmDelete}>
+                  {actionBusy ? "Deleting…" : "Delete payment"}
+                </Button>
               </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Notes</Label>
-                <Input
-                  placeholder="Optional notes…"
-                  value={editDraft.notes}
-                  onChange={(e) =>
-                    setEditDraft((d) => ({ ...d, notes: e.target.value }))
-                  }
-                  maxLength={1000}
-                />
+            </>
+          ) : (
+            <form onSubmit={(event) => { event.preventDefault(); void handleEditSave(); }} className="space-y-4">
+              <fieldset disabled={actionBusy} className="grid min-w-0 gap-3 sm:grid-cols-2">
+                {([
+                  ["amount", "Amount (₹)", "number"],
+                  ["paid_on", "Payment date", "date"],
+                  ["startDate", "Billing start", "date"],
+                  ["endDate", "Billing end", "date"],
+                ] as const).map(([field, label, type]) => (
+                  <label key={field} className="grid min-w-0 gap-1.5 text-sm font-medium">
+                    {label}
+                    <Input type={type} min={type === "number" ? "0" : undefined} step={type === "number" ? "any" : undefined} required value={editDraft[field]} className="h-11 text-base sm:text-sm"
+                      onChange={(event) => setEditDraft((draft) => ({ ...draft, [field]: event.target.value }))} />
+                  </label>
+                ))}
+                <PaymentSelect label="Status" value={editDraft.status} onChange={(event) => setEditDraft((draft) => ({ ...draft, status: event.target.value as PaymentStatus }))}>
+                  <option value="paid">Paid</option>
+                  <option value="disputed">Disputed</option>
+                </PaymentSelect>
+                <PaymentSelect label="Method" value={editDraft.method} onChange={(event) => setEditDraft((draft) => ({ ...draft, method: event.target.value as EditDraft["method"] }))}>
+                  <option value="">Not specified</option>
+                  {Object.entries(METHOD_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </PaymentSelect>
+                <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
+                  Notes
+                  <Input maxLength={1000} value={editDraft.notes} className="h-11 text-base sm:text-sm"
+                    onChange={(event) => setEditDraft((draft) => ({ ...draft, notes: event.target.value }))} />
+                </label>
+              </fieldset>
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                <Button type="button" variant="outline" className="h-11" disabled={actionBusy} onClick={() => setPaymentAction("details")}>Cancel</Button>
+                <Button type="submit" className="h-11" disabled={actionBusy}>
+                  {actionBusy && <Loader2 aria-hidden="true" className="animate-spin" />}
+                  {actionBusy ? "Saving…" : "Save changes"}
+                </Button>
               </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setEditOpen(false)}
-                disabled={editSaving}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleEditSave}
-                disabled={editSaving}
-                className="gap-1.5"
-              >
-                {editSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Save Changes
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </form>
+          )
+        )}
+      </PaymentDialog>
     </div>
   );
 }

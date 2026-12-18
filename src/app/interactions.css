@@ -1,0 +1,180 @@
+/* Motion shared by native controls, shadcn primitives and route boundaries. */
+@keyframes nd-enter { from { opacity: 0; transform: translateY(5px); } }
+@keyframes nd-fade { from { opacity: 0; } }
+@keyframes nd-pop { from { opacity: 0; scale: .97; transform: translateY(4px); } }
+@keyframes nd-dismiss { to { opacity: 0; } }
+@keyframes nd-drop { to { transform: translateY(100%); } }
+@keyframes nd-leave { to { transform: translateX(var(--side)); } }
+@keyframes nd-rise { from { transform: translateY(100%); } }
+@keyframes nd-side { from { transform: translateX(var(--side)); } }
+@keyframes nd-draw { from { stroke-dashoffset: 24; } }
+@keyframes nd-shimmer { to { transform: translateX(100%); } }
+@keyframes nd-progress { from { transform: scaleX(0); } }
+@keyframes nd-press { 50% { scale: 1.15; } }
+
+:where(button, a, input, textarea, select, summary) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-standard), scale var(--motion-fast);
+}
+:where(input, textarea, select) { accent-color: hsl(var(--primary)); scroll-margin-block: 5rem; }
+:where(input, textarea, select):focus-visible:not([type=checkbox], [type=radio], [type=file]) {
+  border-color: hsl(var(--ring));
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+  box-shadow: var(--shadow-glow);
+}
+:where(button, a, [tabindex]):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+button:enabled:active, a.inline-flex:active { scale: .977; }
+button:disabled { cursor: not-allowed; }
+button:has(.animate-spin) { cursor: progress; }
+:where(button,a):hover > .lucide-arrow-right { translate: 2px; }
+.lucide-arrow-right { transition: translate var(--motion-standard) var(--ease-out); }
+input[type=checkbox]:checked, input[type=radio]:checked { animation: nd-press var(--motion-standard) var(--ease-out); }
+:where(.field-error,[role=alert],[role=status],.alert-banner-success,.alert-banner-warning,[role=tabpanel]:not([hidden])) {
+  animation: nd-enter var(--motion-standard) var(--ease-out);
+}
+:is(.lucide-circle-check,.lucide-check,.lucide-circle-check-big) path, [data-sonner-toast][data-type=success] [data-icon] path {
+  stroke-dasharray: 24;
+  animation: nd-draw var(--motion-sheet) var(--ease-out);
+}
+[data-sonner-toast].nd-toast {
+  font-family: inherit;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  font-size: .875rem;
+  line-height: 1.45;
+}
+[data-sonner-toaster] { --width: min(22rem, calc(100vw - 2rem)); }
+.nd-skeleton, .animate-pulse:not(svg) {
+  position: relative;
+  overflow: hidden;
+  animation: none;
+  background-color: hsl(var(--muted-foreground) / .1);
+}
+.nd-skeleton::after, .animate-pulse:not(svg)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 25%, hsl(var(--card) / .58) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: nd-shimmer 1.65s ease-in-out infinite;
+}
+.nd-flyout {
+  max-width: calc(100vw - 24px);
+  max-height: var(--radix-popper-available-height, 80dvh);
+  transform-origin: var(--radix-popper-transform-origin);
+  animation: nd-pop var(--motion-standard) var(--ease-out);
+}
+.nd-flyout[data-state=closed] { animation: nd-dismiss var(--motion-fast) ease-in; }
+.nd-scrim {
+  background: rgb(5 5 10 / .58);
+  animation: nd-fade var(--motion-standard) ease-out;
+}
+.nd-scrim[data-state=closed] { animation: nd-dismiss var(--motion-standard) ease-in; }
+.nd-dialog:not(.inset-0) {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: min(100%, calc(100vw - 2rem));
+  max-height: min(90dvh, calc(100dvh - 2rem));
+}
+.nd-dialog { animation: nd-pop var(--motion-page) var(--spring); }
+.nd-dialog[data-state=closed] { animation: nd-dismiss var(--motion-fast) ease-in; }
+.nd-sheet {
+  --side: 100%;
+  inset: 0 0 0 auto;
+  max-width: 95vw;
+  animation: nd-side var(--motion-sheet) var(--spring);
+  transition: translate var(--motion-standard) var(--ease-out);
+}
+.nd-sheet[data-side=left] { --side: -100%; inset: 0 auto 0 0; }
+.nd-sheet[data-state=closed] { animation: nd-leave var(--motion-standard) ease-in; }
+dialog[open] { animation: nd-pop var(--motion-page) var(--spring); }
+dialog[open]::backdrop { animation: nd-fade var(--motion-standard); }
+
+@media (max-width: 1023px) {
+  .nd-sheet {
+    inset: auto 0 0 !important;
+    width: 100%;
+    max-width: none;
+    max-height: calc(94dvh - env(safe-area-inset-top));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom));
+    border-radius: 1.5rem 1.5rem 0 0;
+    animation-name: nd-rise;
+  }
+  .nd-sheet[data-state=closed] { animation-name: nd-drop; }
+  .nd-sheet:has(.sidebar-surface) { background: hsl(var(--sidebar-background)); color: hsl(var(--sidebar-foreground)); }
+}
+@media (max-width: 767px) {
+  body :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), textarea, select) { font-size: max(1rem, 16px); }
+  button:has(> svg:only-child):not(.absolute):not(.value-info) { min-height: 40px; min-width: 40px; }
+  button.absolute:not(.size-10):has(> svg:only-child)::before { content: ""; position: absolute; inset: -8px; }
+}
+@media (max-width: 639px) {
+  .nd-dialog:not(.inset-0), dialog[open] {
+    inset: auto 0 0;
+    translate: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(94dvh - env(safe-area-inset-top));
+    border-radius: 1.375rem 1.375rem 0 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    animation: nd-rise var(--motion-sheet) var(--spring);
+  }
+  .nd-dialog:not(.inset-0)[data-state=closed] { animation: nd-drop var(--motion-standard) ease-in; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
+.theme-toggle svg { width: 18px; height: 18px; animation: theme-in var(--motion-page) var(--ease-out); }
+@keyframes theme-in { from { opacity: 0; transform: rotate(-55deg) scale(.65); } }
+
+.dialog-actions {
+  position: sticky;
+  bottom: -1rem;
+  margin: 0 -1.25rem -1rem;
+  padding: .8rem 1.25rem max(1rem,env(safe-area-inset-bottom));
+  background: hsl(var(--card));
+  border-top: 1px solid hsl(var(--border));
+  z-index: 5;
+}
+.nd-dialog:has(.dialog-actions) { scroll-padding-bottom: 6rem; }
+@media(min-width:640px) {
+  .dialog-actions { bottom: -1.5rem; margin: 0 -1.5rem -1.5rem; padding: 1rem 1.5rem; }
+}
+@media(max-width:639px) {
+  .nd-dialog :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]), select),
+  .nd-dialog .dialog-actions button, .nd-dialog button[type=submit] { min-height: 44px; }
+  .dialog-actions button { flex: 1; }
+}
+
+:where(input,textarea,select)[aria-invalid=true] { border-color: hsl(var(--destructive)); }
+
+label:has(input[type=file]:focus-visible) { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+
+/* Compact inline explanations, usable with a finger or a keyboard. */
+.value-info {
+  display: inline-flex; align-items: center; justify-content: flex-start; gap: .32rem;
+  min-height: 2rem; max-width: 100%; text-align: inherit;
+  letter-spacing: inherit;
+}
+.value-info:not(.rounded-full) { border-radius: .4rem; }
+.value-info > svg { height: .8rem; width: .8rem; flex-shrink: 0; stroke-width: 1.8; opacity: .78; }
+.value-info:is(:hover,[data-state=open]) > svg { opacity: 1; }
+.value-info:focus-visible { outline-offset: 2px; }
+.value-info-panel { font-variant-numeric: tabular-nums; }
+@media (pointer:coarse) {
+  .value-info { min-height: 2.25rem; }
+}

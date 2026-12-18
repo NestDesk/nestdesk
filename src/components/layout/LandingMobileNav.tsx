@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Menu, X, Building2 } from "lucide-react";
+import { BrandMark } from "./BrandMark";
+import { Menu, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
 import type { LandingAccountUser } from "./LandingAccountMenu";
 
-const navLinks = [
-  { label: "Demo", href: "/#demo" },
-  { label: "Features", href: "/#features" },
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Pricing", href: "/#pricing" },
-  { label: "Help", href: "/help" },
-];
-
-export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) {
+export function LandingMobileNav({ user, navLinks }: {
+  user: LandingAccountUser | null;
+  navLinks: { label: string; href: string }[];
+}) {
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -37,7 +33,7 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
         <Button
           variant="ghost"
           size="icon"
-          className="rounded-xl md:hidden"
+          className="rounded-xl lg:hidden"
           aria-label="Open menu"
         >
           <Menu className="h-5 w-5" />
@@ -48,7 +44,7 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
         className="w-72 px-0 pb-6 pt-0"
         sheetTitle="Landing page navigation"
         sheetDescription="Open the landing page menu to navigate to features, pricing, help, and other sections"
-        onCloseAutoFocus={(e) => e.preventDefault()}
+
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -57,9 +53,7 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
             className="flex items-center gap-2.5"
             onClick={() => setOpen(false)}
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary shadow-soft">
-              <Building2 className="h-4 w-4 text-primary-foreground" />
-            </div>
+            <BrandMark />
             <span className="text-lg font-bold text-foreground">NestDesk</span>
           </Link>
           <Button
@@ -91,11 +85,9 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
         <div className="mt-6 flex flex-col gap-3 px-5">
           {user ? (
             <>
-              <Link href="/dashboard" onClick={() => setOpen(false)}>
-                <Button className="w-full rounded-xl font-semibold shadow-soft">
-                  My Account
-                </Button>
-              </Link>
+              <Button asChild className="w-full">
+                <Link href="/dashboard" onClick={() => setOpen(false)}>My Account</Link>
+              </Button>
               <Button
                 variant="ghost"
                 className="w-full rounded-xl text-red-500 hover:text-red-500"
@@ -106,11 +98,9 @@ export function LandingMobileNav({ user }: { user: LandingAccountUser | null }) 
               </Button>
             </>
           ) : (
-            <Link href="/login" onClick={() => setOpen(false)}>
-              <Button className="w-full rounded-xl font-semibold shadow-soft">
-                Sign in
+            <Button asChild className="w-full">
+                <Link href="/login" onClick={() => setOpen(false)}>Sign in</Link>
               </Button>
-            </Link>
           )}
         </div>
       </SheetContent>

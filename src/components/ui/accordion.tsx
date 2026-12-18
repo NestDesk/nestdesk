@@ -1,21 +1,46 @@
-"use client"
-import * as React from "react"
-import { ChevronDown } from "lucide-react"
-import { cn } from "../../lib/utils"
+"use client";
 
-type AccordionState = { open: string[]; toggle: (value: string) => void }
-const AccordionContext = React.createContext<AccordionState | null>(null)
-const ItemContext = React.createContext<string | null>(null)
-interface AccordionProps extends React.HTMLAttributes<HTMLDivElement> { type?: "single" | "multiple"; collapsible?: boolean; defaultValue?: string | string[]; value?: string | string[]; onValueChange?: (value: string | string[]) => void }
-const Accordion = ({ type = "single", collapsible = false, defaultValue, value, onValueChange, className, ...props }: AccordionProps) => {
-  const multiple = type === "multiple"; const initial = Array.isArray(defaultValue) ? defaultValue : defaultValue ? [defaultValue] : []; const [internal, setInternal] = React.useState(initial); const open = value === undefined ? internal : Array.isArray(value) ? value : value ? [value] : []
-  const toggle = (item: string) => { const next = open.includes(item) ? (collapsible || multiple ? open.filter((v) => v !== item) : open) : multiple ? [...open, item] : [item]; if (value === undefined) setInternal(next); onValueChange?.(multiple ? next : next[0] ?? "") }
-  return <AccordionContext.Provider value={{ open, toggle }}><div className={className} {...props} /></AccordionContext.Provider>
+import * as Primitive from "@radix-ui/react-accordion";
+import type { ComponentProps } from "react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "../../lib/utils";
+
+export const Accordion = Primitive.Root;
+
+export function AccordionItem({ className, ...props }: ComponentProps<typeof Primitive.Item>) {
+  return <Primitive.Item className={cn("border-b", className)} {...props} />;
 }
-const AccordionItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { value: string }>(({ className, value, ...props }, ref) => <ItemContext.Provider value={value}><div ref={ref} className={cn("border-b", className)} {...props} /></ItemContext.Provider>)
-AccordionItem.displayName = "AccordionItem"
-const AccordionTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(({ className, children, ...props }, ref) => { const state = React.useContext(AccordionContext); const value = React.useContext(ItemContext); const open = !!value && !!state?.open.includes(value); return <button ref={ref} type="button" aria-expanded={open} onClick={() => value && state?.toggle(value)} className={cn("flex w-full flex-1 items-center justify-between py-4 font-medium transition-all hover:underline", className)} {...props}>{children}<ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} /></button> })
-AccordionTrigger.displayName = "AccordionTrigger"
-const AccordionContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, children, ...props }, ref) => { const state = React.useContext(AccordionContext); const value = React.useContext(ItemContext); if (!value || !state?.open.includes(value)) return null; return <div ref={ref} role="region" className={cn("overflow-hidden text-sm", className)} {...props}><div className="pb-4 pt-0">{children}</div></div> })
-AccordionContent.displayName = "AccordionContent"
-export { Accordion, AccordionItem, AccordionTrigger, AccordionContent }
+export function AccordionTrigger({
+  children,
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.Trigger>) {
+  return (
+    <Primitive.Header className="flex">
+      <Primitive.Trigger
+        className={cn(
+          "group flex min-h-11 w-full flex-1 items-center justify-between gap-2 py-4 text-left font-medium transition-colors hover:text-primary [&[data-state=open]>svg]:rotate-180",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+        <ChevronDown className="size-4 shrink-0 transition-transform" />
+      </Primitive.Trigger>
+    </Primitive.Header>
+  );
+}
+export function AccordionContent({
+  children,
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.Content>) {
+  return (
+    <Primitive.Content
+      className="overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
+      {...props}
+    >
+      <div className={cn("pb-4", className)}>{children}</div>
+    </Primitive.Content>
+  );
+}

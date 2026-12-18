@@ -101,6 +101,7 @@ export default function ExpenseReport({
           </p>
         ) : (
           <ExpenseDailyTrend
+            dailyPropertyTotals={[]}
             dailyTotals={dailyTotals}
             isDarkTheme={isDarkTheme}
             className="h-72 w-full"

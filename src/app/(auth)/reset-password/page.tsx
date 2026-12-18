@@ -136,11 +136,11 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <Card className="w-full rounded-3xl border border-border/70 bg-card/90 shadow-2xl shadow-black/10 backdrop-blur-2xl dark:bg-slate-950/80 dark:border-white/10">
+    <Card className="w-full">
       <CardHeader className="space-y-4 pb-4 pt-8">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
-            <KeyRound className="h-7 w-7 text-white drop-shadow" />
+          <div className="flex size-11 items-center justify-center rounded-xl bg-primary shadow-soft">
+            <KeyRound className="size-5 text-primary-foreground" />
           </div>
         </div>
         <div className="text-center">
@@ -174,11 +174,13 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
                 className="rounded-xl border-border/60 bg-background/90 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/30"
                 {...register("password")}
+                aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? "password-error" : undefined}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? (
@@ -189,7 +191,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.password ? (
-              <p className="field-error">{errors.password.message}</p>
+              <p role="alert" id="password-error" className="field-error">{errors.password.message}</p>
             ) : (
               <PasswordChecklist password={passwordValue} />
             )}
@@ -207,11 +209,13 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
                 className="rounded-xl border-border/60 bg-background/90 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/30"
                 {...register("confirmPassword")}
+                aria-invalid={!!errors.confirmPassword}
+                aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((value) => !value)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label={showConfirmPassword ? "Hide password" : "Show password"}
               >
                 {showConfirmPassword ? (
@@ -222,9 +226,7 @@ export default function ResetPasswordPage() {
               </button>
             </div>
             {errors.confirmPassword && (
-              <p className="field-error">
-                {errors.confirmPassword.message}
-              </p>
+              <p role="alert" id="confirmPassword-error" className="field-error">{errors.confirmPassword.message}</p>
             )}
           </div>
 

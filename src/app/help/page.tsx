@@ -3,11 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, Building2, CreditCard, Megaphone, UserRound, Wrench } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
-import { Navbar, NavbarLogo } from "../../components/layout/Navbar";
-import { ThemeToggle } from "../../components/layout/ThemeToggle";
-import { LandingMobileNav } from "../../components/layout/LandingMobileNav";
-import { LandingAccountMenu, type LandingAccountUser } from "../../components/layout/LandingAccountMenu";
-import { createClient } from "../../lib/supabase/server";
+import { LandingNavbar } from "../../components/layout/LandingNavbar";
 
 export const metadata: Metadata = {
   title: "Help Center",
@@ -16,59 +12,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/help" },
 };
 
-export default async function HelpPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const landingUser: LandingAccountUser | null = user
-    ? {
-        fullName:
-          (user.user_metadata?.full_name as string | undefined)?.trim() ||
-          user.email?.split("@")[0] ||
-          "Owner",
-        email: user.email ?? "",
-        avatarUrl:
-          (user.user_metadata?.avatar_url as string | undefined)?.trim() || null,
-      }
-    : null;
-
+export default function HelpPage() {
   return (
     <>
-      <Navbar
-        left={
-          <>
-            <LandingMobileNav user={landingUser} />
-            <NavbarLogo />
-          </>
-        }
-        center={
-          <>
-            <Link href="/#demo" className="transition-colors hover:text-foreground">Demo</Link>
-            <Link href="/#features" className="transition-colors hover:text-foreground">Features</Link>
-            <Link href="/#how-it-works" className="transition-colors hover:text-foreground">How it works</Link>
-            <Link href="/#pricing" className="transition-colors hover:text-foreground">Pricing</Link>
-            <Link href="/help" className="transition-colors hover:text-foreground">Help</Link>
-          </>
-        }
-        right={
-          <>
-            <ThemeToggle />
-            {landingUser ? (
-              <div className="hidden sm:block">
-                <LandingAccountMenu user={landingUser} />
-              </div>
-            ) : (
-              <Link href="/login" className="hidden sm:block">
-                <Button variant="ghost" size="sm" className="rounded-xl">Sign in</Button>
-              </Link>
-            )}
-          </>
-        }
-      />
+      <LandingNavbar />
 
-      <main className="min-h-screen bg-background text-foreground pb-20">
+      <main className="public-help min-h-dvh bg-background text-foreground pb-20">
         <section className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-2">
@@ -175,7 +124,7 @@ export default async function HelpPage() {
                       <li>Set your password and enter the system.</li>
                     </ol>
                   </div>
-                  <p className="bg-amber-500/5 text-amber-600 p-3 rounded-xl border border-amber-500/20">
+                  <p className="bg-amber-500/5 text-warning p-3 rounded-xl border border-amber-500/20">
                     <strong>Pending State:</strong> Upon registration, your account is in a &quot;Pending&quot; state. You have access to your dashboard, but features are locked until the owner approves your join request.
                   </p>
                 </CardContent>

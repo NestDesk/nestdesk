@@ -1,115 +1,104 @@
-import { Banknote, CalendarDays, CheckCircle2, Funnel, Receipt, WalletCards } from "lucide-react";
-import { Card, CardContent } from "../ui/card";
-import { Button } from "../ui/button";
-import { PaymentsFilterPopover } from "./PaymentsFilterPopover";
-import { formatDateInIndia } from "../../lib/date";
+import { ValueInfo } from "../ui/value-info";
+import { Metric } from "../ui/motion";
+import { CircleAlert, WalletCards } from "lucide-react";
 
 export type PaymentSummaryData = {
-  totalCount: number;
-  totalAmount: number;
+  paidAmount: number;
   paidCount: number;
+  disputedAmount: number;
   disputedCount: number;
-  averageAmount: number;
   byMethod: Record<string, { label: string; count: number; amount: number }>;
 };
-
-type PaymentsSummaryProps = {
-  summary: PaymentSummaryData;
-  formatAmount: (amount: number) => string;
-  hostels: { id: string; name: string }[];
-  hostelFilter: string;
-  fromDate: string;
-  toDate: string;
-  hasActiveFilters: boolean;
-  onHostelChange: (value: string) => void;
-  onFromDateChange: (value: string) => void;
-  onToDateChange: (value: string) => void;
-  onClear: () => void;
-};
-
-const cards = [
-  { key: "totalCount", label: "Payments made", icon: Receipt, iconClass: "text-primary", bgClass: "bg-primary/10" },
-  { key: "totalAmount", label: "Total collected", icon: WalletCards, iconClass: "text-emerald-600", bgClass: "bg-emerald-500/10" },
-  { key: "averageAmount", label: "Average payment", icon: Banknote, iconClass: "text-sky-600", bgClass: "bg-sky-500/10" },
-  { key: "paidCount", label: "Paid records", icon: CheckCircle2, iconClass: "text-amber-600", bgClass: "bg-amber-500/10" },
-] as const;
-
-function formatSummaryDate(value: string) {
-  return formatDateInIndia(value, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export function PaymentsSummary({
   summary,
   formatAmount,
-  hostels,
-  hostelFilter,
-  fromDate,
-  toDate,
-  hasActiveFilters,
-  onHostelChange,
-  onFromDateChange,
-  onToDateChange,
-  onClear,
-}: PaymentsSummaryProps) {
+}: {
+  summary: PaymentSummaryData;
+  formatAmount: (amount: number) => string;
+}) {
+  const methods = Object.values(summary.byMethod).sort((a, b) => b.amount - a.amount);
+  const metrics = [
+    {
+      label: "Confirmed collections",
+      detail: "Paid records in the selected period, excluding disputed payments.",
+      amount: summary.paidAmount,
+      count: summary.paidCount,
+      singular: "paid record",
+      plural: "paid records",
+      icon: WalletCards,
+      accent: "bg-success/15 text-success",
+    },
+    {
+      label: "Disputed amount",
+      detail: "Payments marked as disputed in the selected period.",
+      amount: summary.disputedAmount,
+      count: summary.disputedCount,
+      singular: "disputed record",
+      plural: "disputed records",
+      icon: CircleAlert,
+      accent: "bg-destructive/10 text-destructive",
+    },
+  ];
+
   return (
-    <div id="payment-summary-panel" role="tabpanel" aria-labelledby="payment-summary-tab" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-foreground">
-              {fromDate && toDate
-                ? `${formatSummaryDate(fromDate)} - ${formatSummaryDate(toDate)}`
-                : "All dates"}
-            </p>
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 gap-2.5">
+        {metrics.map(({ label, amount, count, singular, plural, icon: Icon, accent, detail }) => (
+          <div key={label} className="min-w-0 rounded-2xl border bg-card p-3.5 shadow-soft sm:p-4">
+            <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
+              <span className={`hidden size-7 shrink-0 place-items-center rounded-lg sm:grid ${accent}`}>
+                <Icon aria-hidden="true" className="size-4" />
+              </span>
+              {label}
+            </dt>
+            <dd className="mt-1 break-words text-lg font-semibold tracking-tight tabular-nums sm:text-2xl">
+              <ValueInfo label={label} detail={detail}>
+                <Metric value={formatAmount(amount)} />
+              </ValueInfo>
+            </dd>
+            <dd className="text-xs text-muted-foreground">
+              {count} {count === 1 ? singular : plural}
+            </dd>
           </div>
-        </div>
-        <PaymentsFilterPopover
-          showStatus={false}
-          hostelFilter={hostelFilter}
-          statusFilter="all"
-          fromDate={fromDate}
-          toDate={toDate}
-          hostels={hostels}
-          hasActiveFilters={hasActiveFilters}
-          onHostelChange={onHostelChange}
-          onStatusChange={() => {}}
-          onFromDateChange={onFromDateChange}
-          onToDateChange={onToDateChange}
-          onClear={onClear}
-        >
-          <Button type="button" variant="outline" size="icon" aria-label="Open summary filters" title="Open summary filters" className="h-10 w-10 shrink-0">
-            <Funnel className="h-4 w-4" />
-          </Button>
-        </PaymentsFilterPopover>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          const value = card.key === "totalCount" || card.key === "paidCount"
-            ? summary[card.key]
-            : formatAmount(summary[card.key]);
-          return (
-            <Card key={card.key} className="rounded-xl border-border/70">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-3">
-                  <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.bgClass}`}>
-                    <Icon className={`h-4 w-4 ${card.iconClass}`} />
-                  </div>
+        ))}
+      </dl>
+
+      <section
+        aria-labelledby="payment-methods"
+        className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
+      >
+        <h3 id="payment-methods" className="font-semibold">
+          Confirmed collections by method
+        </h3>
+        {methods.length ? (
+          <ul role="list" className="mt-4 divide-y">
+            {methods.map(({ label, count, amount }) => (
+              <li key={label} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <div>
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{card.label}</p>
-                    <p className="text-xl font-bold text-foreground">{value}</p>
+                    <span className="text-sm font-medium">{label}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {count} {count === 1 ? "payment" : "payments"}
+                    </span>
                   </div>
+                  <span className="text-sm font-semibold tabular-nums">{formatAmount(amount)}</span>
                 </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary"
+                    style={{
+                      width: `${summary.paidAmount > 0 ? Math.max(0, Math.min(100, (amount / summary.paidAmount) * 100)) : 0}%`,
+                    }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">No confirmed payments in this date range.</p>
+        )}
+      </section>
     </div>
   );
 }

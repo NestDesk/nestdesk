@@ -1,5 +1,7 @@
 "use client";
 
+import { ValueInfo } from "../ui/value-info";
+import { ProgressLine } from "../layout/OverviewMetrics";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { formatDateInIndia } from "../../lib/date";
 
@@ -34,54 +36,72 @@ export function SubscriptionsUsageClient({
 }: SubscriptionsUsageClientProps) {
   return (
     <div className="space-y-2">
-      <Card className="rounded-3xl border border-border/70 py-2 bg-background/90 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-sm font-semibold">
-            Current Plan Limits
-          </CardTitle>
-          {currentPlanDisplayName ? (
-            <p className="text-xs text-muted-foreground">
+      <Card className="rounded-2xl bg-card">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+          <CardTitle className="text-base font-semibold">Current plan limits</CardTitle>
+          {currentPlanDisplayName && (
+            <ValueInfo
+              label="How upgrades work"
+              className="rounded-full bg-accent px-3 text-sm text-primary"
+              detail="Upgrades start immediately. Unused days are credited toward the new charge. If the balance due is zero, no payment is required. Downgrades are blocked while a subscription is active."
+            >
               {currentPlanDisplayName}
-            </p>
-          ) : null}
+            </ValueInfo>
+          )}
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <div className="rounded-3xl border border-border/70 bg-muted/70 p-3">
-            <p className="text-[11px] uppercase  text-muted-foreground">
-              Properties
+        <CardContent className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">Properties</p>
+            <p className="break-words text-base font-semibold tracking-tight text-foreground">
+              <ValueInfo
+                label="Properties"
+                detail="Properties in use compared with the limit on your current plan."
+              >
+                {propertyCount}/{maxProperties}
+              </ValueInfo>
             </p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
-              {propertyCount}/{maxProperties}
-            </p>
+            {maxProperties > 0 && <ProgressLine value={(propertyCount / maxProperties) * 100} />}
           </div>
-          <div className="rounded-3xl border border-border/70 bg-muted/70 p-3">
-            <p className="text-[11px] uppercase  text-muted-foreground">Tenants</p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
-              {tenantCount}/{maxTenants}
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">Tenants</p>
+            <p className="break-words text-base font-semibold tracking-tight text-foreground">
+              <ValueInfo
+                label="Tenants"
+                detail="Tenants in use compared with the limit on your current plan."
+              >
+                {tenantCount}/{maxTenants}
+              </ValueInfo>
             </p>
+            {maxTenants > 0 && <ProgressLine value={(tenantCount / maxTenants) * 100} />}
           </div>
-          <div className="rounded-3xl border border-border/70 bg-muted/70 p-3">
-            <p className="text-[11px] uppercase  text-muted-foreground">
-              Expires On
-            </p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">Expires On</p>
+            <p className="break-words text-base font-semibold tracking-tight text-foreground">
               {displayExpiresOn ? formatDate(displayExpiresOn) : "-"}
             </p>
           </div>
-          <div className="rounded-3xl border border-border/70 bg-muted/70 p-3">
-            <p className="text-[11px] uppercase text-muted-foreground">Credits</p>
-            <p className="mt-2 text-sm font-semibold text-foreground">
-              ₹
-              {(unusedCreditPaise / 100).toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">Credits</p>
+            <p className="break-words text-base font-semibold tracking-tight text-foreground">
+              <ValueInfo label="Credits" detail="Your unused credit balance.">
+                ₹
+                {(unusedCreditPaise / 100).toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </ValueInfo>
             </p>
           </div>
         </CardContent>
+        {!downgradeNote && (
+          <p className="px-5 pb-4 text-xs text-muted-foreground">
+            Upgrades apply unused credit immediately. Downgrades are blocked during an active
+            subscription.
+          </p>
+        )}
         {downgradeNote ? (
           <CardContent className="border-t border-border/70 pt-3">
-            <div className="rounded-3xl border border-amber-300/70 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/10 dark:text-amber-100">
+            <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/10 dark:text-amber-100">
               {downgradeNote}
             </div>
           </CardContent>

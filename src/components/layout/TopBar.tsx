@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { MobileNav } from "./MobileNav";
+import { BrandMark } from "./BrandMark";
 import { Navbar } from "./Navbar";
 import { getOwnerPageDetails } from "./owner-page-details";
 import { getTenantPageDetails } from "./tenant-page-details";
@@ -39,7 +39,6 @@ type SubscriptionSnapshot = {
 
 interface TopBarProps {
   title?: string;
-  isPhoneVerified?: boolean;
   isSidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
   portal?: PortalType;
@@ -47,13 +46,10 @@ interface TopBarProps {
   account?: PortalAccount;
   subscriptionPlan?: OwnerPlan;
   subscriptionStatus?: SubscriptionStatus | "free";
-  propertyWarning?: string | null;
-  prefetchMobileRoutes?: boolean;
 }
 
 export function TopBar({
   title,
-  isPhoneVerified = true,
   isSidebarCollapsed = false,
   onToggleSidebar,
   portal = "owner",
@@ -61,8 +57,6 @@ export function TopBar({
   account,
   subscriptionPlan,
   subscriptionStatus,
-  propertyWarning,
-  prefetchMobileRoutes,
 }: TopBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -129,10 +123,10 @@ export function TopBar({
 
     const badgeClass =
       status === "Active"
-        ? "bg-success/15 text-emerald-700 ring-1 ring-inset ring-success/25 dark:text-emerald-400"
+        ? "bg-success/10 text-success ring-1 ring-inset ring-success/20"
         : status === "Grace period"
-          ? "bg-warning/15 text-amber-700 ring-1 ring-inset ring-warning/25 dark:text-amber-400"
-          : "bg-destructive/15 text-rose-700 ring-1 ring-inset ring-destructive/25 dark:text-rose-400";
+          ? "bg-warning/10 text-warning ring-1 ring-inset ring-warning/20"
+          : "bg-destructive/10 text-destructive ring-1 ring-inset ring-destructive/20";
 
     return {
       planLabel: `Plan: ${plan}`,
@@ -167,19 +161,13 @@ export function TopBar({
       fullWidth
       left={
         <>
-          <MobileNav
-            isPhoneVerified={isPhoneVerified}
-            portal={portal}
-            currentPlan={subscriptionPlan}
-            propertyWarning={propertyWarning}
-            prefetchRoutes={prefetchMobileRoutes}
-          />
+          <BrandMark className="size-7 lg:hidden" />
           {onToggleSidebar ? (
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="hidden rounded-xl md:inline-flex"
+              className="hidden rounded-xl lg:inline-flex"
               onClick={onToggleSidebar}
               aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
@@ -191,11 +179,11 @@ export function TopBar({
             </Button>
           ) : null}
           {activePage ? (
-            <div className="relative flex min-w-0 items-center gap-1.5 border-l border-border/70 pl-2 sm:gap-2 sm:pl-3">
+            <div className="relative flex min-w-0 items-center gap-2 lg:border-l lg:pl-3">
               {ActivePageIcon ? (
-                <ActivePageIcon className="h-4 w-4 shrink-0 text-primary" />
+                <ActivePageIcon className="hidden size-[18px] shrink-0 text-primary lg:block" />
               ) : null}
-              <h1 className="min-w-0 whitespace-normal break-words text-sm font-semibold text-foreground">
+              <h1 className="min-w-0 whitespace-normal break-words text-base font-semibold tracking-tight text-foreground">
                 {activePage.title}
               </h1>
             </div>
@@ -208,7 +196,7 @@ export function TopBar({
       right={
         <>
           <ThemeToggle />
-          {portal === "owner" ? <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs text-foreground shadow-sm backdrop-blur-sm md:inline-flex">
+          {portal === "owner" ? <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs text-foreground shadow-sm backdrop-blur-sm lg:inline-flex">
             <span className="font-semibold text-foreground">
               {statusPill.planLabel}
             </span>
@@ -225,11 +213,11 @@ export function TopBar({
                 className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 aria-label="Open profile menu"
               >
-                <Avatar className="h-8 w-8 border border-border/60">
+                <Avatar className="size-9 border border-border">
                   {user?.avatarUrl ? (
                     <AvatarImage src={user.avatarUrl} alt={user.fullName} />
                   ) : null}
-                  <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+                  <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
                     {initials}
                   </AvatarFallback>
                 </Avatar>

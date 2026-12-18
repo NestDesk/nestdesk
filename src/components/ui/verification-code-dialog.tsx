@@ -136,6 +136,7 @@ export function VerificationCodeDialog({
                 <Input
                   key={index}
                   id={`otp-digit-${index}`}
+                  aria-label={`Verification code digit ${index + 1}`}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={otpDigits[index] ?? ""}

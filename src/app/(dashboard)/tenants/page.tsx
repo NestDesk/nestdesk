@@ -1,11 +1,18 @@
 "use client";
 
+import { PortalLoading } from "../../../components/ui/portal-loading";
+
+import { AnimatePresence, Expansion, ListCard } from "../../../components/ui/motion";
+
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateInIndia } from "../../../lib/date";
 import {
   Building2,
   Camera,
+  ChevronRight,
+  History,
+  Wallet,
   CheckCircle2,
   FileImage,
   IndianRupee,
@@ -20,7 +27,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
-import { Card, CardContent } from "../../../components/ui/card";
+import { CardContent } from "../../../components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -178,10 +185,10 @@ const STATUS_CHIP_CLASS: Record<TenantStatus, string> = {
 };
 
 const AVATAR_BG: Record<TenantStatus, string> = {
-  pending: "from-amber-400 to-orange-500",
-  active: "from-emerald-400 to-teal-500",
-  moved_out: "from-slate-400 to-slate-500",
-  rejected: "from-rose-400 to-rose-600",
+  pending: "bg-amber-800",
+  active: "bg-teal-800",
+  moved_out: "bg-slate-600",
+  rejected: "bg-rose-700",
 };
 
 const AVATAR_STATUS_DOT: Record<TenantStatus, string> = {
@@ -1064,7 +1071,7 @@ export default function OwnerTenantsPage() {
       {activeTab === "summary" && initialStatus === "error" ? (
         <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
       ) : activeTab === "summary" && initialStatus === "loading" ? (
-        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div>
+        <PortalLoading layout="tenants" />
       ) : activeTab === "summary" ? (
         <TenantsSummary
           summary={summary}
@@ -1100,9 +1107,7 @@ export default function OwnerTenantsPage() {
           />
 
       {initialStatus === "loading" ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="tenants" />
       ) : initialStatus === "error" ? (
         <Button type="button" variant="outline" onClick={() => void loadTenants()}>Could not load tenants. Retry</Button>
       ) : tenants.length === 0 ? (
@@ -1116,8 +1121,9 @@ export default function OwnerTenantsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
-          {tenants.map((tenant) => {
+        <div className="directory-results space-y-2.5">
+          <AnimatePresence>
+          {tenants.map((tenant, index) => {
             const isEditing = editingId === tenant.id;
             const draft = drafts[tenant.id];
             const coverage = paymentCoverageByTenant[tenant.id];
@@ -1130,173 +1136,93 @@ export default function OwnerTenantsPage() {
               .toUpperCase();
 
             return (
-              <Card
+              <ListCard
+                index={index}
                 key={tenant.id}
                 className={cn(
-                  "overflow-hidden rounded-2xl border transition-shadow duration-150",
+                  "tenant-record overflow-hidden rounded-2xl border transition-shadow duration-150",
                   isEditing
                     ? "border-primary/30 shadow-md shadow-primary/5"
                     : "border-border/70 hover:border-border hover:shadow-sm",
                 )}
               >
-                {/* ── Tenant identity row ── */}
                 <CardContent className="p-0">
-                  <div className="flex flex-col gap-0 sm:flex-row sm:items-center">
-                    {/* Left: avatar + status bar */}
-                    <div className="flex flex-col gap-3 border-b border-border/60 px-2 py-2 sm:w-[250px] sm:flex-none sm:border-b-0 sm:border-r sm:py-3">
-                      <div className="flex items-center gap-4">
-                        <button
-                          type="button"
-                          onClick={() => openReview(tenant)}
-                          className="relative rounded-xl transition hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          aria-label={`Open ${tenant.full_name} profile review`}
-                        >
-                          {photoUrl ? (
-                            <Image
-                              src={photoUrl}
-                              alt={`${tenant.full_name} profile`}
-                              width={44}
-                              height={44}
-                              className="h-11 w-11 rounded-xl object-cover shadow-sm"
-                            />
-                          ) : (
-                            <div
-                              className={cn(
-                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-bold text-white shadow-sm",
-                                AVATAR_BG[tenant.status],
-                              )}
-                            >
-                              {initials}
-                            </div>
-                          )}
-                          <span
-                            className={cn(
-                              "absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-white",
-                              AVATAR_STATUS_DOT[tenant.status],
-                            )}
-                          />
-                        </button>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {tenant.full_name}
-                          </p>
-                          <p className="truncate text-[11px] text-muted-foreground">
-                            {tenant.email ?? "No email on file"}
-                          </p>
-                          {tenant.phone ? (
-                            <p className="text-[11px] text-muted-foreground">
-                              {tenant.phone}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: property / dates / actions */}
-                    <div className="flex flex-1 flex-col gap-3 px-2 py-2">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        {/* Meta */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                         
-                            <div className="flex w-full flex-wrap items-center gap-2.5">
-                                  {tenant.room_number ? (
-                                    <span className="inline-flex max-w-max items-center rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-300">
-                                      Room {tenant.room_number}
-                                    </span>
-                                  ) : null}
-                            <span
-                              className={cn(
-                                "rounded-full border px-2 py-0.5 text-xs font-medium",
-                                tenant.status === "active"
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                  : "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-                              )}
-                            >
-                              {tenant.status === "active"
-                                ? "KYC done"
-                                : `Profile ${tenant.profile_completion_percentage}%`}
-                            </span>
-
-                            {coverage ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openPendingInfo(tenant, coverage)
-                                }
-                                className={cn(
-                                  "rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-                                  coverage.status === "paid"
-                                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                    : "border-orange-300 bg-orange-50 text-orange-700 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-300",
-                                )}
-                              >
-                                {coverage.status === "paid"
-                                  ? "Rent Paid"
-                                  : `Rent Pending till Today ${formatAmount(coverage.pendingAmount)}`}
-                              </button>
-                            ) : null}
-                          </div> <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                            <Building2 className="h-3.5 w-3.5 shrink-0 text-primary/70" />
-                            {tenant.hostel_name}
+                  <div className="directory-row">
+                    <button type="button" className="directory-identity" onClick={() => openReview(tenant)}
+                      aria-label={`Open ${tenant.full_name} profile review`}>
+                      <span className="relative shrink-0">
+                        {photoUrl ? (
+                          <Image src={photoUrl} alt="" width={44} height={44} className="size-11 rounded-full object-cover" />
+                        ) : (
+                          <span className={cn("grid size-11 place-items-center rounded-full text-sm font-semibold text-white", AVATAR_BG[tenant.status])}>
+                            {initials}
                           </span>
-                          {tenant.agreed_rent_amount ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                              <IndianRupee className="h-3 w-3" />
-                              {formatCurrency(tenant.agreed_rent_amount)}
-                              <span className="font-normal text-muted-foreground">
-                                /mo
-                              </span>
-                            </span>
-                          ) : null}
+                        )}
+                        <span className={cn("absolute bottom-0 right-0 size-3 rounded-full border-2 border-card", AVATAR_STATUS_DOT[tenant.status])} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold">{tenant.full_name}</span>
+                        <span className="block break-all text-xs text-muted-foreground">{tenant.email ?? "No email on file"}</span>
+                        {tenant.phone && <span className="block text-xs text-muted-foreground">{tenant.phone}</span>}
+                      </span>
+                      <span className="ml-auto inline-flex shrink-0 items-center text-xs font-medium text-primary">
+                        {tenant.status === "pending" && "Review"}<ChevronRight className="size-4" />
+                      </span>
+                    </button>
 
-                       
-                        </div>
-
-                        {/* Right side: action buttons */}
-                        <div className="flex flex-col items-start gap-2 sm:items-end">
-                          {/* Row 1: Action buttons */}
-                          <div className="flex shrink-0 flex-wrap items-center gap-1">
-                            {!isEditing ? (
-                              <div className="inline-flex overflow-hidden rounded-lg border border-border">
-                                <button
-                                  type="button"
-                                  className="h-8 border-r border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-primary/5 hover:text-primary"
-                                  onClick={() => startEdit(tenant)}
-                                >
-                                  Manage
-                                </button>
-                                <button
-                                  type="button"
-                                  className="h-8 border-r border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-emerald-500/5 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-emerald-400 whitespace-nowrap"
-                                  onClick={() => openRecordPayment(tenant)}
-                                  disabled={tenant.status !== "active"}
-                                  title={
-                                    tenant.status !== "active"
-                                      ? "Tenant must be active to record payments"
-                                      : "Record a payment"
-                                  }
-                                >
-                                  Add Payment
-                                </button>
-                                <button
-                                  type="button"
-                                  className="h-8 bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                                  onClick={() => openPaymentHistory(tenant)}
-                                  title="View payment history"
-                                >
-                                  History
-                                </button>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
+                    <div className="directory-stay">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                        {tenant.room_number && <strong className="font-semibold">Room {tenant.room_number}</strong>}
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <Building2 className="size-3.5 shrink-0" />{tenant.hostel_name}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className={cn("rounded-full border px-2 py-0.5 font-medium capitalize", STATUS_CHIP_CLASS[tenant.status])}>
+                          {statusLabel(tenant.status)}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {tenant.status === "active" ? "KYC done" : `Profile ${tenant.profile_completion_percentage}%`}
+                        </span>
                       </div>
                     </div>
+
+                    <div className="directory-rent">
+                      {tenant.agreed_rent_amount ? (
+                        <span className="inline-flex items-center text-sm font-semibold">
+                          <IndianRupee className="size-3.5" />{formatCurrency(tenant.agreed_rent_amount)}
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">/mo</span>
+                        </span>
+                      ) : null}
+                      {coverage && (
+                        <button type="button" onClick={() => openPendingInfo(tenant, coverage)}
+                          className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-medium",
+                            coverage.status === "paid" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
+                          {coverage.status === "paid" ? "Rent Paid" : `Pending today · ${formatAmount(coverage.pendingAmount)}`}
+                          <ChevronRight className="size-3 shrink-0" />
+                        </button>
+                      )}
+                    </div>
+
+                    {!isEditing && (
+                      <div className="directory-actions">
+                        <Button type="button" size="sm" variant="outline" onClick={() => startEdit(tenant)}>Manage</Button>
+                        <Button type="button" size="sm" variant={tenant.status === "active" ? "default" : "secondary"}
+                          onClick={() => openRecordPayment(tenant)} disabled={tenant.status !== "active"}
+                          title={tenant.status !== "active" ? "Tenant must be active to record payments" : "Record a payment"}>
+                          <Wallet />Add Payment
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => openPaymentHistory(tenant)} title="View payment history">
+                          <History />History
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
                   {/* ── Manage panel ── */}
+                  <Expansion open={!!(isEditing && draft)}>
                   {isEditing && draft ? (
-                    <div className="relative border-t border-primary/15 bg-gradient-to-br from-primary/[0.03] to-background px-4 pb-5 pt-4 sm:pr-14">
+                    <div className="relative border-t border-border bg-muted/60 px-4 pb-5 pt-4 sm:pr-14">
                       <Button
                         type="button"
                         size="sm"
@@ -1309,7 +1235,7 @@ export default function OwnerTenantsPage() {
                       </Button>
                       {/* Section: Contact */}
                       <div className="mb-4">
-                        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
+                        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.075em] text-muted-foreground">
                           Contact Details
                         </p>
                         <div className="grid gap-3 sm:grid-cols-2">
@@ -1357,7 +1283,7 @@ export default function OwnerTenantsPage() {
 
                       {/* Section: Stay & Billing */}
                       <div className="mb-4">
-                        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
+                        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
                           Stay &amp; Billing
                         </p>
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1557,7 +1483,7 @@ export default function OwnerTenantsPage() {
                         <>
                           <div className="mb-4 border-t border-border/50" />
                           <div className="mb-4">
-                            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
+                            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
                               Move-out
                             </p>
                             <div className="grid gap-3 sm:grid-cols-4">
@@ -1663,10 +1589,12 @@ export default function OwnerTenantsPage() {
                       </div>
                     </div>
                   ) : null}
+                  </Expansion>
                 </CardContent>
-              </Card>
+              </ListCard>
             );
           })}
+          </AnimatePresence>
           {hasMore ? (
             <div ref={loadMoreRef} className="flex min-h-8 justify-center py-4">
               <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -1828,7 +1756,7 @@ export default function OwnerTenantsPage() {
                     </div>
                   )}
                   {reviewEditing ? (
-                    <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-primary">
+                    <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary">
                       {reviewUploading === "profile_photo" ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : (
@@ -1838,7 +1766,7 @@ export default function OwnerTenantsPage() {
                       <input
                         type="file"
                         accept="image/*"
-                        className="hidden"
+                        className="sr-only"
                         disabled={Boolean(reviewUploading)}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
@@ -1917,7 +1845,7 @@ export default function OwnerTenantsPage() {
                   <div className="pt-1">
                     <Badge
                       className={cn(
-                        "text-[11px]",
+                        "text-xs",
                         STATUS_CHIP_CLASS[reviewTenant.status],
                       )}
                     >
@@ -1988,7 +1916,7 @@ export default function OwnerTenantsPage() {
                         disabled={reviewEditSaving}
                         className="mt-1 h-9"
                       />
-                      <p className="mt-1 text-[11px] text-muted-foreground">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         Current: {maskAadhaar(reviewTenant.aadhar_last4)}
                       </p>
                     </>
@@ -2095,7 +2023,7 @@ export default function OwnerTenantsPage() {
                           {doc.label}
                         </p>
                         {reviewEditing ? (
-                          <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-primary">
+                          <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary">
                             {reviewUploading === doc.docType ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
@@ -2105,7 +2033,7 @@ export default function OwnerTenantsPage() {
                             <input
                               type="file"
                               accept="image/*"
-                              className="hidden"
+                              className="sr-only"
                               disabled={Boolean(reviewUploading)}
                               onChange={(event) => {
                                 const file = event.target.files?.[0];

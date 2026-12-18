@@ -56,7 +56,7 @@ export async function buildPaymentLedger(
     property.received += received;
     property.pending += pending;
     totals.set(tenant.hostel_id, property);
-    return [{ ...tenant, billing_end, received, pending }];
+    return [{ ...tenant, billing_end, coverage_from_move_out: !billingEnd && Boolean(billing_end), received, pending }];
   });
   const compareRooms = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   rows.sort((a, b) => {
@@ -72,7 +72,8 @@ export async function buildPaymentLedger(
     return {
       id: row.id, hostel_id: row.hostel_id, hostel_name: row.hostel_name,
       full_name: row.full_name, room_number: row.room_number, status: row.status,
-      billing_end: row.billing_end, received: row.received, pending: row.pending,
+      billing_end: row.billing_end, coverage_from_move_out: row.coverage_from_move_out,
+      received: row.received, pending: row.pending,
       property_received: property?.received ?? 0, property_pending: property?.pending ?? 0,
     };
   });

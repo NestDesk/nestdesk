@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CircleCheck } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 const VARIANT_CLASS = {
@@ -18,8 +18,8 @@ export function AlertBanner({
   className?: string;
 }) {
   return (
-    <div className={cn(VARIANT_CLASS[variant], className)}>
-      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+    <div role={variant === "error" ? "alert" : "status"} className={cn(VARIANT_CLASS[variant], className)}>
+      {variant === "success" ? <CircleCheck className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
       <span>{children}</span>
     </div>
   );

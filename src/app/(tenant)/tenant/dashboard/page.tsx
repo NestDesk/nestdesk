@@ -1,3 +1,4 @@
+import { ValueInfo } from "../../../../components/ui/value-info";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getAuthenticatedUser } from "../../../../lib/supabase/server";
@@ -12,17 +13,11 @@ import {
   CreditCard,
   Home,
   Megaphone,
-  ShieldCheck,
-  Sparkles,
   User,
   Wrench,
 } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "../../../../components/ui/card";
+import { Button } from "../../../../components/ui/button";
+import { ProgressLine } from "../../../../components/layout/OverviewMetrics";
 import { formatDateInIndia } from "../../../../lib/date";
 import { calculateRent } from "../../../../lib/billing";
 import { getTenantProfileCompletion } from "../../../../lib/tenant-profile-completion";
@@ -82,7 +77,7 @@ const STATUS_CONFIG = {
     icon: Clock,
     color: "text-orange-500",
     badgeClassName:
-      "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300",
+      "border-orange-500/25 bg-orange-500/10 text-orange-900 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300",
     summary: "Pending approval",
     description: "Your registration is awaiting review from the property owner.",
   },
@@ -92,7 +87,7 @@ const STATUS_CONFIG = {
     icon: CheckCircle2,
     color: "text-emerald-500",
     badgeClassName:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
     summary: "Active live status",
     description: "Your tenant account is currently active and live.",
   },
@@ -118,19 +113,39 @@ const STATUS_CONFIG = {
   },
 };
 
-async function MaintenanceUsage({ result, limit }: {
-  result: PromiseLike<{ count: number | null; error: unknown }>; limit: number;
+async function MaintenanceUsage({
+  result,
+  limit,
+}: {
+  result: PromiseLike<{ count: number | null; error: unknown }>;
+  limit: number;
 }) {
   const { count, error } = await result;
-  return error ? "Maintenance usage unavailable" : <>Maintenance Requests used: {count ?? 0}/{limit}</>;
+  return error ? (
+    "Maintenance usage unavailable"
+  ) : (
+    <>
+      Maintenance Requests used: {count ?? 0}/{limit}
+    </>
+  );
 }
 
-async function LatestNotice({ result }: {
+async function LatestNotice({
+  result,
+}: {
   result: PromiseLike<{ data: { title: string; body: string } | null; error: unknown }>;
 }) {
   const { data: notice, error } = await result;
   if (error) return <p className="text-sm text-muted-foreground">Could not load the latest notice.</p>;
-  return (<div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-2"><div className="rounded-2xl bg-primary/10 p-2 text-primary"><Megaphone className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Latest notice</p><p className="text-sm font-semibold text-foreground">{notice?.title ?? "No published notice yet"}</p></div></div><p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{notice?.body ?? "Your property owner’s latest notice will appear here once it is published."}</p></div>);
+  return (
+    <div className="mt-2 space-y-2">
+      <p className="text-xs text-muted-foreground">Latest notice</p>
+      <h3 className="font-medium">{notice?.title ?? "No published notice yet"}</h3>
+      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+        {notice?.body ?? "Your property owner’s latest notice will appear here once it is published."}
+      </p>
+    </div>
+  );
 }
 
 export default async function TenantDashboardPage() {
@@ -172,31 +187,34 @@ export default async function TenantDashboardPage() {
         year: "numeric",
       })
     : "Not available";
-  const securityDeposit =
-    tenant.security_deposit != null ? Number(tenant.security_deposit) : null;
+  const securityDeposit = tenant.security_deposit != null ? Number(tenant.security_deposit) : null;
   const completion = getTenantProfileCompletion(tenant);
   const maintenanceLimit = 3;
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-  const maintenanceRequests = Promise.resolve(admin
+  const maintenanceRequests = Promise.resolve(
+    admin
       .from("maintenance_requests")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenant.id)
       .gte("created_at", monthStart)
       .lt("created_at", monthEnd)
-      .is("deleted_at", null));
+      .is("deleted_at", null),
+  );
 
-  const notice = Promise.resolve(admin
-    .from("notices")
-    .select("id, title, body, published_at")
-    .eq("hostel_id", tenant.hostel_id)
-    .eq("is_published", true)
-    .is("deleted_at", null)
-    .order("published_at", { ascending: false })
-    .limit(1)
-    .maybeSingle());
+  const notice = Promise.resolve(
+    admin
+      .from("notices")
+      .select("id, title, body, published_at")
+      .eq("hostel_id", tenant.hostel_id)
+      .eq("is_published", true)
+      .is("deleted_at", null)
+      .order("published_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
 
   const { data: latestPaid } = await admin
     .from("payments")
@@ -210,9 +228,7 @@ export default async function TenantDashboardPage() {
 
   const today = new Date().toISOString().slice(0, 10);
   const effectiveEnd =
-    tenant.status === "moved_out" && tenant.move_out_date
-      ? tenant.move_out_date
-      : today;
+    tenant.status === "moved_out" && tenant.move_out_date ? tenant.move_out_date : today;
   const rentStart = tenant.rent_start_date ?? tenant.join_date ?? null;
   const latestPaidEnd = latestPaid?.billing_end ?? null;
   const pendingFrom = latestPaidEnd ? addDays(latestPaidEnd, 1) : rentStart;
@@ -235,9 +251,7 @@ export default async function TenantDashboardPage() {
       ? calculatePendingCoverage(Number(tenant.agreed_rent_amount), pendingFrom, billingPeriodEnd)
       : 0;
   const pendingPeriodLabel =
-    pendingFrom && pendingTo
-      ? `${formatDateLabel(pendingFrom)} - ${formatDateLabel(pendingTo)}`
-      : null;
+    pendingFrom && pendingTo ? `${formatDateLabel(pendingFrom)} - ${formatDateLabel(pendingTo)}` : null;
   const billingPeriodLabel =
     pendingFrom && billingPeriodEnd
       ? `${formatDateLabel(pendingFrom)} - ${formatDateLabel(billingPeriodEnd)}`
@@ -245,226 +259,227 @@ export default async function TenantDashboardPage() {
 
   const hasPendingRent = pendingAmount > 0;
 
+  const account = (
+    <section className="stay-section stay-account" aria-labelledby="account-title">
+      <div className="stay-heading">
+        <h2 id="account-title">Profile completion</h2>
+        <Link href="/tenant/profile" className="stay-action">
+          <User />
+          My Profile <ArrowRight />
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span>
+          {completion.completeCount}/{completion.totalCount} steps completed
+        </span>
+        <ValueInfo
+          className="font-semibold text-primary"
+          label="Profile completion"
+          detail="Manage your details and documents in My Profile."
+        >
+          {completion.percentage}%
+        </ValueInfo>
+      </div>
+      <ProgressLine value={completion.percentage} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1 text-xs text-muted-foreground">
+          {completion.completeCount !== completion.totalCount ? (
+            <p className="text-warning">
+              {completion.totalCount - completion.completeCount} step(s) still need attention.
+            </p>
+          ) : (
+            <p className="text-success">Completed</p>
+          )}
+        </div>
+        {completion.completeCount !== completion.totalCount && (
+          <Button asChild size="sm">
+            <Link href="/tenant/profile">Complete Profile</Link>
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+
+  const rent = (
+    <section className="stay-section stay-rent" aria-labelledby="rent-title">
+      <div className="stay-heading">
+        <h2 id="rent-title">{hasPendingRent ? "Pending rent" : "Payments"}</h2>
+        <Link className="stay-action" href="/tenant/payments">
+          <CreditCard />
+          {hasPendingRent ? "View payment history" : "View history"} <ArrowRight />
+        </Link>
+      </div>
+      {hasPendingRent && (
+        <>
+          <dl className="stay-amounts">
+            <div>
+              <dt>Pending till today</dt>
+              <dd>
+                <ValueInfo
+                  label="Pending till today"
+                  detail="Rent not covered by payments through the end date shown, up to today or your move-out date."
+                >
+                  ₹{pendingAmount.toLocaleString("en-IN")}
+                </ValueInfo>
+              </dd>
+              <dd>{pendingPeriodLabel ?? "-"}</dd>
+            </div>
+            <div>
+              <dt>Billing period amount</dt>
+              <dd>
+                <ValueInfo
+                  label="Billing period amount"
+                  detail="Rent for the full period shown, including any remaining days through month-end or your move-out date."
+                >
+                  ₹{billingAmount.toLocaleString("en-IN")}
+                </ValueInfo>
+              </dd>
+              <dd>{billingPeriodLabel ?? "-"}</dd>
+            </div>
+          </dl>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Contact your property owner to update payment status.
+          </p>
+        </>
+      )}
+    </section>
+  );
 
   return (
-    <div className="space-y-2">
-      <Card className="overflow-hidden rounded-2xl border-primary/20 bg-gradient-to-br from-primary/10 via-card to-blue-500/10">
-        <CardContent className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-primary">
-              Tenant Dashboard
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Welcome back, {firstName}
-            </h1>
-          </div>
+    <div className="stay-home">
+      <header className="stay-header">
+        <div>
+          <p className="text-xs font-medium text-muted-foreground">Tenant Dashboard</p>
+          <h1 className="mt-1 text-2xl font-semibold">Welcome back, {firstName}</h1>
+        </div>
+        <ValueInfo
+          label="Account status"
+          detail={statusCfg.summary + " · " + statusCfg.description}
+          className={`rounded-full border px-2.5 text-xs font-medium ${statusCfg.badgeClassName}`}
+        >
+          <span className="flex items-center gap-1.5">
+            <StatusIcon className="size-4" />
+            {statusCfg.label}
+          </span>
+        </ValueInfo>
+      </header>
 
-          <div className="grid grid-cols-2 gap-2 sm:min-w-[320px]">
-            <Link
-              href="/tenant/payments"
-              className="group rounded-xl border border-border/70 bg-background/80 px-3 py-2.5 text-sm transition-colors hover:bg-background"
-            >
-              <span className="flex items-center text-foreground">
-                <CreditCard className="mr-1.5 h-3.5 w-3.5 text-primary" />
-                Payments
-              </span>
-              <span className="mt-1 inline-flex items-center text-xs text-muted-foreground">
-                View history
-                <ArrowRight className="ml-1 h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-            <Link
-              href="/tenant/notices"
-              className="group rounded-xl border border-border/70 bg-background/80 px-3 py-2.5 text-sm transition-colors hover:bg-background"
-            >
-              <span className="flex items-center text-foreground">
-                <Megaphone className="mr-1.5 h-3.5 w-3.5 text-primary" />
-                Notices
-              </span>
-              <span className="mt-1 inline-flex items-center text-xs text-muted-foreground">
-                Stay updated
-                <ArrowRight className="ml-1 h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-            <Link
-              href="/tenant/maintenance"
-              className="group rounded-xl border border-border/70 bg-background/80 px-3 py-2.5 text-sm transition-colors hover:bg-background"
-            >
-              <span className="flex items-center text-foreground">
-                <Wrench className="mr-1.5 h-3.5 w-3.5 text-primary" />
-                Maintenance
-              </span>
-              <span className="mt-1 inline-flex items-center text-xs text-muted-foreground">
-                Raise requests
-                <ArrowRight className="ml-1 h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-            <Link
-              href="/tenant/profile"
-              className="group rounded-xl border border-border/70 bg-background/80 px-3 py-2.5 text-sm transition-colors hover:bg-background"
-            >
-              <span className="flex items-center text-foreground">
-                <User className="mr-1.5 h-3.5 w-3.5 text-primary" />
-                My Profile
-              </span>
-              <span className="mt-1 inline-flex items-center text-xs text-muted-foreground">
-                Manage details
-                <ArrowRight className="ml-1 h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Pending approval banner */}
       {status === "pending" && (
-        <Card className="rounded-2xl border-amber-500/30 bg-amber-500/5">
-          <CardContent className="flex items-start gap-3 p-4">
-            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-orange-500" />
-            <div>
-              <p className="text-sm font-medium text-orange-500">
-                Registration pending approval
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Your registration is waiting for the property owner to review it. You
-                will be notified once it is approved.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="stay-alert border-warning/25 bg-warning/5">
+          <Clock className="text-warning" />
+          <div>
+            <h2>Registration pending approval</h2>
+            <p>
+              Your registration is waiting for the property owner to review it. You will be notified once
+              it is approved.
+            </p>
+          </div>
+        </div>
       )}
-
-      {/* Rejected banner */}
       {status === "rejected" && (
-        <Card className="rounded-2xl border-destructive/30 bg-destructive/5">
-          <CardContent className="flex items-start gap-3 p-4">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-            <div>
-              <p className="text-sm font-medium text-destructive">
-                Registration not approved
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Please contact the property owner for more information.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="stay-alert border-destructive/25 bg-destructive/5">
+          <AlertCircle className="text-destructive" />
+          <div>
+            <h2>Registration not approved</h2>
+            <p>Please contact the property owner for more information.</p>
+          </div>
+        </div>
       )}
 
-      <Card className="rounded-3xl border border-primary/15 bg-gradient-to-br from-background via-primary/8 to-blue-500/10 shadow-sm">
-        <CardHeader className="pb-3">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-primary">Profile completion</p>
-          <div className="flex items-start justify-between gap-3">
-            <CardTitle className="mt-1 text-lg font-semibold text-foreground">Account Status & Profile Completion</CardTitle>
-            <div className="rounded-2xl border border-primary/15 bg-background/90 px-3 py-2 text-right shadow-sm">
-              <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Progress</div>
-              <div className="text-lg font-semibold text-foreground">{completion.percentage}%</div>
+      <div className="stay-columns">
+        <div>
+          {status !== "active" && account}
+          {rent}
+          <section className="stay-section">
+            <div className="stay-heading">
+              <h2>
+                <Megaphone />
+                Notices
+              </h2>
+              <Link href="/tenant/notices" className="stay-action">
+                Stay updated <ArrowRight />
+              </Link>
             </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="rounded-3xl border border-emerald-500/20 bg-gradient-to-r from-emerald-500/8 via-background to-background p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="rounded-2xl bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400"><Sparkles className="h-4 w-4" /></div>
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Account status</p>
-                  <p className="mt-1 text-sm font-semibold text-foreground">{statusCfg.summary}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{statusCfg.description}</p>
-                </div>
-              </div>
-              <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusCfg.badgeClassName}`}><StatusIcon className={`h-3.5 w-3.5 ${statusCfg.color}`} />{statusCfg.label}</span>
+            <Suspense
+              fallback={
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading latest notice...
+                </p>
+              }
+            >
+              <LatestNotice result={notice} />
+            </Suspense>
+          </section>
+        </div>
+        <div>
+          <section className="stay-section">
+            <div className="stay-heading">
+              <h2>
+                <Home />
+                Property details
+              </h2>
+              {hostel?.property_type && (
+                <span className="text-xs font-semibold uppercase text-muted-foreground">
+                  {hostel.property_type}
+                </span>
+              )}
             </div>
-          </div>
-          <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="rounded-2xl bg-primary/10 p-2 text-primary"><ShieldCheck className="h-4 w-4" /></div>
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Profile completion</p>
-                  <p className="mt-1 text-sm font-semibold text-foreground">{completion.completeCount}/{completion.totalCount} steps completed</p>
-                </div>
-              </div>
-              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">Completed</span>
-            </div>
-            <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-muted/80"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 transition-all" style={{ width: `${completion.percentage}%` }} /></div>
-            <p className="mt-3 text-xs text-destructive">{completion.completeCount === completion.totalCount ? null : `${completion.totalCount - completion.completeCount} step(s) still need attention.`}</p>
-            {completion.completeCount !== completion.totalCount && <Link href="/tenant/profile" className="mt-3 inline-block"><button className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary/90">Complete Profile</button></Link>}
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="rounded-3xl border border-primary/15 bg-gradient-to-br from-background via-primary/8 to-blue-500/10 shadow-sm sm:col-span-2 lg:col-span-2">
-          <CardHeader className="pb-2">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-primary">Property details</p>
-            <CardTitle className="mt-1 text-lg font-semibold text-foreground">{hostel?.name ?? "Property details"}</CardTitle>
-            {hostel?.property_type ? <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">{hostel.property_type}</p> : null}
-            {hostel?.address ? <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{[hostel.address, hostel.city, hostel.state, hostel.pincode].filter(Boolean).join(", ")}</p> : null}
-            <div className="mt-4 flex flex-wrap items-center gap-2.5 text-sm">
-              <span className="inline-flex items-center rounded-full border border-blue-500/40 bg-blue-500/15 px-3 py-1.5 font-semibold text-blue-700 shadow-sm dark:border-blue-400/40 dark:bg-blue-400/15 dark:text-blue-300">
-                <CalendarClock className="mr-1.5 h-4 w-4" />
-                Member since: {memberSince}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 font-semibold text-amber-800 shadow-sm dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300">
-                <Wrench className="mr-1.5 h-4 w-4" />
-                <Suspense fallback="Loading maintenance usage..."><MaintenanceUsage result={maintenanceRequests} limit={maintenanceLimit} /></Suspense>
-              </span>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-3"><div className="rounded-2xl bg-primary/10 p-2 text-primary"><Home className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Assigned room</p><p className="mt-1 text-base font-semibold text-foreground">{room ? `Room ${room.room_number}` : "Not assigned yet"}</p></div></div><p className="mt-3 text-xs text-muted-foreground">{room ? `Capacity: ${room.capacity} occupants` : "Room details will appear here once assigned."}</p></div>
-            <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm"><div className="flex items-center gap-3"><div className="rounded-2xl bg-amber-500/10 p-2 text-amber-600 dark:text-amber-300"><ShieldCheck className="h-4 w-4" /></div><div><p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Security deposit</p><p className="mt-1 text-base font-semibold text-foreground">{securityDeposit != null ? `₹${securityDeposit}` : "-"}</p></div></div><p className="mt-3 text-xs text-muted-foreground">{securityDeposit != null ? "Security deposit amount on record" : "Security deposit not set yet"}</p></div>
-          </CardContent>
-              <CardContent className="pt-0"><Suspense fallback={<p className="text-sm text-muted-foreground">Loading latest notice...</p>}><LatestNotice result={notice} /></Suspense></CardContent>
-        </Card>
-
-        {hasPendingRent ? (
-          <Card className="rounded-3xl border border-border/70 bg-background/90 shadow-sm sm:col-span-2 lg:col-span-2">
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-primary">
-                    Pending Rent Summary
-                  </p>
-                  <CardTitle className="mt-1 text-lg font-semibold text-foreground">
-                    Rent not covered yet
-                  </CardTitle>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm">
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                    Billing period amount
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-foreground">
-                    ₹{billingAmount.toLocaleString("en-IN")}
-                  </p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {billingPeriodLabel ?? "-"}
-                  </p>
-                </div>
-                <div className="rounded-3xl border border-border/70 bg-background/90 p-4 shadow-sm">
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                    Pending till today
-                  </p>
-                  <p className="mt-2 text-2xl font-semibold text-foreground">
-                    ₹{pendingAmount.toLocaleString("en-IN")}
-                  </p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {pendingPeriodLabel ?? "-"}
-                  </p>
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                This amount shows rent that is not paid or covered yet. Please contact your property owner if you need to update payment status.
+            <h3 className="text-lg font-semibold tracking-tight">
+              {hostel?.name ?? "Property details"}
+            </h3>
+            {hostel?.address && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {[hostel.address, hostel.city, hostel.state, hostel.pincode].filter(Boolean).join(", ")}
               </p>
-            </CardContent>
-          </Card>
-        ) : null}
-
+            )}
+            <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+              <CalendarClock className="size-4" />
+              Member since: {memberSince}
+            </p>
+            <dl className="stay-amounts">
+              <div>
+                <dt>Assigned room</dt>
+                <dd>{room ? `Room ${room.room_number}` : "Not assigned yet"}</dd>
+                <dd>
+                  {room
+                    ? `Capacity: ${room.capacity} occupants`
+                    : "Room details will appear here once assigned."}
+                </dd>
+              </div>
+              <div>
+                <dt>Security deposit</dt>
+                <dd>
+                  {securityDeposit != null ? (
+                    <ValueInfo
+                      label="Security deposit"
+                      detail="The security deposit amount on record for this stay."
+                    >
+                      ₹{securityDeposit.toLocaleString("en-IN")}
+                    </ValueInfo>
+                  ) : (
+                    "Not set yet"
+                  )}
+                </dd>
+              </div>
+            </dl>
+            <div className="stay-heading border-t pt-3">
+              <h2>
+                <Wrench />
+                Maintenance
+              </h2>
+              <Link href="/tenant/maintenance" className="stay-action">
+                Raise requests <ArrowRight />
+              </Link>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              <Suspense fallback="Loading maintenance usage...">
+                <MaintenanceUsage result={maintenanceRequests} limit={maintenanceLimit} />
+              </Suspense>
+            </div>
+          </section>
+          {status === "active" && account}
+        </div>
       </div>
     </div>
   );

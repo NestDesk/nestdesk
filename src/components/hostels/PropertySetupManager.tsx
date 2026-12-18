@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronRight,
+  TriangleAlert,
   Loader2,
   Minus,
   Plus,
@@ -478,7 +479,7 @@ export function PropertySetupManager({
     <div id="floors-section" className="w-full space-y-4 sm:space-y-6">
       {/* Step indicator */}
       <div className="overflow-x-auto pb-1">
-        <div className="flex min-w-max items-center gap-1.5 sm:gap-2">
+        <div className="setup-steps flex min-w-max items-center gap-1.5 sm:gap-2">
           {steps.map((s, i) => {
             const done = completionByStep[s.key];
             const active = s.key === step;
@@ -494,6 +495,7 @@ export function PropertySetupManager({
               <div key={s.key} className="flex shrink-0 items-center">
                 <button
                   type="button"
+                  aria-current={active ? "step" : undefined}
                   onClick={() => goToStep(s.key)}
                   className={`group flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors sm:px-3 sm:py-2 sm:text-sm ${
                     active
@@ -502,7 +504,7 @@ export function PropertySetupManager({
                         ? "bg-primary/10 text-primary hover:bg-primary/15"
                         : reachable
                           ? "text-muted-foreground hover:text-foreground"
-                          : "cursor-not-allowed text-muted-foreground/50"
+                          : "cursor-not-allowed text-muted-foreground"
                   }`}
                 >
                   <span
@@ -525,7 +527,7 @@ export function PropertySetupManager({
             );
           })}
           {syncing && (
-            <div className="ml-2 flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+            <div className="setup-sync ml-2 flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Syncing…
             </div>
@@ -620,7 +622,8 @@ export function PropertySetupManager({
                 size="icon"
                 variant="outline"
                 className="h-9 w-9 rounded-xl sm:h-10 sm:w-10"
-                onClick={() => updateShellCount(shellFloorCount - 1)}
+                aria-label="Decrease floor count"
+                  onClick={() => updateShellCount(shellFloorCount - 1)}
                 disabled={shellFloorCount <= 1}
               >
                 <Minus className="h-4 w-4" />
@@ -633,7 +636,8 @@ export function PropertySetupManager({
                 size="icon"
                 variant="outline"
                 className="h-9 w-9 rounded-xl sm:h-10 sm:w-10"
-                onClick={() => updateShellCount(shellFloorCount + 1)}
+                aria-label="Increase floor count"
+                  onClick={() => updateShellCount(shellFloorCount + 1)}
                 disabled={shellFloorCount >= 20}
               >
                 <Plus className="h-4 w-4" />
@@ -815,7 +819,7 @@ export function PropertySetupManager({
 
             {floors.length > 0 && (
               <p className="text-xs text-amber-600 dark:text-amber-400">
-                ⚠ You already have {floors.length} saved floor
+                <TriangleAlert className="mr-1 inline size-4" /> You already have {floors.length} saved floor
                 {floors.length !== 1 ? "s" : ""} (shown locked above). New names will
                 be added.
               </p>

@@ -5,26 +5,13 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import {
-  Eye,
-  EyeOff,
-  Home,
-  InfoIcon,
-  Loader2,
-  XCircle
-} from "lucide-react";
+import { Eye, EyeOff, Home, InfoIcon, Loader2, XCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../../../components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../components/ui/card";
 import { Navbar, NavbarLogo } from "../../../components/layout/Navbar";
 import { ThemeToggle } from "../../../components/layout/ThemeToggle";
 import { isValidAadhaarNumber, normalizeAadhaarNumber } from "../../../lib/aadhaar";
@@ -37,10 +24,7 @@ import { DocumentUploadCard } from "../../../components/ui/document-upload-card"
 import { VerifiedBadge } from "../../../components/ui/verified-badge";
 import { PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
 import { UploadDocType, processImageForUpload } from "../../../lib/image-upload";
-import {
-  PasswordStrength,
-  type StrengthRule,
-} from "../../../components/auth/PasswordStrength";
+import { PasswordStrength, type StrengthRule } from "../../../components/auth/PasswordStrength";
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
@@ -60,31 +44,24 @@ const tenantRegisterSchema = z
       .regex(/[A-Z]/, "Add at least one uppercase letter.")
       .regex(/[a-z]/, "Add at least one lowercase letter.")
       .regex(/[0-9]/, "Add at least one number."),
-    occupationType: z.enum(
-      ["student", "working_professional", "business", "other"],
-      {
-        message: "Select your occupation type.",
-      },
-    ),
-    institutionName: z
-      .string()
-      .min(2, "Enter your institution or company name.")
-      .max(120),
+    occupationType: z.enum(["student", "working_professional", "business", "other"], {
+      message: "Select your occupation type.",
+    }),
+    institutionName: z.string().min(2, "Enter your institution or company name.").max(120),
     gender: z.enum(["male", "female", "rather_not_say"], {
       message: "Select your gender option.",
     }),
-    govtIdType: z.enum(
-      ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"],
-      {
+    govtIdType: z
+      .enum(["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"], {
         message: "Select your government ID type.",
-      },
-    ).optional(),
+      })
+      .optional(),
     govtIdNumber: z
       .string()
       .min(1, "Enter your government ID number.")
       .max(80, "Government ID number is too long.")
       .optional()
-      .or(z.literal("",)),
+      .or(z.literal("")),
     aadharNumber: z
       .string()
       .optional()
@@ -113,13 +90,7 @@ const STRENGTH_RULES: StrengthRule[] = [
   { label: "Number (0–9)", test: (v) => /[0-9]/.test(v) },
 ];
 
-const STRENGTH_COLORS = [
-  "",
-  "bg-red-500",
-  "bg-red-400",
-  "bg-amber-400",
-  "bg-emerald-400",
-];
+const STRENGTH_COLORS = ["", "bg-red-500", "bg-red-400", "bg-amber-400", "bg-emerald-400"];
 
 function normalizePhoneNumber(value: string) {
   return String(value ?? "")
@@ -151,13 +122,7 @@ const GENDER_LABELS: Record<string, string> = {
   rather_not_say: "Rather not say",
 };
 
-const GOVT_ID_OPTIONS = [
-  "Aadhaar",
-  "PAN",
-  "Voter ID card",
-  "Passport",
-  "Driving license",
-];
+const GOVT_ID_OPTIONS = ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"];
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -165,7 +130,7 @@ export default function TenantRegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center">
+        <div className="flex min-h-dvh items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
       }
@@ -244,9 +209,7 @@ function TenantRegisterPageContent() {
   // Validate token + fetch hostel info
   useEffect(() => {
     if (!token || !hostelId) {
-      setHostelError(
-        "Invalid invite link. Please scan the QR code or click your invite link again.",
-      );
+      setHostelError("Invalid invite link. Please scan the QR code or click your invite link again.");
       setHostelLoading(false);
       return;
     }
@@ -260,9 +223,7 @@ function TenantRegisterPageContent() {
           setHostelError(json.error ?? "Property not found.");
         }
       })
-      .catch(() =>
-        setHostelError("Could not verify invite link. Check your connection."),
-      )
+      .catch(() => setHostelError("Could not verify invite link. Check your connection."))
       .finally(() => setHostelLoading(false));
   }, [token, hostelId]);
 
@@ -282,18 +243,12 @@ function TenantRegisterPageContent() {
   });
 
   const selectedGovtIdType = watch("govtIdType") || "";
-  const govtIdNumberLabel = selectedGovtIdType
-    ? `${selectedGovtIdType} number`
-    : "Government ID number";
+  const govtIdNumberLabel = selectedGovtIdType ? `${selectedGovtIdType} number` : "Government ID number";
   const govtIdNumberPlaceholder = selectedGovtIdType
     ? `Enter your ${selectedGovtIdType} number`
     : "Enter your ID number";
-  const govtFrontLabel = selectedGovtIdType
-    ? `${selectedGovtIdType} front photo`
-    : "ID front photo";
-  const govtBackLabel = selectedGovtIdType
-    ? `${selectedGovtIdType} back photo`
-    : "ID back photo";
+  const govtFrontLabel = selectedGovtIdType ? `${selectedGovtIdType} front photo` : "ID front photo";
+  const govtBackLabel = selectedGovtIdType ? `${selectedGovtIdType} back photo` : "ID back photo";
   const alternateGovtLabel = selectedGovtIdType
     ? `Alternate ${selectedGovtIdType} photo`
     : "Alternate ID photo";
@@ -443,7 +398,7 @@ function TenantRegisterPageContent() {
       toast.error("Enter a valid email address first.");
       return;
     }
-    
+
     // Validate email OTP code - must be exactly 6 digits
     const cleanedEmailOtpCode = (emailOtpCode ?? "").trim().replace(/\D/g, "");
     if (cleanedEmailOtpCode.length !== 6) {
@@ -512,10 +467,7 @@ function TenantRegisterPageContent() {
 
   const [registeringTenant, setRegisteringTenant] = useState(false);
 
-  async function uploadSignupDocument(
-    docType: Exclude<UploadDocType, "profile_photo">,
-    file: File,
-  ) {
+  async function uploadSignupDocument(docType: Exclude<UploadDocType, "profile_photo">, file: File) {
     const processed = await processImageForUpload(file, docType);
     const formData = new FormData();
     formData.append("docType", docType);
@@ -582,9 +534,7 @@ function TenantRegisterPageContent() {
           gender: data.gender,
           govtIdType: data.govtIdType || (data.aadharNumber ? "Aadhaar" : ""),
           govtIdNumber: data.govtIdNumber || data.aadharNumber || "",
-          aadharNumber: data.aadharNumber
-            ? normalizeAadhaarNumber(data.aadharNumber)
-            : "",
+          aadharNumber: data.aadharNumber ? normalizeAadhaarNumber(data.aadharNumber) : "",
           consentGiven: data.consentGiven,
         }),
       });
@@ -627,7 +577,10 @@ function TenantRegisterPageContent() {
   // ── Loading state ──────────────────────────────────────────────────────────
   if (hostelLoading) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
         <p className="mt-3 text-sm text-muted-foreground">Verifying invite…</p>
       </div>
@@ -637,10 +590,13 @@ function TenantRegisterPageContent() {
   // ── Error state ────────────────────────────────────────────────────────────
   if (hostelError || !hostel) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
         <div className="w-full max-w-sm space-y-4 text-center">
-          <div className="flex h-14 w-14 mx-auto items-center justify-center rounded-2xl bg-destructive/20 text-destructive">
-            <XCircle className="h-7 w-7" />
+          <div className="flex size-11 mx-auto items-center justify-center rounded-2xl bg-destructive/20 text-destructive">
+            <XCircle className="size-5" />
           </div>
           <h2 className="text-xl font-bold text-foreground">Invalid Invite Link</h2>
           <p className="text-sm text-muted-foreground">{hostelError}</p>
@@ -654,36 +610,29 @@ function TenantRegisterPageContent() {
 
   // ── Register form ──────────────────────────────────────────────────────────
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-background text-foreground">
-      <div className="animate-blob pointer-events-none absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-primary/20 blur-3xl" />
-      <div className="animate-blob-delay-2 pointer-events-none absolute -right-32 top-1/3 h-[400px] w-[400px] rounded-full bg-blue-500/15 blur-3xl" />
-
+    <div className="join-layout relative flex min-h-dvh flex-col text-foreground">
       <Navbar
         left={<NavbarLogo />}
         right={
           <>
             <ThemeToggle />
-            <Link href="/login" className="hidden sm:block">
-              <Button variant="ghost" size="sm" className="rounded-xl">
-                Sign in
-              </Button>
-            </Link>
+            <Button asChild variant="ghost" size="sm" className="hidden rounded-xl sm:inline-flex">
+              <Link href="/login">Sign in</Link>
+            </Button>
           </>
         }
       />
 
-      <div className="relative z-10 flex flex-1 items-start justify-center px-4 py-10">
-        <Card className="w-full max-w-md rounded-3xl border border-border bg-card shadow-2xl shadow-black/10 backdrop-blur-2xl dark:shadow-black/30">
+      <div className="registration-shell">
+        <Card className="registration-card">
           <CardHeader className="space-y-4 pb-4 pt-8">
             <div className="flex justify-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
-                <Home className="h-7 w-7 text-primary-foreground" />
+              <div className="flex size-11 items-center justify-center rounded-xl bg-primary shadow-soft">
+                <Home className="size-5 text-primary-foreground" />
               </div>
             </div>
             <div className="text-center">
-              <CardTitle className="text-2xl font-bold text-foreground">
-                Create Tenant Account
-              </CardTitle>
+              <CardTitle className="text-2xl font-bold text-foreground">Create Tenant Account</CardTitle>
               <CardDescription className="text-muted-foreground">
                 Register to live at this property
               </CardDescription>
@@ -691,369 +640,409 @@ function TenantRegisterPageContent() {
           </CardHeader>
 
           <CardContent className="px-6 pb-8">
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={handleSubmit(onSubmit)} className="registration-form">
               {/* Property banner */}
               <PropertyBanner hostel={hostel} />
 
-              {/* Full name */}
-              <div className="space-y-1.5">
-                <Label htmlFor="fullName" className="text-foreground/80">
-                  Full name
-                </Label>
-                <Input
-                  id="fullName"
-                  type="text"
-                  placeholder="Your full name"
-                  autoComplete="name"
-                  className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20"
-                  {...register("fullName")}
-                />
-                {errors.fullName && (
-                  <p className="field-error">{errors.fullName.message}</p>
-                )}
-              </div>
-
-              {/* Phone */}
-              <div className="space-y-1.5">
-                <Label htmlFor="phone" className="text-foreground/80">
-                  Phone number
-                </Label>
-                <div className="flex overflow-hidden rounded-xl border border-border bg-popover/80 text-foreground focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
-                  <span className="flex items-center px-3 text-sm text-muted-foreground">
-                    +91
-                  </span>
+              <fieldset>
+                <legend>Personal details</legend>
+                {/* Full name */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="fullName" className="text-foreground/80">
+                    Full name
+                  </Label>
                   <Input
-                    id="phone"
-                    type="tel"
-                    inputMode="numeric"
-                    placeholder="1234567890"
-                    autoComplete="tel-national"
-                    maxLength={10}
-                    disabled={phoneVerified}
-                    className="min-w-0 flex-1 rounded-none border-none bg-transparent px-2 text-foreground placeholder:text-muted-foreground/60 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-80"
-                    {...register("phone", {
-                      onChange: (event) => {
-                        const value = normalizePhoneNumber(event.target.value);
-                        event.target.value = value;
-                        setValue("phone", value, { shouldValidate: true });
+                    id="fullName"
+                    aria-invalid={!!errors.fullName}
+                    aria-describedby={errors.fullName ? "fullName-error" : undefined}
+                    type="text"
+                    placeholder="Your full name"
+                    autoComplete="name"
+                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                    {...register("fullName")}
+                  />
+                  {errors.fullName && (
+                    <p className="field-error" role="alert" id="fullName-error">
+                      {errors.fullName.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Phone */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone" className="text-foreground/80">
+                    Phone number
+                  </Label>
+                  <div className="flex overflow-hidden rounded-xl border border-border bg-popover/80 text-foreground focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+                    <span className="flex items-center px-3 text-sm text-muted-foreground">+91</span>
+                    <Input
+                      id="phone"
+                      aria-invalid={!!errors.phone}
+                      aria-describedby={errors.phone ? "phone-error" : undefined}
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="1234567890"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      disabled={phoneVerified}
+                      className="min-w-0 flex-1 rounded-none border-none bg-transparent px-2 text-foreground placeholder:text-muted-foreground focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-80"
+                      {...register("phone", {
+                        onChange: (event) => {
+                          const value = normalizePhoneNumber(event.target.value);
+                          event.target.value = value;
+                          setValue("phone", value, { shouldValidate: true });
+                        },
+                      })}
+                    />
+                  </div>
+                  {errors.phone && (
+                    <p className="field-error" role="alert" id="phone-error">
+                      {errors.phone.message}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {phoneVerified ? (
+                      <VerifiedBadge label="Phone verified" />
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleSendOtp}
+                          disabled={
+                            sendingOtp ||
+                            !watch("phone") ||
+                            !/^\d{10}$/.test(normalizePhoneNumber(watch("phone") ?? ""))
+                          }
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <InfoIcon color="orange" />
+                            Verify phone number
+                          </span>
+                        </Button>
+                        <span className="text-xs text-muted-foreground">
+                          Use the OTP dialog to send and verify your code.
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Occupation */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="occupationType" className="text-foreground/80">
+                    Occupation type
+                  </Label>
+                  <select
+                    id="occupationType"
+                    aria-invalid={!!errors.occupationType}
+                    aria-describedby={errors.occupationType ? "occupationType-error" : undefined}
+                    className="block h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    {...register("occupationType")}
+                  >
+                    {Object.entries(OCCUPATION_LABELS).map(([value, label]) => (
+                      <option key={value} value={value} className="text-black">
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.occupationType && (
+                    <p className="field-error" role="alert" id="occupationType-error">
+                      {errors.occupationType.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Institution */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="institutionName" className="text-foreground/80">
+                    Institution name
+                  </Label>
+                  <Input
+                    id="institutionName"
+                    aria-invalid={!!errors.institutionName}
+                    aria-describedby={errors.institutionName ? "institutionName-error" : undefined}
+                    type="text"
+                    placeholder="College / company / organization"
+                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                    {...register("institutionName")}
+                  />
+                  {errors.institutionName && (
+                    <p className="field-error" role="alert" id="institutionName-error">
+                      {errors.institutionName.message}
+                    </p>
+                  )}
+                </div>
+
+                {/* Gender */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="gender" className="text-foreground/80">
+                    Gender
+                  </Label>
+                  <select
+                    id="gender"
+                    aria-invalid={!!errors.gender}
+                    aria-describedby={errors.gender ? "gender-error" : undefined}
+                    className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    {...register("gender")}
+                  >
+                    {Object.entries(GENDER_LABELS).map(([value, label]) => (
+                      <option key={value} value={value} className="text-black">
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.gender && (
+                    <p className="field-error" role="alert" id="gender-error">
+                      {errors.gender.message}
+                    </p>
+                  )}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Government ID</legend>
+                {/* Government ID */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="govtIdType" className="text-foreground/80">
+                    Government ID type{" "}
+                  </Label>
+                  <select
+                    id="govtIdType"
+                    aria-invalid={!!errors.govtIdType}
+                    aria-describedby={errors.govtIdType ? "govtIdType-error" : undefined}
+                    className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    {...register("govtIdType")}
+                  >
+                    <option value="">Select ID type</option>
+                    {GOVT_ID_OPTIONS.map((option) => (
+                      <option key={option} value={option} className="text-black">
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.govtIdType && (
+                    <p className="field-error" role="alert" id="govtIdType-error">
+                      {errors.govtIdType.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="govtIdNumber" className="text-foreground/80">
+                    {govtIdNumberLabel}{" "}
+                    <span className="text-muted-foreground font-normal">(optional)</span>
+                  </Label>
+                  <Input
+                    id="govtIdNumber"
+                    aria-invalid={!!errors.govtIdNumber}
+                    aria-describedby={errors.govtIdNumber ? "govtIdNumber-error" : undefined}
+                    type="text"
+                    placeholder={govtIdNumberPlaceholder}
+                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                    {...register("govtIdNumber", {
+                      onChange: (e) => {
+                        const value = e.target.value;
+                        setValue("govtIdNumber", value, { shouldValidate: true });
+                        if (watch("govtIdType") === "Aadhaar") {
+                          setValue("aadharNumber", normalizeAadhaarNumber(value), {
+                            shouldValidate: true,
+                          });
+                        }
                       },
                     })}
                   />
-                </div>
-                {errors.phone && (
-                  <p className="field-error">{errors.phone.message}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {phoneVerified ? (
-                    <VerifiedBadge label="Phone verified" />
-                  ) : (
-                    <>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleSendOtp}
-                        disabled={sendingOtp || !watch("phone") || !/^\d{10}$/.test(normalizePhoneNumber(watch("phone") ?? ""))}
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <InfoIcon color="orange" />
-                          Verify phone number
-                        </span>
-                      </Button>
-                      <span className="text-xs text-muted-foreground">
-                        Use the OTP dialog to send and verify your code.
-                      </span>
-                    </>
+                  {errors.govtIdNumber && (
+                    <p className="field-error" role="alert" id="govtIdNumber-error">
+                      {errors.govtIdNumber.message}
+                    </p>
                   )}
                 </div>
 
-              </div>
-
-              {/* Occupation */}
-              <div className="space-y-1.5">
-                <Label htmlFor="occupationType" className="text-foreground/80">
-                  Occupation type
-                </Label>
-                <select
-                  id="occupationType"
-                  className="block h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  {...register("occupationType")}
-                >
-                  {Object.entries(OCCUPATION_LABELS).map(([value, label]) => (
-                    <option key={value} value={value} className="text-black">
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {errors.occupationType && (
-                  <p className="field-error">
-                    {errors.occupationType.message}
-                  </p>
-                )}
-              </div>
-
-              {/* Institution */}
-              <div className="space-y-1.5">
-                <Label htmlFor="institutionName" className="text-foreground/80">
-                  Institution name
-                </Label>
-                <Input
-                  id="institutionName"
-                  type="text"
-                  placeholder="College / company / organization"
-                  className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20"
-                  {...register("institutionName")}
-                />
-                {errors.institutionName && (
-                  <p className="field-error">
-                    {errors.institutionName.message}
-                  </p>
-                )}
-              </div>
-
-              {/* Gender */}
-              <div className="space-y-1.5">
-                <Label htmlFor="gender" className="text-foreground/80">
-                  Gender
-                </Label>
-                <select
-                  id="gender"
-                  className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  {...register("gender")}
-                >
-                  {Object.entries(GENDER_LABELS).map(([value, label]) => (
-                    <option key={value} value={value} className="text-black">
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {errors.gender && (
-                  <p className="field-error">{errors.gender.message}</p>
-                )}
-              </div>
-
-              {/* Government ID */}
-              <div className="space-y-1.5">
-                <Label htmlFor="govtIdType" className="text-foreground/80">
-                  Government ID type{" "}
-                 
-                </Label>
-                <select
-                  id="govtIdType"
-                  className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  {...register("govtIdType")}
-                >
-                  <option value="">Select ID type</option>
-                  {GOVT_ID_OPTIONS.map((option) => (
-                    <option key={option} value={option} className="text-black">
-                      {option}
-                    </option>
-                  ))}
-                </select>
-                {errors.govtIdType && (
-                  <p className="field-error">{errors.govtIdType.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="govtIdNumber" className="text-foreground/80">
-                  {govtIdNumberLabel}{" "}
-                  <span className="text-muted-foreground/70 font-normal">
-                    (optional)
-                  </span>
-                </Label>
-                <Input
-                  id="govtIdNumber"
-                  type="text"
-                  placeholder={govtIdNumberPlaceholder}
-                  className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20"
-                  {...register("govtIdNumber", {
-                    onChange: (e) => {
-                      const value = e.target.value;
-                      setValue("govtIdNumber", value, { shouldValidate: true });
-                      if (watch("govtIdType") === "Aadhaar") {
-                        setValue("aadharNumber", normalizeAadhaarNumber(value), { shouldValidate: true });
-                      }
-                    },
-                  })}
-                />
-                {errors.govtIdNumber && (
-                  <p className="field-error">{errors.govtIdNumber.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-3 rounded-xl border border-border bg-popover/80 p-3">
-                <div>
-                  <p className="text-sm font-medium text-foreground">Upload ID documents</p>
-                  <p className="text-xs text-muted-foreground/70 mt-1">Front and back photos are required</p>
+                <div className="space-y-3 rounded-xl border border-border bg-popover/80 p-3">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Upload ID documents</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Front and back photos are required
+                    </p>
+                  </div>
+                  <DocumentUploadCard
+                    label={govtFrontLabel}
+                    required
+                    value={govtIdFrontFile}
+                    preview={govtIdFrontPreview}
+                    error={idFrontError}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                      setGovtIdFrontFile(event.target.files?.[0] ?? null);
+                      setIdFrontError(null);
+                    }}
+                    onRemove={() => {
+                      setGovtIdFrontFile(null);
+                      setGovtIdFrontPreview(null);
+                      setIdFrontError(null);
+                    }}
+                  />
+                  <DocumentUploadCard
+                    label={govtBackLabel}
+                    required
+                    value={govtIdBackFile}
+                    preview={govtIdBackPreview}
+                    error={idBackError}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                      setGovtIdBackFile(event.target.files?.[0] ?? null);
+                      setIdBackError(null);
+                    }}
+                    onRemove={() => {
+                      setGovtIdBackFile(null);
+                      setGovtIdBackPreview(null);
+                      setIdBackError(null);
+                    }}
+                  />
+                  <DocumentUploadCard
+                    label={alternateGovtLabel}
+                    value={alternateIdFile}
+                    preview={alternateIdPreview}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                      setAlternateIdFile(event.target.files?.[0] ?? null);
+                    }}
+                    onRemove={() => {
+                      setAlternateIdFile(null);
+                      setAlternateIdPreview(null);
+                    }}
+                  />
                 </div>
-                <DocumentUploadCard
-                  label={govtFrontLabel}
-                  required
-                  value={govtIdFrontFile}
-                  preview={govtIdFrontPreview}
-                  error={idFrontError}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                    setGovtIdFrontFile(event.target.files?.[0] ?? null);
-                    setIdFrontError(null);
-                  }}
-                  onRemove={() => {
-                    setGovtIdFrontFile(null);
-                    setGovtIdFrontPreview(null);
-                    setIdFrontError(null);
-                  }}
-                />
-                <DocumentUploadCard
-                  label={govtBackLabel}
-                  required
-                  value={govtIdBackFile}
-                  preview={govtIdBackPreview}
-                  error={idBackError}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                    setGovtIdBackFile(event.target.files?.[0] ?? null);
-                    setIdBackError(null);
-                  }}
-                  onRemove={() => {
-                    setGovtIdBackFile(null);
-                    setGovtIdBackPreview(null);
-                    setIdBackError(null);
-                  }}
-                />
-                <DocumentUploadCard
-                  label={alternateGovtLabel}
-                  value={alternateIdFile}
-                  preview={alternateIdPreview}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                    setAlternateIdFile(event.target.files?.[0] ?? null);
-                  }}
-                  onRemove={() => {
-                    setAlternateIdFile(null);
-                    setAlternateIdPreview(null);
-                  }}
-                />
-              </div>
-
-              {/* Email */}
-              <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-foreground/80">
-                  Email
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  disabled={emailVerified}
-                  className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-80"
-                  {...register("email")}
-                />
-                {errors.email && (
-                  <p className="field-error">{errors.email.message}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {emailVerified ? (
-                    <VerifiedBadge label="Email verified" />
-                  ) : (
-                    <>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleSendEmailOtp}
-                        disabled={sendingEmailOtp || !watch("email") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(watch("email") ?? "")}
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <InfoIcon color="orange" />
-                          Verify email
+              </fieldset>
+              <fieldset>
+                <legend>Account access</legend>
+                {/* Email */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="email" className="text-foreground/80">
+                    Email
+                  </Label>
+                  <Input
+                    id="email"
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? "email-error" : undefined}
+                    type="email"
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    disabled={emailVerified}
+                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-80"
+                    {...register("email")}
+                  />
+                  {errors.email && (
+                    <p className="field-error" role="alert" id="email-error">
+                      {errors.email.message}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {emailVerified ? (
+                      <VerifiedBadge label="Email verified" />
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleSendEmailOtp}
+                          disabled={
+                            sendingEmailOtp ||
+                            !watch("email") ||
+                            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(watch("email") ?? "")
+                          }
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <InfoIcon color="orange" />
+                            Verify email
+                          </span>
+                        </Button>
+                        <span className="text-xs text-muted-foreground">
+                          Use the OTP dialog to send and verify your code.
                         </span>
-                      </Button>
-                      <span className="text-xs text-muted-foreground">
-                        Use the OTP dialog to send and verify your code.
-                      </span>
-                    </>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="password" className="text-foreground/80">
+                    Password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? "password-error" : undefined}
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Min 8 chars, mixed case + number"
+                      autoComplete="new-password"
+                      className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                      {...register("password")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {errors.password ? (
+                    <p className="field-error" role="alert" id="password-error">
+                      {errors.password.message}
+                    </p>
+                  ) : (
+                    <PasswordStrength
+                      password={passwordValue}
+                      rules={STRENGTH_RULES}
+                      filledClassByScore={STRENGTH_COLORS}
+                      emptyClassName="bg-muted-foreground/20"
+                      validIconClassName="text-emerald-400"
+                      invalidIconClassName="text-muted-foreground/40"
+                    />
                   )}
                 </div>
-              </div>
 
-              {/* Password */}
-              <div className="space-y-1.5">
-                <Label htmlFor="password" className="text-foreground/80">
-                  Password
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Min 8 chars, mixed case + number"
-                    autoComplete="new-password"
-                    className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20"
-                    {...register("password")}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/70 hover:text-foreground"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
+                {/* Confirm password */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirmPassword" className="text-foreground/80">
+                    Confirm password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      aria-invalid={!!errors.confirmPassword}
+                      aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
+                      type={showConfirm ? "text" : "password"}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                      {...register("confirmPassword")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm((p) => !p)}
+                      className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+                      aria-label={showConfirm ? "Hide" : "Show"}
+                    >
+                      {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {errors.confirmPassword && (
+                    <p className="field-error" role="alert" id="confirmPassword-error">
+                      {errors.confirmPassword.message}
+                    </p>
+                  )}
                 </div>
-                {errors.password ? (
-                  <p className="field-error">{errors.password.message}</p>
-                ) : (
-                  <PasswordStrength
-                    password={passwordValue}
-                    rules={STRENGTH_RULES}
-                    filledClassByScore={STRENGTH_COLORS}
-                    emptyClassName="bg-muted-foreground/20"
-                    validIconClassName="text-emerald-400"
-                    invalidIconClassName="text-muted-foreground/40"
-                  />
-                )}
-              </div>
-
-              {/* Confirm password */}
-              <div className="space-y-1.5">
-                <Label htmlFor="confirmPassword" className="text-foreground/80">
-                  Confirm password
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="confirmPassword"
-                    type={showConfirm ? "text" : "password"}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground/60 focus-visible:border-primary focus-visible:ring-primary/20"
-                    {...register("confirmPassword")}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((p) => !p)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground/70 hover:text-foreground"
-                    aria-label={showConfirm ? "Hide" : "Show"}
-                  >
-                    {showConfirm ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                {errors.confirmPassword && (
-                  <p className="field-error">
-                    {errors.confirmPassword.message}
-                  </p>
-                )}
-              </div>
-
+              </fieldset>
               {/* Consent */}
               <div className="flex items-start gap-3 rounded-xl border border-border bg-popover/80 p-3">
                 <input
                   id="consentGiven"
+                  aria-invalid={!!errors.consentGiven}
+                  aria-describedby={errors.consentGiven ? "consentGiven-error" : undefined}
                   type="checkbox"
                   className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
                   {...register("consentGiven")}
@@ -1062,14 +1051,15 @@ function TenantRegisterPageContent() {
                   htmlFor="consentGiven"
                   className="text-xs text-muted-foreground leading-relaxed cursor-pointer"
                 >
-                  I agree to NestDesk&apos;s{" "}
-                  <TenantConsentLink className="text-foreground/80" /> and consent to
-                  my personal data being used for rental management purposes by{" "}
-                  {hostel.name} and NestDesk.
+                  I agree to NestDesk&apos;s <TenantConsentLink className="text-foreground/80" /> and
+                  consent to my personal data being used for rental management purposes by {hostel.name}{" "}
+                  and NestDesk.
                 </Label>
               </div>
               {errors.consentGiven && (
-                <p className="field-error">{errors.consentGiven.message}</p>
+                <p className="field-error" role="alert" id="consentGiven-error">
+                  {errors.consentGiven.message}
+                </p>
               )}
 
               {/* Validation Checklist */}
@@ -1103,7 +1093,14 @@ function TenantRegisterPageContent() {
               {/* Submit */}
               <Button
                 type="submit"
-                disabled={isSubmitting || registeringTenant || !phoneVerified || !emailVerified || !govtIdFrontFile || !govtIdBackFile}
+                disabled={
+                  isSubmitting ||
+                  registeringTenant ||
+                  !phoneVerified ||
+                  !emailVerified ||
+                  !govtIdFrontFile ||
+                  !govtIdBackFile
+                }
                 className="w-full rounded-xl font-semibold shadow-soft"
               >
                 {isSubmitting || registeringTenant ? (
@@ -1116,7 +1113,7 @@ function TenantRegisterPageContent() {
                 )}
               </Button>
 
-              <p className="text-center text-xs text-muted-foreground/70">
+              <p className="text-center text-xs text-muted-foreground">
                 Already have an account?{" "}
                 <Link
                   href={`/login?token=${token}&hostel=${hostelId}`}

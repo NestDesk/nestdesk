@@ -1,5 +1,7 @@
 "use client";
 
+import { BottomBar } from "../layout/BottomBar";
+
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./Sidebar";
@@ -87,7 +89,7 @@ export function DashboardShell({
     );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="workspace owner-workspace flex h-dvh overflow-hidden bg-background">
       <IdleTimeoutEnforcer />
       <Sidebar
         collapsed={isSidebarCollapsed}
@@ -95,21 +97,20 @@ export function DashboardShell({
         currentPlan={currentPlan ?? "free"}
         propertyWarning={propertyWarning}
       />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           title={title}
           account={account}
-          isPhoneVerified={isPhoneVerified}
           subscriptionPlan={currentPlan ?? "free"}
           subscriptionStatus={subscriptionStatus}
-          propertyWarning={propertyWarning}
-          prefetchMobileRoutes
+
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         />
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
-          <div className="w-full animate-fade-in relative">
+        <main className="workspace-main min-h-0 flex-1 overflow-y-auto">
+          <div key={pathname} className="workspace-page relative mx-auto w-full max-w-[1500px]">
             <div
+              inert={showUpgradeOverlay}
               className={
                 showUpgradeOverlay
                   ? "pointer-events-none select-none blur-sm transition duration-200"
@@ -153,6 +154,7 @@ export function DashboardShell({
             ) : null}
           </div>
         </main>
+        <BottomBar portal="owner" isPhoneVerified={isPhoneVerified} currentPlan={currentPlan ?? "free"} propertyWarning={propertyWarning} />
       </div>
     </div>
   );

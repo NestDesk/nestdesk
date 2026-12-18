@@ -7,6 +7,7 @@ const config: Config = {
     "./src/pages/**/*.{ts,tsx}",
     "./src/components/**/*.{ts,tsx}",
     "./src/app/**/*.{ts,tsx}",
+    "./src/lib/{status-theme,subscriptions}.ts",
   ],
   theme: {
     container: {
@@ -18,6 +19,7 @@ const config: Config = {
     },
     extend: {
       colors: {
+        brand: "hsl(var(--brand))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         border: "hsl(var(--border))",
@@ -76,7 +78,7 @@ const config: Config = {
         glow: "var(--shadow-glow)",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "sans-serif"],
+        sans: ["Geist Variable", "system-ui", "sans-serif"],
       },
       keyframes: {
         "accordion-down": {
@@ -109,7 +111,7 @@ const config: Config = {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
-        "fade-in": "fade-in 0.2s ease-out",
+        "fade-in": "nd-enter var(--motion-page) var(--ease-out)",
       },
     },
   },

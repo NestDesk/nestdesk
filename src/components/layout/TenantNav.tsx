@@ -89,7 +89,7 @@ export function TenantNav({ variant = "default", onNavigate }: TenantNavProps) {
                 ? "flex w-full items-center gap-3 px-4 py-4"
                 : "flex min-w-[170px] items-start gap-2.5 px-3 py-2.5 transition-all duration-150 sm:min-w-0",
               isActive
-                ? "border-primary/40 bg-gradient-to-r from-primary/15 to-blue-500/10 text-foreground shadow-sm"
+                ? "border-primary/40 bg-accent text-foreground shadow-sm"
                 : "border-border/60 bg-background/70 text-foreground/90 hover:border-border hover:bg-muted/60 hover:text-foreground",
             )}
           >

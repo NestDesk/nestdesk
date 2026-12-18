@@ -1,5 +1,7 @@
 "use client";
 
+import { useReducedMotion } from "motion/react";
+
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import { Share2 } from "lucide-react";
@@ -36,12 +38,13 @@ export function ReportChart({
   type,
   categories,
   series,
-  colors = ["#6366f1", "#10b981", "#f59e0b", "#ef4444"],
+  colors = ["#118670", "#229e91", "#ba861c", "#bb3f56"],
   height = 260,
   isDark = false,
   stacked = false,
   yFormatter,
 }: ReportChartProps) {
+  const reduce = useReducedMotion();
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const [selectedPoint, setSelectedPoint] = useState<{
     index: number;
@@ -78,7 +81,7 @@ export function ReportChart({
       type,
       stacked,
       toolbar: { show: false },
-      animations: { enabled: true, speed: 400 },
+      animations: { enabled: !reduce, speed: 260, animateGradually: { enabled: false }, dynamicAnimation: { enabled: !reduce, speed: 200 } },
       fontFamily: "inherit",
       background: "transparent",
       events: {
@@ -112,7 +115,7 @@ export function ReportChart({
     stroke: { curve: "smooth", width: type === "bar" ? 0 : 2.5 },
     fill:
       type === "area"
-        ? { type: "gradient", gradient: { opacityFrom: 0.45, opacityTo: 0.05 } }
+        ? { type: "solid", opacity: 0.14 }
         : { type: "solid", opacity: 0.85 },
     xaxis: {
       categories,
@@ -146,7 +149,7 @@ export function ReportChart({
   };
 
   return (
-    <div ref={chartContainerRef} className="relative">
+    <div ref={chartContainerRef} className="relative min-w-0" style={{ minHeight: height }}>
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -162,6 +165,9 @@ export function ReportChart({
           <TooltipContent>Share chart</TooltipContent>
         </Tooltip>
       </TooltipProvider>
+      <div className="sr-only">
+        {series.map(item => <p key={item.name}>{item.name}: {item.data.map((value, i) => categories[i] + ": " + (yFormatter?.(value) ?? value)).join("; ")}</p>)}
+      </div>
       <ApexChart
         type={type}
         options={options}

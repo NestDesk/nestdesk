@@ -1,5 +1,8 @@
 "use client";
 
+import { ValueInfo } from "../../../components/ui/value-info";
+import { PortalLoading } from "../../../components/ui/portal-loading";
+
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
@@ -150,9 +153,17 @@ function TenantReminderCard({
   const [currentTime, setCurrentTime] = useState(Date.now());
 
   useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
+    if (!usage?.cooldown_until) return;
+    setCurrentTime(Date.now());
+    const until = new Date(usage.cooldown_until).getTime();
+    if (until <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setCurrentTime(now);
+      if (now >= until) window.clearInterval(timer);
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [usage?.cooldown_until]);
 
   const limit = usage?.limit ?? REMINDER_LIMIT;
   const used = Math.min(usage?.count ?? 0, limit);
@@ -177,21 +188,22 @@ function TenantReminderCard({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-1 gap-3">
-              <label className={cn("mt-0.5 flex shrink-0 items-start", remaining > 0 ? "cursor-pointer" : "cursor-not-allowed") }>
+              <label className={cn("-m-2 inline-flex size-11 shrink-0 items-center justify-center", remaining > 0 ? "cursor-pointer" : "cursor-not-allowed") }>
                 <input
                   type="checkbox"
+                  aria-label={`Select ${tenant.full_name} for a reminder`}
                   checked={isSelected}
                   onChange={() => toggleSelection(tenant.id)}
                   disabled={remaining <= 0 || cooldownActive || sending}
-                  className="h-4 w-4 rounded border-border text-primary focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  className="size-5 rounded border-border text-primary focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </label>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-base font-semibold text-foreground">{tenant.full_name}</div>
+                <div className="break-words text-base font-semibold text-foreground">{tenant.full_name}</div>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <span>{tenant.hostel_name}</span>
                   {tenant.room_number ? (
-                    <span className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700 shadow-sm dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300">
+                    <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 shadow-sm dark:border-teal-900/50 dark:bg-teal-950/40 dark:text-teal-300">
                       Room {tenant.room_number}
                     </span>
                   ) : null}
@@ -199,27 +211,27 @@ function TenantReminderCard({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/70 px-3 py-2 sm:min-w-[240px] sm:shrink-0">
+            <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3 sm:min-w-[240px] sm:shrink-0">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                  <div className="text-xs font-medium text-muted-foreground">
                     Billing period
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold text-foreground">₹{formatCurrency(billingAmount)}</div>
+                  <div className="text-sm font-semibold"><ValueInfo label="Billing period" detail="This is the amount included in the rent reminder for the billing period shown.">₹{formatCurrency(billingAmount)}</ValueInfo></div>
                   <div className="mt-0.5 text-xs text-muted-foreground">{billingPeriodLabel}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
+                  <div className="text-xs font-medium text-muted-foreground">
                     Till today
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold text-foreground">₹{formatCurrency(pendingAmount)}</div>
+                  <div className="text-sm font-semibold"><ValueInfo label="Till today" detail="Rent not covered through the date shown. This can differ from the full billing period amount.">₹{formatCurrency(pendingAmount)}</ValueInfo></div>
                   <div className="mt-0.5 text-xs text-muted-foreground">{pendingPeriodLabel}</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="-mt-1 rounded-xl border border-border/60 bg-muted/25 px-3 py-2">
+          <div className="border-t pt-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
                 Phone: {tenant.phone || "-"}
@@ -231,10 +243,10 @@ function TenantReminderCard({
                 className={cn(
                   "w-fit rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm",
                   cooldownActive
-                    ? "bg-orange-500 text-orange-950 ring-1 ring-orange-400/40"
+                    ? "bg-warning/10 text-warning"
                     : remaining > 0
-                    ? "bg-emerald-600 text-emerald-50 ring-1 ring-emerald-500/40 dark:bg-emerald-500 dark:text-emerald-950"
-                    : "bg-rose-600 text-rose-50 ring-1 ring-rose-500/40 dark:bg-rose-500 dark:text-rose-950",
+                    ? "bg-success/10 text-success"
+                    : "bg-destructive/10 text-destructive",
                 )}
               >
                 {cooldownActive ? (
@@ -412,20 +424,19 @@ export default function RentRemindersPage() {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div className="reminder-bar">
+        <span role="status">{selectedRecipients.length} selected</span>
         <Button
           onClick={openConfirmDialog}
           disabled={sending || selectedRecipients.length === 0}
-          className="w-full sm:w-auto"
+          className="shrink-0"
         >
           {sending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending...</> : <><Send className="mr-2 h-4 w-4" />Send reminders</>}
         </Button>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="list" />
       ) : reminderTenants.length === 0 ? (
         <Card className="border-dashed border-border/70">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
@@ -464,11 +475,11 @@ export default function RentRemindersPage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <p className="font-medium text-foreground">{tenant.full_name}</p>
-                    <p className="text-sm text-muted-foreground">Room {tenant.room_number || "-"}</p>
+                    <p className="text-sm text-muted-foreground">{tenant.hostel_name} · Room {tenant.room_number || "-"}</p>
                   </div>
                   <div className="space-y-2 text-sm">
                     <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-right">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Pending for Billing period
                       </p>
                       <p className="mt-1 font-semibold text-foreground">₹{formatCurrency(tenant.reminderDetails.billingAmount)}</p>
@@ -498,13 +509,13 @@ export default function RentRemindersPage() {
       </Dialog>
 
       <Dialog open={loadingOpen} onOpenChange={() => {}}>
-        <DialogContent className="fixed inset-0 z-[70] flex h-screen w-screen max-w-none translate-x-0 translate-y-0 items-center justify-center rounded-none border-0 bg-background/95 p-0 shadow-none [&>button]:hidden">
+        <DialogContent className="max-w-sm border-0 bg-transparent p-0 shadow-none [&>button]:hidden">
           <div className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-border/70 bg-card/95 px-8 py-10 text-center shadow-2xl">
             <div className="rounded-full bg-primary/10 p-4 text-primary">
               <Loader2 className="h-8 w-8 animate-spin" />
             </div>
             <div>
-              <p className="text-lg font-semibold text-foreground">Sending rent reminders</p>
+              <DialogTitle>Sending rent reminders</DialogTitle>
               <p className="mt-1 text-sm text-muted-foreground">
                 Please wait while the reminders are sent to the selected tenants.
               </p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { BrandMark } from "../layout/BrandMark";
+import { Indicator } from "../ui/motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "../../lib/utils";
@@ -23,7 +25,7 @@ import {
   TooltipTrigger,
 } from "../ui/tooltip";
 
-const navItems = [
+export const adminNavItems = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, exact: true },
   { label: "Owners", href: "/admin/owners", icon: Users },
   { label: "Properties", href: "/admin/properties", icon: Building2 },
@@ -54,7 +56,7 @@ export function AdminSidebar({
     <aside
       className={cn(
         "sidebar-surface relative z-30 flex h-full flex-col overflow-hidden border-r shadow-[inset_-1px_0_0_hsl(var(--sidebar-border)/0.65)] transition-[width,background-color,border-color] duration-200",
-        mobile ? "w-72" : "hidden md:flex",
+        mobile ? "nd-mobile-sidebar w-full" : "hidden lg:flex",
         !mobile && (collapsed ? "w-20" : "w-60"),
       )}
     >
@@ -64,16 +66,14 @@ export function AdminSidebar({
           collapsed && !mobile ? "justify-center px-2" : "gap-2.5 px-5",
         )}
       >
-        <Link href="/admin" className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-500 shadow shadow-violet-500/30">
-            <ShieldCheck className="h-4 w-4 text-white" />
-          </div>
+        <Link href="/admin" aria-label="NestDesk" className="flex items-center gap-2.5">
+          <BrandMark className="size-7 text-foreground" />
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
-              <span className="text-sm font-bold leading-tight text-sidebar-foreground">
+              <span className="text-lg font-semibold leading-tight tracking-tight text-sidebar-foreground">
                 NestDesk
               </span>
-              <span className="text-[11px] leading-tight text-sidebar-foreground/60">
+              <span className="text-[11px] leading-tight text-muted-foreground">
                 Admin Console
               </span>
             </span>
@@ -83,7 +83,7 @@ export function AdminSidebar({
 
       <TooltipProvider delayDuration={100}>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {navItems.map(({ label, href, icon: Icon, exact }) => {
+          {adminNavItems.map(({ label, href, icon: Icon, exact }) => {
             const isActive = exact
               ? pathname === href
               : pathname === href || pathname.startsWith(`${href}/`);
@@ -92,16 +92,19 @@ export function AdminSidebar({
               <Link
                 key={href}
                 href={href}
+                data-break={["/admin/payments", "/admin/leads", "/admin/audit"].includes(href) || undefined}
+                aria-label={label}
                 onClick={onNavigate}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
+                  "relative isolate flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   collapsed && !mobile && "justify-center px-2",
                   isActive
-                    ? "bg-gradient-to-r from-violet-600/85 to-indigo-500/75 text-white shadow-md shadow-violet-500/20"
+                    ? "text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/90 hover:bg-[hsl(var(--sidebar-accent))]/90 hover:text-sidebar-accent-foreground",
                 )}
                 aria-current={isActive ? "page" : undefined}
               >
+                {isActive && <Indicator id={mobile ? "sheet-nav" : "sidebar-nav"} className="absolute inset-0 -z-10 rounded-lg bg-sidebar-accent ring-1 ring-inset ring-primary/10" />}
                 <Icon className="h-4 w-4 shrink-0" />
                 {(!collapsed || mobile) && <span>{label}</span>}
               </Link>
@@ -123,10 +126,10 @@ export function AdminSidebar({
 
       {(!collapsed || mobile) && (
         <div className="border-t border-sidebar-border px-4 py-3">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-sidebar-foreground/40">
+          <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
             Company Admin
           </p>
-          <p className="mt-0.5 text-[11px] text-sidebar-foreground/50">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             support@nestdesk.in
           </p>
         </div>

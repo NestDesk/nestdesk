@@ -168,8 +168,8 @@ export default function SubscriptionPlanDetailsClient({ planCounts }: Props) {
                   No subscriptions found for this plan.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-3xl border border-border/70 bg-card/80">
-                  <table className="min-w-full border-collapse text-sm">
+                <div tabIndex={0} className="overflow-x-auto rounded-3xl border border-border/70 bg-card/80">
+                  <table className="data-records min-w-full border-collapse text-sm">
                     <thead className="border-b border-border/70 bg-muted/50 text-left text-xs uppercase tracking-[0.24em] text-muted-foreground">
                       <tr>
                         <th className="px-4 py-3">Plan</th>
@@ -184,13 +184,13 @@ export default function SubscriptionPlanDetailsClient({ planCounts }: Props) {
                     <tbody className="divide-y divide-border/70">
                       {details.subscriptions.map((subscription) => (
                         <tr key={subscription.id} className="bg-card/80">
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Plan" className="px-4 py-4 align-top text-muted-foreground">
                             {formatPlanName(subscription.plan)}
                           </td>
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Custom plan" className="px-4 py-4 align-top text-muted-foreground">
                             {subscription.custom_plan_name ?? "-"}
                           </td>
-                          <td className="px-4 py-4 align-top">
+                          <td data-label="Account" className="px-4 py-4 align-top">
                             <div className="font-medium text-foreground">
                               {subscription.owner?.full_name ?? "Owner"}
                             </div>
@@ -198,7 +198,7 @@ export default function SubscriptionPlanDetailsClient({ planCounts }: Props) {
                               {subscription.owner?.email ?? "No email available"}
                             </div>
                           </td>
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Status" className="px-4 py-4 align-top text-muted-foreground">
                             <span
                               className={
                                 subscription.status === "active"
@@ -209,13 +209,13 @@ export default function SubscriptionPlanDetailsClient({ planCounts }: Props) {
                               {subscription.status === "active" ? "Active" : "Expired"}
                             </span>
                           </td>
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Bought on" className="px-4 py-4 align-top text-muted-foreground">
                             {formatDate(subscription.created_at)}
                           </td>
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Activated" className="px-4 py-4 align-top text-muted-foreground">
                             {formatDate(subscription.starts_at)}
                           </td>
-                          <td className="px-4 py-4 align-top text-muted-foreground">
+                          <td data-label="Expired / ends" className="px-4 py-4 align-top text-muted-foreground">
                             {subscription.ends_at
                               ? formatDate(subscription.ends_at)
                               : "Ongoing"}

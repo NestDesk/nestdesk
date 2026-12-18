@@ -33,7 +33,7 @@ export default function ForgotPasswordPage() {
       fallback={
         <div className="rounded-3xl border border-border/70 bg-card/70 p-8 shadow-sm">
           <div className="space-y-6">
-            <div className="mx-auto h-14 w-14 rounded-2xl bg-muted" />
+            <div className="mx-auto size-11 rounded-2xl bg-muted" />
             <div className="space-y-3">
               <Skeleton className="h-5 w-44 rounded-full" />
               <Skeleton className="h-4 w-72 rounded-full" />
@@ -88,14 +88,14 @@ function ForgotPasswordPageContent() {
   }
 
   return (
-    <Card className="w-full rounded-3xl border border-border/70 bg-card/90 shadow-2xl shadow-black/10 backdrop-blur-2xl dark:bg-slate-950/80 dark:border-white/10">
+    <Card className="w-full">
       <CardHeader className="space-y-4 pb-4 pt-8">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary shadow-soft">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-primary shadow-soft">
             {submittedEmail ? (
-              <Mail className="h-7 w-7 text-white drop-shadow" />
+              <Mail className="size-5 text-primary-foreground" />
             ) : (
-              <Building2 className="h-7 w-7 text-white drop-shadow" />
+              <Building2 className="size-5 text-primary-foreground" />
             )}
           </div>
         </div>
@@ -143,7 +143,7 @@ function ForgotPasswordPageContent() {
             <Button
               type="button"
               variant="ghost"
-              className="w-full rounded-xl border border-white/10 text-white/70 hover:bg-white/10 hover:text-white"
+              className="w-full rounded-xl border border-input text-foreground hover:bg-muted"
               onClick={() => setSubmittedEmail(null)}
             >
               Send another reset link
@@ -162,9 +162,11 @@ function ForgotPasswordPageContent() {
                 autoComplete="email"
                 className="rounded-xl border-border/60 bg-background/90 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/30"
                 {...register("email")}
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? "email-error" : undefined}
               />
               {errors.email && (
-                <p className="text-xs text-rose-500">{errors.email.message}</p>
+                <p role="alert" id="email-error" className="field-error">{errors.email.message}</p>
               )}
             </div>
 

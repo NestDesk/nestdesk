@@ -1,18 +1,79 @@
-"use client"
-import * as React from "react"
-import { ChevronDown } from "lucide-react"
-import { cn } from "../../lib/utils"
-type SelectState = { value?: string; setValue: (value: string) => void }
-const SelectContext = React.createContext<SelectState | null>(null)
-const Select = ({ value, defaultValue, onValueChange, disabled, children }: { value?: string; defaultValue?: string; onValueChange?: (value: string) => void; disabled?: boolean; children: React.ReactNode }) => { const [internal, setInternal] = React.useState(defaultValue); const current = value ?? internal; const setValue = (next: string) => { if (value === undefined) setInternal(next); onValueChange?.(next) }; return <fieldset disabled={disabled} className="contents"><SelectContext.Provider value={{ value: current, setValue }}>{children}</SelectContext.Provider></fieldset> }
-const SelectGroup = ({ children }: { children: React.ReactNode }) => <>{children}</>
-const SelectValue = ({ placeholder }: { placeholder?: string }) => { const state = React.useContext(SelectContext); return <span>{state?.value || placeholder}</span> }
-const SelectTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(({ className, children, ...props }, ref) => <button ref={ref} type="button" className={cn("flex h-10 w-full items-center justify-between rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:border-primary/50", className)} {...props}>{children}<ChevronDown className="h-4 w-4 opacity-50" /></button>)
-SelectTrigger.displayName = "SelectTrigger"
-const SelectContent = ({ className, children }: React.HTMLAttributes<HTMLDivElement> & { position?: string }) => <div className={cn("z-50 min-w-[8rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lift", className)}>{children}</div>
-const SelectItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { value: string }>(({ className, value, children, ...props }, ref) => { const state = React.useContext(SelectContext); return <div ref={ref} role="option" aria-selected={state?.value === value} onClick={() => state?.setValue(value)} className={cn("relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm hover:bg-accent", className)} {...props}>{children}</div> })
-SelectItem.displayName = "SelectItem"
-const SelectLabel = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("px-2 py-1.5 text-sm font-semibold", className)} {...props} />
-const SelectSeparator = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("-mx-1 my-1 h-px bg-muted", className)} {...props} />
-const SelectScrollUpButton = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={className} {...props} />; const SelectScrollDownButton = SelectScrollUpButton
-export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectLabel, SelectItem, SelectSeparator, SelectScrollUpButton, SelectScrollDownButton }
+"use client";
+
+import * as SelectPrimitive from "@radix-ui/react-select";
+import type { ComponentProps } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { cn } from "../../lib/utils";
+
+export const Select = SelectPrimitive.Root;
+export const SelectValue = SelectPrimitive.Value;
+export const SelectGroup = SelectPrimitive.Group;
+export const SelectLabel = SelectPrimitive.Label;
+export const SelectSeparator = SelectPrimitive.Separator;
+export const SelectScrollUpButton = SelectPrimitive.ScrollUpButton;
+export const SelectScrollDownButton = SelectPrimitive.ScrollDownButton;
+
+export function SelectTrigger({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Trigger>) {
+  return (
+    <SelectPrimitive.Trigger
+      className={cn(
+        "flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-sm font-medium shadow-soft transition-colors hover:border-primary/50 disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  );
+}
+
+export function SelectContent({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Content>) {
+  return (
+    <SelectPrimitive.Portal>
+      <SelectPrimitive.Content
+        position="popper"
+        sideOffset={6}
+        collisionPadding={12}
+        className={cn(
+          "nd-flyout z-[110] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lift",
+          className,
+        )}
+        {...props}
+      >
+        <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
+      </SelectPrimitive.Content>
+    </SelectPrimitive.Portal>
+  );
+}
+
+export function SelectItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Item>) {
+  return (
+    <SelectPrimitive.Item
+      className={cn(
+        "relative flex min-h-11 cursor-pointer select-none items-center rounded-lg py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent sm:min-h-9",
+        className,
+      )}
+      {...props}
+    >
+      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemIndicator className="absolute right-3 text-primary">
+        <Check className="size-4" />
+      </SelectPrimitive.ItemIndicator>
+    </SelectPrimitive.Item>
+  );
+}
