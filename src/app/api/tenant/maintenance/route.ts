@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { notifyMaintenanceOwnerByWhatsApp } from "../../../../lib/messaging/maintenance";
+import { maintenanceMonth, TENANT_REQUEST_LIMIT } from "../../../../lib/tenant-stay";
 
 // ── GET /api/tenant/maintenance ─────────────────────────────────────────────
 export async function GET() {
@@ -26,9 +27,7 @@ export async function GET() {
     return NextResponse.json({ error: "Tenant not found." }, { status: 404 });
   }
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+  const { monthStart, monthEnd } = maintenanceMonth();
 
   const { data, error } = await admin
     .from("maintenance_requests")
@@ -39,7 +38,7 @@ export async function GET() {
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
-  const maintenanceLimit = 3;
+  const maintenanceLimit = TENANT_REQUEST_LIMIT;
   const requestsRaised = data?.length ?? 0;
 
   if (error) {
@@ -47,13 +46,14 @@ export async function GET() {
   }
 
   const requestIds = (data ?? []).map((row) => row.id);
-  const { data: comments } = requestIds.length
+  const { data: comments, error: commentsError } = requestIds.length
     ? await admin
         .from("maintenance_request_comments")
         .select("id, maintenance_request_id, comment, created_at")
         .in("maintenance_request_id", requestIds)
         .order("created_at", { ascending: true })
     : {
+        error: null,
         data: [] as Array<{
           id: string;
           maintenance_request_id: string;
@@ -61,6 +61,10 @@ export async function GET() {
           created_at: string;
         }>,
       };
+
+  if (commentsError) {
+    return NextResponse.json({ error: "Could not load request comments." }, { status: 500 });
+  }
 
   const commentsByRequest = new Map<
     string,
@@ -127,9 +131,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Tenant not found." }, { status: 404 });
   }
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
+  const { monthStart, monthEnd } = maintenanceMonth();
 
   const { count, error: countError } = await admin
     .from("maintenance_requests")
@@ -143,9 +145,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: countError.message }, { status: 500 });
   }
 
-  if ((count ?? 0) >= 3) {
+  if ((count ?? 0) >= TENANT_REQUEST_LIMIT) {
     return NextResponse.json(
-      { error: "You can raise up to 3 maintenance requests this month." },
+      { error: `You can raise up to ${TENANT_REQUEST_LIMIT} maintenance requests this month.` },
       { status: 403 },
     );
   }

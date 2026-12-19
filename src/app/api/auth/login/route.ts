@@ -134,7 +134,13 @@ export async function POST(request: NextRequest) {
   });
 
   // ── 6. Build response and attach session cookies ─────────────────────────
-  const response = NextResponse.json({ success: true, redirectTo: resolvedRedirectTo });
+  const response = NextResponse.json({
+    success: true,
+    // Finish document uploads after a tenant signup that couldn't start a session.
+    redirectTo: resolvedRedirectTo === "/tenant/dashboard" && redirectTo === "/tenant/profile"
+      ? "/tenant/profile"
+      : resolvedRedirectTo,
+  });
   applySupabaseCookies(response, cookiesToSet);
 
   return response;

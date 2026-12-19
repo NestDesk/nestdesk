@@ -1,7 +1,8 @@
-  "use client";
+"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { ThemeToggle } from "./ThemeToggle";
 import {
   CreditCard,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
-import { BrandMark } from "./BrandMark";
+import { BrandHomeLink } from "./BrandHomeLink";
 import { Navbar } from "./Navbar";
 import { getOwnerPageDetails } from "./owner-page-details";
 import { getTenantPageDetails } from "./tenant-page-details";
@@ -149,8 +150,11 @@ export function TopBar({
     setLoggingOut(true);
 
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
       window.location.replace("/");
+    } catch {
+      toast.error("Could not sign out. Please try again.");
     } finally {
       setLoggingOut(false);
     }
@@ -161,7 +165,7 @@ export function TopBar({
       fullWidth
       left={
         <>
-          <BrandMark className="size-7 lg:hidden" />
+          <BrandHomeLink className="lg:hidden" markClassName="size-7" />
           {onToggleSidebar ? (
             <Button
               type="button"

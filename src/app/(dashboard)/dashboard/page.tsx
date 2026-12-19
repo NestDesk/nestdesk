@@ -1,8 +1,7 @@
-import { CollectionStatement, OccupancyOverview } from "../../../components/layout/OverviewMetrics";
+import { DashboardOverview } from "../../../components/layout/OverviewMetrics";
 import Link from "next/link";
-import { Card } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
-import { Building2, ArrowRight, ChevronRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
+import { Building2, ArrowRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
 import { getOwnerAccount } from "../../../lib/auth";
 import { getAuthenticatedUser } from "../../../lib/supabase/server";
 import { readAllPages, readPages } from "../../../lib/supabase/read-all-pages";
@@ -203,16 +202,6 @@ export default async function DashboardPage() {
     }
   }
 
-  const thisMonthNetCash = thisMonthRentPaid - thisMonthExpenseTotal;
-  const occupancySummary = overview.summary;
-  const bedOccupancyRate =
-    occupancySummary.totalBeds > 0
-      ? Math.round((occupancySummary.occupiedBeds / occupancySummary.totalBeds) * 100)
-      : 0;
-  const collectionRate =
-    thisMonthRevenueExpected > 0 ? Math.round((thisMonthRentPaid / thisMonthRevenueExpected) * 100) : 0;
-  const outstandingAmount = Math.max(thisMonthRevenueExpected - thisMonthRentPaid, 0);
-
   return (
     <div className="owner-overview">
       {/* ── Top dashboard prompts ─────────────────────────── */}
@@ -371,73 +360,18 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      <CollectionStatement
+      <DashboardOverview
         period={currentMonthRangeLabel}
         received={thisMonthRentPaid}
         expected={thisMonthRevenueExpected}
-        rate={collectionRate}
-        outstanding={outstandingAmount}
         expenses={thisMonthExpenseTotal}
-        net={thisMonthNetCash}
-      />
-      <OccupancyOverview
-        occupancy={occupancySummary}
-        properties={overview.properties}
-        rate={bedOccupancyRate}
-        tenants={overview.tenants}
+        overview={overview}
         hasProperties={hasProperties}
+        currentPlan={currentPlan}
+        status={subscriptionStatusLabel}
+        expiresOn={subscriptionEndsAt}
+        expiredNote={previousPlanExpiredNote}
       />
-
-      <Card className="subscription-strip px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-primary/15">
-              <Building2 className="h-4 w-4 text-primary" />
-            </div>
-            <div className="min-w-0">
-              <Link href="/subscriptions" className="overview-link text-sm font-semibold">
-                Subscription <ChevronRight aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="plan-facts flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2 rounded-lg bg-muted/70 px-2.5 py-1.5">
-              <span className="text-xs">Current Plan</span>
-              <span className="font-semibold text-foreground">{formatPlanLabel(currentPlan)}</span>
-            </div>
-            <div className="flex items-center gap-2 rounded-lg bg-muted/70 px-2.5 py-1.5">
-              <span className="text-xs">Status</span>
-              <span className="font-semibold uppercase text-foreground">{subscriptionStatusLabel}</span>
-            </div>
-            <div className="flex items-center gap-2 rounded-lg bg-muted/70 px-2.5 py-1.5">
-              <span className="text-xs">Valid Till</span>
-              <span className="font-semibold text-foreground">
-                {currentPlan === "free"
-                  ? "-"
-                  : subscriptionEndsAt
-                    ? formatDateInIndia(subscriptionEndsAt, {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "-"}
-              </span>
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            <Link href="/subscriptions" className="overview-action">
-              Manage <ChevronRight aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-        {previousPlanExpiredNote ? (
-          <div className="mt-3 rounded-2xl border border-amber-300/70 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/10 dark:text-amber-200">
-            {previousPlanExpiredNote}
-          </div>
-        ) : null}
-      </Card>
     </div>
   );
 }

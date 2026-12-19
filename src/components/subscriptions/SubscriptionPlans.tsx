@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowRight, Building2, Check, ChevronRight, Headphones, Landmark, Loader2, LockKeyhole,
+  ArrowRight, Building2, Check, ChevronRight, Headphones, House, Landmark, Loader2, LockKeyhole,
   ShieldCheck, Sparkles, Tag, Users,
 } from "lucide-react";
 import {
@@ -16,12 +17,17 @@ import { PlanArtwork } from "./PlanArtwork";
 import { PlanCheckout } from "./PlanCheckout";
 import type { PlanUsage } from "./SubscriptionsUsageClient";
 
-type PlanProps = {
-  plans: PlanDisplayConfig[];
+type OwnerPlanProps = {
+  mode?: "owner";
   currentPlan: OwnerPlan;
   currentCustomPlanId: string | null;
   usage: PlanUsage;
 };
+
+type PlanProps = { plans: PlanDisplayConfig[] } & (
+  | OwnerPlanProps
+  | { mode: "landing"; isLoggedIn: boolean }
+);
 
 function planCapacity(plan: PlanDisplayConfig) {
   const defaults = getPlanConfig(plan.id);
@@ -95,16 +101,21 @@ function CompareFeatures({ free, standard }: { free: PlanDisplayConfig; standard
   );
 }
 
-export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usage }: PlanProps) {
+export function SubscriptionPlans(props: PlanProps) {
   const [isYearly, setIsYearly] = useState(false);
+  const { plans } = props;
+  const owner = props.mode === "landing" ? null : props;
   const freePlan = plans.find((plan) => plan.id === "free");
-  const free = freePlan && currentPlan === "free"
-    ? { ...freePlan, maxProperties: usage.maxProperties, maxTenants: usage.maxTenants }
+  const free = freePlan && owner?.currentPlan === "free"
+    ? { ...freePlan, maxProperties: owner.usage.maxProperties, maxTenants: owner.usage.maxTenants }
     : freePlan;
+  const freeLimits = free && planCapacity(free);
   const standard = plans.filter((plan) => plan.id !== "institution" && plan.id !== "free");
   const assigned = plans.find((plan) => plan.customPlanId);
   const institution = plans.find((plan) => plan.id === "institution" && !plan.customPlanId);
   const next = standard.find((plan) => {
+    if (!owner) return plan.highlighted;
+    const { currentPlan, usage } = owner;
     const capacity = planCapacity(plan);
     return getPlanRank(plan.id) > getPlanRank(currentPlan)
       && capacity.properties >= usage.propertyCount && capacity.tenants > usage.tenantCount;
@@ -116,30 +127,41 @@ export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usa
     <PlanCheckout isYearly={isYearly}>
       {({ isBuyingPlan, previewUpgrade, contactSales }) => {
         function planAction(plan: PlanDisplayConfig) {
-          const current = currentPlan === plan.id && (!plan.customPlanId || currentCustomPlanId === plan.customPlanId);
-          const lower = getPlanRank(plan.id) < getPlanRank(currentPlan);
+          const variant = plan === next || plan.customPlanId ? "default" : "outline";
+          if (props.mode === "landing" && (!props.isLoggedIn || plan.id === "free")) {
+            const href = props.isLoggedIn ? "/subscriptions" : `${plan.ctaHref}?plan=${plan.id}`;
+            return (
+              <Button asChild className="tier-button" variant={variant}>
+                <Link href={href}>{props.isLoggedIn ? "View subscription" : plan.ctaLabel} <ArrowRight /></Link>
+              </Button>
+            );
+          }
+
+          const current = owner?.currentPlan === plan.id && (!plan.customPlanId || owner.currentCustomPlanId === plan.customPlanId);
+          const lower = !!owner && getPlanRank(plan.id) < getPlanRank(owner.currentPlan);
           const busy = isBuyingPlan === plan.id;
+          const label = plan.customPlanId ? "Choose plan" : owner ? `Upgrade to ${plan.name}` : plan.ctaLabel;
           return (
             <Button
               className="tier-button"
               disabled={current || lower || !!isBuyingPlan || getCheckoutPrice(plan, cycle) == null}
-              variant={plan === next || !!plan.customPlanId ? "default" : "outline"}
+              variant={variant}
               onClick={() => previewUpgrade(plan.id, plan.name, plan.customPlanId)}
             >
               {current ? <><Check /> Current plan</>
                 : lower ? <><LockKeyhole /> Downgrade unavailable</>
                 : busy ? <><Loader2 className="animate-spin" /> Preparing…</>
-                : <>{plan.customPlanId ? "Choose plan" : `Upgrade to ${plan.name}`} <ArrowRight /></>}
+                : <>{label} <ArrowRight /></>}
             </Button>
           );
         }
 
         return (
           <section className="plan-picker" aria-labelledby="plan-heading">
-            <div className="plan-heading">
+            <div className="plan-picker-heading">
               <div>
-                <h2 id="plan-heading">{next ? "Choose your next plan" : "Plans & pricing"}</h2>
-                <p>{upgradeMessage(usage, next)}</p>
+                <h2 id="plan-heading">{owner && next ? "Choose your next plan" : "Plans & pricing"}</h2>
+                <p>{owner ? upgradeMessage(owner.usage, next) : "Choose a plan based on how many properties and tenants you manage."}</p>
               </div>
               <div className="plan-cycle" role="group" aria-label="Billing cycle">
                 {["Monthly", "Yearly"].map((label) => {
@@ -158,7 +180,7 @@ export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usa
             </div>
 
             {assigned && (
-              <div className="institution-offer assigned-offer">
+              <div className="plan-offer assigned-offer">
                 <Landmark aria-hidden="true" />
                 <div className="flex-1">
                   <p className="text-xs font-semibold text-primary">Assigned to you</p>
@@ -183,7 +205,7 @@ export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usa
                   const saving = monthly * 12 - yearly;
                   const price = isYearly ? Math.round(yearly / 12) : monthly;
                   const recommended = plan === next;
-                  const available = getPlanRank(plan.id) > getPlanRank(currentPlan);
+                  const available = !owner || getPlanRank(plan.id) > getPlanRank(owner.currentPlan);
 
                   return (
                     <article key={plan.id} className="tier-card" data-tier={plan.id} data-recommended={recommended}>
@@ -232,8 +254,21 @@ export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usa
                 ))}
               </ul>
             </div>
+            {!owner && free && freeLimits && (
+              <div className="plan-offer">
+                <House aria-hidden="true" />
+                <div className="flex-1">
+                  <h3>{free.name}</h3>
+                  <p>
+                    Manage {freeLimits.properties} {freeLimits.properties === 1 ? "property" : "properties"} and up to{" "}
+                    {freeLimits.tenants.toLocaleString("en-IN")} tenants with tenant profiles, KYC and rent receipts.
+                  </p>
+                </div>
+                {planAction(free)}
+              </div>
+            )}
             {institution && (
-              <div className="institution-offer">
+              <div className="plan-offer">
                 <Landmark aria-hidden="true" />
                 <div className="flex-1">
                   <h3>{institution.name}</h3>
@@ -244,8 +279,9 @@ export function SubscriptionPlans({ plans, currentPlan, currentCustomPlanId, usa
             )}
             <p className="checkout-note">
               <ShieldCheck aria-hidden="true" />
-              Secure payments via Razorpay. Unused credit applies automatically.
-              {currentPlan !== "free" && " Downgrades are available after your plan expires."}
+              Secure payments via Razorpay.
+              {owner && " Unused credit applies automatically."}
+              {owner && owner.currentPlan !== "free" && " Downgrades are available after your plan expires."}
             </p>
           </section>
         );

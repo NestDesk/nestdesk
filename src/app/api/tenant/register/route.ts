@@ -111,26 +111,6 @@ export async function POST(request: NextRequest) {
     consentGiven,
   } = parsed.data;
 
-  const normalizedGovtIdNumber = govtIdNumber ? govtIdNumber.trim() : null;
-  const normalizedAadhaar = aadharNumber
-    ? normalizeAadhaarNumber(aadharNumber)
-    : govtIdType === "Aadhaar" && normalizedGovtIdNumber
-      ? normalizeAadhaarNumber(normalizedGovtIdNumber)
-      : null;
-
-  if (normalizedAadhaar && !isValidAadhaarNumber(normalizedAadhaar)) {
-    return NextResponse.json(
-      { error: "Invalid Aadhaar number. Please verify and try again." },
-      { status: 400 },
-    );
-  }
-
-  const govtIdLast4 = normalizedGovtIdNumber
-    ? normalizedGovtIdNumber.replace(/\D/g, "").slice(-4) || normalizedGovtIdNumber.slice(-4)
-    : null;
-  const govtIdHash = normalizedGovtIdNumber
-    ? hashAadhaar(normalizedGovtIdNumber.replace(/\s+/g, ""))
-    : null;
   const ip = getClientIp(request);
   const admin = createAdminClient();
 
@@ -163,71 +143,14 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
-
-    const {
-      data: authData,
-      error: createError,
-      cookiesToSet: signUpCookiesResult,
-    } = await registerWithEmailPassword(request, {
-      email,
-      password,
-      metadata: { full_name: fullName, role: "tenant" },
-      emailConfirmRedirectTo: `${appUrl}/auth/callback?next=/tenant/profile`,
-    });
-
-    if (createError) {
-      if (isExistingUserError(createError.message)) {
-        return NextResponse.json(
-          { error: "An account with this email already exists. Please sign in." },
-          { status: 409 },
-        );
-      }
-
-      return NextResponse.json({ error: createError.message }, { status: 400 });
-    }
-
-    signUpCookies = signUpCookiesResult;
-    authUserId = authData.user?.id ?? authData.session?.user?.id ?? null;
-
-    if (!authUserId) {
-      return NextResponse.json(
-        { error: "Account creation failed. Please try again." },
-        { status: 500 },
-      );
-    }
-  } else {
-    if (authUserEmail && authUserEmail !== email.trim().toLowerCase()) {
-      return NextResponse.json(
-        {
-          error:
-            "Authenticated user email does not match the email provided for tenant registration.",
-        },
-        { status: 400 },
-      );
-    }
-
-    const { error: updateError } = await updateAuthUserPasswordAndOptionalEmail(
-      request,
-      authUserId,
-      password,
+  } else if (authUserEmail && authUserEmail !== email.trim().toLowerCase()) {
+    return NextResponse.json(
+      { error: "Authenticated user email does not match the email provided for tenant registration." },
+      { status: 400 },
     );
-
-    if (updateError) {
-      return NextResponse.json({ error: updateError.message }, { status: 400 });
-    }
   }
 
-  const { error: metadataError } = await upsertAuthUserMetadata(authUserId, {
-    full_name: fullName,
-    name: fullName,
-    role: "tenant",
-  });
-
-  if (metadataError) {
-    return NextResponse.json({ error: metadataError.message }, { status: 400 });
-  }
-
-  // ── 1. Verify hostel is active and token matches ────────────────────────
+  // Finish invite and duplicate checks before creating or changing an auth account.
   const { data: hostel, error: hostelError } = await admin
     .from("hostels")
     .select("id, name, owner_id, is_active, tenant_join_token")
@@ -252,6 +175,27 @@ export async function POST(request: NextRequest) {
       { status: 403 },
     );
   }
+
+  const normalizedGovtIdNumber = govtIdNumber ? govtIdNumber.trim() : null;
+  const normalizedAadhaar = aadharNumber
+    ? normalizeAadhaarNumber(aadharNumber)
+    : govtIdType === "Aadhaar" && normalizedGovtIdNumber
+      ? normalizeAadhaarNumber(normalizedGovtIdNumber)
+      : null;
+
+  if (normalizedAadhaar && !isValidAadhaarNumber(normalizedAadhaar)) {
+    return NextResponse.json(
+      { error: "Invalid Aadhaar number. Please verify and try again." },
+      { status: 400 },
+    );
+  }
+
+  const govtIdLast4 = normalizedGovtIdNumber
+    ? normalizedGovtIdNumber.replace(/\D/g, "").slice(-4) || normalizedGovtIdNumber.slice(-4)
+    : null;
+  const govtIdHash = normalizedGovtIdNumber
+    ? hashAadhaar(normalizedGovtIdNumber.replace(/\s+/g, ""))
+    : null;
 
   if (normalizedAadhaar) {
     const aadhaarHash = hashAadhaar(normalizedAadhaar);
@@ -348,6 +292,60 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!authUserId) {
+    const {
+      data: authData,
+      error: createError,
+      cookiesToSet: signUpCookiesResult,
+    } = await registerWithEmailPassword(request, {
+      email,
+      password,
+      metadata: { full_name: fullName, role: "tenant" },
+      emailConfirmRedirectTo: `${appUrl}/auth/callback?next=/tenant/profile`,
+    });
+
+    if (createError) {
+      if (isExistingUserError(createError.message)) {
+        return NextResponse.json(
+          { error: "An account with this email already exists. Please sign in." },
+          { status: 409 },
+        );
+      }
+
+      return NextResponse.json({ error: createError.message }, { status: 400 });
+    }
+
+    signUpCookies = signUpCookiesResult;
+    authUserId = authData.user?.id ?? authData.session?.user?.id ?? null;
+
+    if (!authUserId) {
+      return NextResponse.json(
+        { error: "Account creation failed. Please try again." },
+        { status: 500 },
+      );
+    }
+  } else {
+    const { error: updateError } = await updateAuthUserPasswordAndOptionalEmail(
+      request,
+      authUserId,
+      password,
+    );
+
+    if (updateError) {
+      return NextResponse.json({ error: updateError.message }, { status: 400 });
+    }
+  }
+
+  const { error: metadataError } = await upsertAuthUserMetadata(authUserId, {
+    full_name: fullName,
+    name: fullName,
+    role: "tenant",
+  });
+
+  if (metadataError) {
+    return NextResponse.json({ error: metadataError.message }, { status: 400 });
+  }
+
   // ── 3. Insert tenant row ─────────────────────────────────────────────────
   const { error: tenantError } = await admin.from("tenants").insert({
     auth_user_id: authUserId,
@@ -373,30 +371,26 @@ export async function POST(request: NextRequest) {
   });
 
   if (tenantError) {
-    if (
-      tenantError.message
-        .toLowerCase()
-        .includes("idx_tenants_aadhar_number_hash_unique") ||
-      tenantError.message.toLowerCase().includes("aadhar_number_hash")
-    ) {
-      await admin.auth.admin.deleteUser(authUserId).catch(() => undefined);
+    // Roll back only the account created by this request, never an existing session.
+    if (!currentUser) {
+      const deleteResult = await admin.auth.admin.deleteUser(authUserId);
+      if (deleteResult.error) {
+        return NextResponse.json(
+          {
+            error:
+              "Tenant registration failed and cleanup could not be completed. " +
+              "Please contact support.",
+            details: [tenantError.message, deleteResult.error.message],
+          },
+          { status: 500 },
+        );
+      }
+    }
 
+    if (tenantError.message.toLowerCase().includes("aadhar_number_hash")) {
       return NextResponse.json(
         { error: "This Aadhaar number is already linked to an existing tenant." },
         { status: 409 },
-      );
-    }
-
-    const deleteResult = await admin.auth.admin.deleteUser(authUserId);
-    if (deleteResult.error) {
-      return NextResponse.json(
-        {
-          error:
-            "Tenant registration failed and cleanup could not be completed. " +
-            "Please contact support.",
-          details: [tenantError.message, deleteResult.error.message],
-        },
-        { status: 500 },
       );
     }
 
@@ -430,16 +424,18 @@ export async function POST(request: NextRequest) {
     ip_address: ip,
   });
 
-  const loginResult = await loginWithEmailPassword(request, email, password);
-  if (loginResult.error || !loginResult.data.session) {
-    return NextResponse.json(
+  const loginResult = await loginWithEmailPassword(request, email, password).catch(() => null);
+  if (!loginResult || loginResult.error || !loginResult.data.session) {
+    const response = NextResponse.json(
       {
-        error:
-          loginResult.error?.message ??
-          "Account created, but we could not start your session. Please sign in manually.",
+        accountCreated: true,
+        redirectTo: "/login?redirectTo=/tenant/profile",
+        error: "Account created, but we could not start your session. Please sign in manually.",
       },
       { status: 500 },
     );
+    clearPendingEmailVerificationCookie(response);
+    return response;
   }
 
   const payload = {

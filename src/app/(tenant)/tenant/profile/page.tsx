@@ -1,60 +1,41 @@
 "use client";
 
-import { PortalLoading } from "../../../../components/ui/portal-loading";
-
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
-  Camera,
-  Check,
-  CheckCircle2,
-  CircleAlert,
-  Clock,
-  Home,
-  IdCard,
-  Image as ImageIcon,
-  Loader2,
-  Pencil,
-  Save,
-  User,
-  X,
-  XCircle,
+  BriefcaseBusiness, Building2, Camera, CheckCircle2, ChevronRight,
+  DoorOpen, Eye, FileText, GraduationCap, IdCard, Loader2, LockKeyhole, Mail,
+  MapPin, Phone, Save, Upload, UserRound, UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "../../../../components/ui/button";
+import { ProfileHeader, ProfileProgress } from "../../../../components/profile/ProfileOverview";
+import ProfileLoading from "../../../../components/profile/ProfileLoading";
+import { TenancyBadge } from "../../../../components/tenants/TenancyBadge";
+import { AlertBanner } from "../../../../components/ui/alert-banner";
+import { Badge } from "../../../../components/ui/badge";
+import { Button, buttonVariants } from "../../../../components/ui/button";
+import { Card } from "../../../../components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../../components/ui/dialog";
 import { Input } from "../../../../components/ui/input";
 import { Label } from "../../../../components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "../../../../components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "../../../../components/ui/dialog";
 import { OtpVerificationDialog } from "../../../../components/ui/otp-verification-dialog";
-import { UploadDocType, processImageForUpload } from "../../../../lib/image-upload";
+import { formatDateInIndia } from "../../../../lib/date";
+import { processImageForUpload, type UploadDocType } from "../../../../lib/image-upload";
 import { normalizeIndianPhoneDigits } from "../../../../lib/phone";
+import { PROPERTY_TYPE_LABELS } from "../../../../lib/property-types";
 
 type TenantProfile = {
-  id: string;
   full_name: string;
   email: string | null;
   phone: string | null;
   phone_verified: boolean;
-  phone_verified_at: string | null;
   status: string | null;
   occupation_type: string | null;
   institution_name: string | null;
   govt_id_type: string | null;
   govt_id_last4: string | null;
   aadhar_last4: string | null;
-  profile_photo_url: string | null;
-  govt_id_front_url: string | null;
-  govt_id_back_url: string | null;
-  alternate_id_url: string | null;
   profile_completion_percentage: number;
   profile_completion_missing: string[];
   profile_completion_counts: { complete: number; total: number };
@@ -64,1019 +45,606 @@ type TenantProfile = {
   hostel_state: string | null;
   hostel_pincode: string | null;
   property_type: string | null;
-};
+  room_number: string | null;
+  join_date: string | null;
+  move_out_date: string | null;
+  first_activated_at: string | null;
+} & Record<`${UploadDocType}_url` | `${UploadDocType}_path`, string | null>;
 
-const OCCUPATION_OPTIONS: Array<{ value: string; label: string }> = [
+const OCCUPATIONS = [
   { value: "student", label: "Student" },
-  { value: "working_professional", label: "Working Professional" },
+  { value: "working_professional", label: "Working professional" },
   { value: "business", label: "Business" },
   { value: "other", label: "Other" },
 ];
 
-const GOVT_ID_OPTIONS = [
-  "Aadhaar",
-  "PAN",
-  "Voter ID card",
-  "Passport",
-  "Driving license",
-];
-
-function maskGovtIdNumber(value: string, type?: string): string {
-  const sanitized = value.trim();
-  if (!sanitized) return "";
-
-  const digits = sanitized.replace(/\D/g, "");
-  const last4 = digits.slice(-4) || sanitized.slice(-4);
-
-  if (!last4) return "";
-
-  switch (type) {
-    case "Aadhaar":
-      if (digits.length === 12) return `XXXX XXXX ${last4}`;
-      return `XXXXXX${last4}`;
-    case "PAN":
-      return `XXXX${last4}`;
-    case "Voter ID card":
-      return `XXXXXX${last4}`;
-    case "Passport":
-      return `XXXXXX${last4}`;
-    case "Driving license":
-      return `XXXXXX${last4}`;
-    default:
-      return `XXXXXX${last4}`;
-  }
-}
-
-const DOC_LABELS: Record<UploadDocType, string> = {
-  profile_photo: "Profile picture",
-  govt_id_front: "Government ID front image",
-  govt_id_back: "Government ID back image",
-  alternate_id: "Alternate government / institution ID",
+const GOVT_ID_OPTIONS = ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"];
+const DOCUMENTS = ["govt_id_front", "govt_id_back", "alternate_id"] as const;
+const REQUIRED_UPLOAD_LABELS = {
+  profile_photo: "Add photo",
+  govt_id_front: "Add ID front",
+  govt_id_back: "Add ID back",
+} as const;
+const STATUS_NOTES: Record<string, string> = {
+  pending: "Your property owner is reviewing your registration.",
+  rejected: "Your registration was not approved. Contact your property owner for details.",
+  moved_out: "Your stay at this property has ended.",
 };
 
-function getDocumentLabels(type?: string | null) {
-  const selectedType = type?.trim();
-  const labelPrefix = selectedType && selectedType !== "Government" ? selectedType : "Government";
+function getDraft(profile: TenantProfile) {
   return {
-    ...DOC_LABELS,
-    govt_id_front: `${labelPrefix} ID front image`,
-    govt_id_back: `${labelPrefix} ID back image`,
-  } satisfies Record<UploadDocType, string>;
+    fullName: profile.full_name,
+    phone: normalizeIndianPhoneDigits(profile.phone ?? ""),
+    occupationType: profile.occupation_type ?? "",
+    institutionName: profile.institution_name ?? "",
+    govtIdType: profile.govt_id_type ?? (profile.aadhar_last4 ? "Aadhaar" : ""),
+    // Keep the saved number out of editable fields and never submit its mask.
+    govtIdNumber: "",
+    removeNumber: false,
+  };
 }
 
-const STATUS_CONFIG: Record<
-  string,
-  {
-    label: string;
-    variant: "default" | "secondary" | "destructive" | "outline";
-    icon: React.ElementType;
-    note: string;
-    chipClassName: string;
-  }
-> = {
-  pending: {
-    label: "Pending Approval",
-    variant: "secondary",
-    icon: Clock,
-    note: "Your registration is under review. The property owner will approve your account shortly.",
-    chipClassName:
-      "border-yellow-300 bg-yellow-50 text-yellow-700 dark:border-yellow-500/40 dark:bg-yellow-500/15 dark:text-yellow-300",
-  },
-  active: {
-    label: "Active",
-    variant: "default",
-    icon: CheckCircle2,
-    note: "Your account is active. You have full access to this property.",
-    chipClassName:
-      "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  },
-  moved_out: {
-    label: "Moved Out",
-    variant: "outline",
-    icon: Home,
-    note: "Your stay has been marked as moved out for this property.",
-    chipClassName:
-      "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
-  },
-  rejected: {
-    label: "Rejected",
-    variant: "destructive",
-    icon: XCircle,
-    note: "Your registration was not approved. Please contact your property owner.",
-    chipClassName:
-      "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-  },
-};
+async function fetchProfile(signal?: AbortSignal) {
+  const response = await fetch("/api/tenant/profile", { cache: "no-store", signal });
+  const { tenant } = (await response.json()) as { tenant?: TenantProfile };
+  if (!response.ok || !tenant) throw new Error("Could not load your profile.");
+  return tenant;
+}
+
+function StayDetails({ profile }: { profile: TenantProfile }) {
+  const address = [profile.hostel_address, profile.hostel_city, profile.hostel_state, profile.hostel_pincode]
+    .filter(Boolean).join(", ");
+  const propertyType = profile.property_type && PROPERTY_TYPE_LABELS[profile.property_type];
+  const dates = [
+    ["Joined", profile.join_date],
+    ["First activated", profile.first_activated_at],
+    ["Moved out", profile.move_out_date],
+  ];
+
+  return (
+    <Card className="profile-panel resident-stay">
+      <h3><Building2 /> Stay details</h3>
+      <div className="resident-location">
+        <MapPin aria-hidden="true" />
+        <div>
+          <h4>{profile.hostel_name || "No property assigned"}</h4>
+          {address && <p>{address}</p>}
+        </div>
+      </div>
+      <dl>
+        {propertyType && <div><dt>Property type</dt><dd>{propertyType}</dd></div>}
+        {dates.map(([label, date]) => date && (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd><time dateTime={date}>{formatDateInIndia(date)}</time></dd>
+          </div>
+        ))}
+      </dl>
+      <div className="resident-stay-links">
+        <Link href="/tenant/support-staff"><UsersRound /> Support staff <ChevronRight /></Link>
+        <Link href="/tenant/terms"><FileText /> Terms <ChevronRight /></Link>
+      </div>
+    </Card>
+  );
+}
 
 export default function TenantProfilePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<TenantProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [uploadingDoc, setUploadingDoc] = useState<UploadDocType | null>(null);
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [reqId, setReqId] = useState("");
+  const [draft, setDraft] = useState<ReturnType<typeof getDraft> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<"save" | "send" | "verify" | UploadDocType | null>(null);
   const [otpDialogOpen, setOtpDialogOpen] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [phoneVerified, setPhoneVerified] = useState(false);
-  const [originalPhoneVerified, setOriginalPhoneVerified] = useState(false);
-  const [isEditingDetails, setIsEditingDetails] = useState(false);
-  const [showStatusNote, setShowStatusNote] = useState(false);
-  const [showValidationErrors, setShowValidationErrors] = useState(false);
-  const statusNoteRef = useRef<HTMLSpanElement>(null);
+  const [otpRequest, setOtpRequest] = useState<{ phone: string; reqId?: string } | null>(null);
+  const [preview, setPreview] = useState<UploadDocType | null>(null);
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   useEffect(() => {
-    if (!showStatusNote) return;
+    const controller = new AbortController();
+    fetchProfile(controller.signal)
+      .then(setProfile)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, []);
 
-    function handleOutsidePointerDown(event: PointerEvent) {
-      if (
-        statusNoteRef.current &&
-        !statusNoteRef.current.contains(event.target as Node)
-      ) {
-        setShowStatusNote(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () => {
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
-    };
-  }, [showStatusNote]);
-
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [originalPhone, setOriginalPhone] = useState("");
-  const [occupationType, setOccupationType] = useState("student");
-  const [institutionName, setInstitutionName] = useState("");
-  const [govtIdType, setGovtIdType] = useState("");
-  const [govtIdNumber, setGovtIdNumber] = useState("");
-  const [aadharNumber, setAadharNumber] = useState("");
-  const [savedAadharLast4, setSavedAadharLast4] = useState<string | null>(null);
-  const [previewImage, setPreviewImage] = useState<{
-    src: string;
-    title: string;
-  } | null>(null);
-
-  async function reloadProfile() {
-    const res = await fetch("/api/tenant/profile", { cache: "no-store" });
-    const j = (await res.json()) as { tenant?: TenantProfile; error?: string };
-    if (j.tenant) {
-      const nextPhone = normalizeIndianPhoneDigits(j.tenant.phone ?? "");
-
-      setProfile(j.tenant);
-      setFullName(j.tenant.full_name);
-      setPhone(nextPhone);
-      setOriginalPhone(nextPhone);
-      setPhoneVerified(Boolean(j.tenant.phone_verified));
-      setOriginalPhoneVerified(Boolean(j.tenant.phone_verified));
-      setIsEditingDetails(false);
-      setOccupationType(j.tenant.occupation_type ?? "student");
-      setInstitutionName(j.tenant.institution_name ?? "");
-      const nextGovtIdType = j.tenant.govt_id_type ?? (j.tenant.aadhar_last4 ? "Aadhaar" : "");
-      const nextGovtIdNumber = j.tenant.govt_id_last4
-        ? maskGovtIdNumber(j.tenant.govt_id_last4, nextGovtIdType)
-        : j.tenant.aadhar_last4
-          ? maskGovtIdNumber(j.tenant.aadhar_last4, nextGovtIdType)
-          : "";
-
-      setGovtIdType(nextGovtIdType);
-      setGovtIdNumber(nextGovtIdNumber);
-      setSavedAadharLast4(j.tenant.aadhar_last4 ?? null);
-      setAadharNumber("");
+  // Photos, documents and phone verification save immediately, independently of the form.
+  // Re-read signed URLs and completion counts without discarding other edits.
+  async function refreshProfile() {
+    setFailed(false);
+    try {
+      const updated = await fetchProfile();
+      setProfile(updated);
+      return updated;
+    } catch {
+      setProfile(null);
+      setFailed(true);
     }
   }
 
-  useEffect(() => {
-    reloadProfile().finally(() => setLoading(false));
-  }, []);
+  if (failed) {
+    return (
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+        <p role="alert" className="text-sm">Could not load your profile. Please try again.</p>
+        <Button variant="outline" onClick={refreshProfile}>Try again</Button>
+      </Card>
+    );
+  }
+  if (!profile) return <ProfileLoading />;
 
-  async function handleSendOtp() {
-    const normalizedPhone = normalizeIndianPhoneDigits(phone.trim());
-    if (!/^\d{10}$/.test(normalizedPhone)) {
-      toast.error("Enter a valid 10-digit phone number before requesting OTP.");
-      return;
-    }
+  const saved = getDraft(profile);
+  const status = profile.status ?? "pending";
+  const previewUrl = preview && profile[`${preview}_url`];
+  const phone = draft?.phone ?? saved.phone;
+  const validPhone = /^\d{10}$/.test(phone);
+  const changedPhone = phone !== saved.phone;
+  const verified = !changedPhone && profile.phone_verified;
+  const last4 = profile.govt_id_last4 ?? profile.aadhar_last4;
+  const idType = saved.govtIdType || "Government ID";
+  const photoUrl = profile.profile_photo_url;
+  const hasPhoto = Boolean(profile.profile_photo_path || photoUrl);
+  const { complete, total } = profile.profile_completion_counts;
+  const missing = profile.profile_completion_missing;
+  const documentLabels: Record<UploadDocType, string> = {
+    profile_photo: "Profile picture",
+    govt_id_front: `${idType} · Front`,
+    govt_id_back: `${idType} · Back`,
+    alternate_id: "Alternate or institution ID",
+  };
+  const documentsLocked = status === "active";
+  const requiredDocs: (keyof typeof REQUIRED_UPLOAD_LABELS)[] = documentsLocked
+    ? ["profile_photo"]
+    : ["profile_photo", "govt_id_front", "govt_id_back"];
+  const missingDocs = requiredDocs.filter((type) => !profile[`${type}_path`] && !profile[`${type}_url`]);
+  const missingIdImages = !profile.govt_id_front_path || !profile.govt_id_back_path;
+  const hasDetailChanges = draft && (
+    draft.fullName.trim() !== saved.fullName.trim() ||
+    draft.occupationType !== saved.occupationType ||
+    draft.institutionName.trim() !== saved.institutionName.trim() ||
+    draft.govtIdType !== saved.govtIdType ||
+    draft.govtIdNumber.trim() !== "" ||
+    draft.removeNumber
+  );
 
-    setSendingOtp(true);
+  async function sendOtp() {
+    if (busy || !validPhone) return;
+    setBusy("send");
     try {
       const response = await fetch("/api/tenant/phone-otp/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: normalizedPhone }),
+        body: JSON.stringify({ phone }),
       });
       const json = await response.json();
       if (!response.ok) {
         toast.error(json.error ?? "Could not send OTP.");
         return;
       }
-      setOtpSent(true);
-      if (json.reqId) setReqId(json.reqId);
+      setOtpRequest({ phone, reqId: json.reqId });
       setOtpCode("");
-      setPhoneVerified(false);
       setOtpDialogOpen(true);
       toast.success(json.message ?? "OTP sent to your WhatsApp number.");
-      if (json.devOtpHint) {
-        toast.success(`DEV OTP: ${json.devOtpHint}`);
-      }
+      if (json.devOtpHint) toast.success(`DEV OTP: ${json.devOtpHint}`);
     } catch {
       toast.error("Network error while sending OTP.");
     } finally {
-      setSendingOtp(false);
+      setBusy(null);
     }
   }
 
-  async function handleVerifyOtp() {
-    const normalizedPhone = normalizeIndianPhoneDigits(phone.trim());
-    if (!/^\d{10}$/.test(normalizedPhone)) {
-      toast.error("Enter a valid 10-digit phone number first.");
-      return;
-    }
-    if (!/^\d{6}$/.test(otpCode)) {
-      toast.error("Enter a valid 6-digit OTP code.");
-      return;
-    }
-
-    setVerifyingOtp(true);
+  async function verifyOtp() {
+    if (busy || otpRequest?.phone !== phone || !/^\d{6}$/.test(otpCode)) return;
+    setBusy("verify");
     try {
       const response = await fetch("/api/tenant/phone-otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: normalizedPhone, otpCode, reqId }),
+        body: JSON.stringify({ phone, otpCode, reqId: otpRequest.reqId }),
       });
       const json = await response.json();
       if (!response.ok) {
         toast.error(json.error ?? "OTP verification failed.");
         return;
       }
-      setPhoneVerified(true);
+      setOtpRequest(null);
       setOtpCode("");
       setOtpDialogOpen(false);
-      toast.success("Phone number verified successfully.");
+      const updated = await refreshProfile();
+      if (!updated?.phone_verified || normalizeIndianPhoneDigits(updated.phone ?? "") !== phone) {
+        toast.error("Could not confirm the saved number. Please check your profile.");
+        return;
+      }
+      if (!hasDetailChanges) setDraft(null);
+      toast.success("Phone number verified and saved.");
+      router.refresh();
     } catch {
       toast.error("Network error while verifying OTP.");
     } finally {
-      setVerifyingOtp(false);
+      setBusy(null);
     }
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setShowValidationErrors(true);
-    if (!fullName.trim()) {
-      toast.error("Full name is required.");
+  async function saveDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || busy || !hasDetailChanges) return;
+    if (draft.fullName.trim().length < 2 || draft.institutionName.trim().length < 2) {
+      toast.error("Name and institution must each contain at least two characters.");
       return;
     }
+    if (!validPhone || changedPhone || missingDocs.length) return;
 
-    const normalizedPhone = normalizeIndianPhoneDigits(phone.trim());
-    if (!normalizedPhone) {
-      toast.error("Phone number is required.");
-      return;
-    }
-
-    if (!/^\d{10}$/.test(normalizedPhone)) {
-      toast.error("Enter a valid 10-digit phone number.");
-      return;
-    }
-
-    const hasPhoneChanged = normalizedPhone !== normalizeIndianPhoneDigits(originalPhone);
-    if (hasPhoneChanged && !phoneVerified) {
-      toast.error("Verify your updated phone number before saving the profile.");
-      return;
-    }
-
-    const selectedGovtIdType = govtIdType;
-    const savedGovtIdType = profile?.govt_id_type ?? (savedAadharLast4 ? "Aadhaar" : "");
-    const existingIdDisplay = savedIdDisplay;
-    const isExistingIdValue =
-      Boolean(existingIdDisplay) &&
-      selectedGovtIdType === savedGovtIdType &&
-      govtIdNumber === existingIdDisplay;
-    const submittedGovtIdNumber = govtIdNumber
-      .replace(/\s+/g, "")
-      .replace(/\*/g, "")
-      .trim();
-
-    const effectiveGovtIdType = selectedGovtIdType || savedGovtIdType;
-    if (!effectiveGovtIdType) {
-      toast.error("Select your government ID type.");
-      return;
-    }
-
-    const missingDocuments = requiredDocumentErrors;
-    if (missingDocuments.length > 0) {
-      toast.error(`Upload ${missingDocuments.join(", ")} before saving.`);
-      return;
-    }
-
-    setSaving(true);
+    const idNumber = draft.govtIdNumber.replace(/\s+/g, "");
+    const updateId = draft.govtIdType !== saved.govtIdType || Boolean(idNumber) || draft.removeNumber;
+    setBusy("save");
     try {
-      const payload: {
-        fullName: string;
-        phone: string;
-        occupationType: string;
-        institutionName: string;
-        govtIdType?: string;
-        govtIdNumber?: string;
-        aadharNumber?: string;
-      } = {
-        fullName: fullName.trim(),
-        phone: normalizedPhone,
-        occupationType,
-        institutionName: institutionName.trim(),
-      };
-
-      if (selectedGovtIdType !== savedGovtIdType || !isExistingIdValue) {
-        payload.govtIdType = selectedGovtIdType;
-        payload.govtIdNumber = submittedGovtIdNumber;
-      }
-
-      const res = await fetch("/api/tenant/profile", {
+      const response = await fetch("/api/tenant/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          fullName: draft.fullName.trim(),
+          phone,
+          occupationType: draft.occupationType,
+          institutionName: draft.institutionName.trim(),
+          ...(updateId && { govtIdType: draft.govtIdType, govtIdNumber: idNumber }),
+        }),
       });
-      const json = await res.json();
-      if (!res.ok) {
+      const json = await response.json();
+      if (!response.ok) {
         toast.error(json.error ?? "Could not save changes.");
         return;
       }
-      await reloadProfile();
+      setDraft(null);
       toast.success("Profile updated.");
+      await refreshProfile();
+      router.refresh();
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
   }
 
-  async function refreshCompletion() {
+  async function upload(type: UploadDocType, file: File) {
+    if (busy || (documentsLocked && type !== "profile_photo")) return;
+    setBusy(type);
     try {
-      const res = await fetch("/api/tenant/profile", { cache: "no-store" });
-      const j = (await res.json()) as { tenant?: TenantProfile; error?: string };
-      if (j.tenant) {
-        setProfile((prev) =>
-          prev
-            ? {
-                ...prev,
-                profile_photo_url: j.tenant!.profile_photo_url,
-                govt_id_front_url: j.tenant!.govt_id_front_url,
-                govt_id_back_url: j.tenant!.govt_id_back_url,
-                alternate_id_url: j.tenant!.alternate_id_url,
-                profile_completion_percentage:
-                  j.tenant!.profile_completion_percentage,
-                profile_completion_missing: j.tenant!.profile_completion_missing,
-                profile_completion_counts: j.tenant!.profile_completion_counts,
-              }
-            : prev,
-        );
-      }
-    } catch {
-      // silent — completion display is best-effort
-    }
-  }
-
-  async function handleUpload(docType: UploadDocType, file: File) {
-    setUploadingDoc(docType);
-    try {
-      const processed = await processImageForUpload(file, docType);
-      const formData = new FormData();
-      formData.append("docType", docType);
-      formData.append("file", processed);
-
-      const res = await fetch("/api/tenant/profile/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const json = await res.json();
-
-      if (!res.ok) {
+      const data = new FormData();
+      data.append("docType", type);
+      data.append("file", await processImageForUpload(file, type));
+      const response = await fetch("/api/tenant/profile/upload", { method: "POST", body: data });
+      const json = await response.json();
+      if (!response.ok) {
         toast.error(json.error ?? "Upload failed.");
         return;
       }
-
-      toast.success(`${documentLabels[docType]} uploaded successfully.`);
-      await refreshCompletion();
+      toast.success(`${documentLabels[type]} uploaded.`);
+      await refreshProfile();
     } catch {
-      toast.error("Could not process this image. Try a clearer photo.");
+      toast.error("Could not upload the image. Check your connection and try another photo.");
     } finally {
-      setUploadingDoc(null);
+      setBusy(null);
     }
   }
 
-  if (loading) {
+  function uploadControl(type: UploadDocType, label: string, camera = false) {
+    const Icon = type === "profile_photo" ? Camera : Upload;
     return (
-      <PortalLoading layout="form" />
+      <label
+        className={camera ? "resident-camera" : buttonVariants({ variant: "outline", size: "sm", className: "cursor-pointer" })}
+        aria-disabled={Boolean(busy)}
+        title={label}
+      >
+        {busy === type ? <Loader2 className="animate-spin" /> : <Icon />}
+        {!camera && (busy === type ? "Uploading…" : label)}
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          aria-label={camera ? `${label} for ${saved.fullName}` : type === "profile_photo" ? label : `${label}: ${documentLabels[type]}`}
+          disabled={Boolean(busy)}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void upload(type, file);
+            event.target.value = "";
+          }}
+        />
+      </label>
     );
   }
 
-  const status = profile?.status ?? "pending";
-  const isAccountActive = status === "active";
-  const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
-  const StatusIcon = statusCfg.icon;
-  const completion = profile?.profile_completion_percentage ?? 0;
-  const documentLabels = getDocumentLabels(govtIdType || profile?.govt_id_type || null);
-
-  const normalizedPhone = normalizeIndianPhoneDigits(phone.trim());
-  const hasPhoneChanged =
-    normalizedPhone !== normalizeIndianPhoneDigits(originalPhone);
-  const primaryGovtFrontUrl = profile?.govt_id_front_url ?? null;
-  const primaryGovtBackUrl = profile?.govt_id_back_url ?? null;
-  const savedGovtIdType = profile?.govt_id_type ?? (savedAadharLast4 ? "Aadhaar" : "");
-  const savedGovtIdLast4 = profile?.govt_id_last4 ?? savedAadharLast4;
-  const savedIdDisplay = savedGovtIdLast4
-    ? maskGovtIdNumber(savedGovtIdLast4, savedGovtIdType || undefined)
-    : null;
-  const requiredDocumentErrors = [
-    !profile?.profile_photo_url ? DOC_LABELS.profile_photo : null,
-    !primaryGovtFrontUrl ? documentLabels.govt_id_front : null,
-    !primaryGovtBackUrl ? documentLabels.govt_id_back : null,
-  ].filter((label): label is string => Boolean(label));
-  const missingRequiredFields = [...requiredDocumentErrors].filter((label): label is string => Boolean(label));
-
-  const originalGovtIdType = profile?.govt_id_type ?? (savedAadharLast4 ? "Aadhaar" : "");
-  const originalGovtIdDisplay = profile?.govt_id_last4
-    ? maskGovtIdNumber(profile.govt_id_last4, originalGovtIdType || undefined)
-    : savedAadharLast4
-      ? maskGovtIdNumber(savedAadharLast4, originalGovtIdType || undefined)
-      : "";
-  const trimmedGovtIdNumber = govtIdNumber.replace(/\s+/g, "").replace(/\*/g, "").trim();
-  const trimmedOriginalGovtIdNumber = originalGovtIdDisplay
-    .replace(/\s+/g, "")
-    .replace(/\*/g, "")
-    .trim();
-
-  const hasActualProfileChanges =
-    fullName.trim() !== (profile?.full_name ?? "").trim() ||
-    normalizedPhone !== normalizeIndianPhoneDigits(originalPhone) ||
-    occupationType !== (profile?.occupation_type ?? "student") ||
-    institutionName.trim() !== (profile?.institution_name ?? "").trim() ||
-    (govtIdType || savedGovtIdType) !== originalGovtIdType ||
-    trimmedGovtIdNumber !== trimmedOriginalGovtIdNumber;
-
-  const isProfileFormValid =
-    !!fullName.trim() &&
-    !!normalizedPhone &&
-    /^\d{10}$/.test(normalizedPhone) &&
-    !!(govtIdType || savedGovtIdType) &&
-    !(hasPhoneChanged && !phoneVerified) &&
-    requiredDocumentErrors.length === 0;
-
-  const canSave =
-    !saving &&
-    isEditingDetails &&
-    hasActualProfileChanges &&
-    isProfileFormValid;
-
-  function UploadBlock({
-    docType,
-    preview,
-    required = false,
-  }: {
-    docType: UploadDocType;
-    preview: string | null;
-    required?: boolean;
-  }) {
-    const isUploading = uploadingDoc === docType;
-    const uploadDisabled = isUploading || isAccountActive;
-
-    return (
-      <div className="rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm transition-colors hover:border-primary/30 hover:bg-background/95 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">
-              {documentLabels[docType]}
-              {required ? <span className="ml-1 text-rose-500">*</span> : null}
-            </p>
-            {!preview && docType !== "alternate_id" ? (
-              <p className="flex items-center gap-1 text-[11px] font-bold text-destructive">
-                <CircleAlert className="h-3 w-3 shrink-0" />
-                Please upload your {documentLabels[docType].toLowerCase()}.
-              </p>
-            ) : null}
-          </div>
-          <span className="shrink-0 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">KYC</span>
-        </div>
-        <div className="mt-3 flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:text-left">
-          <div className="h-32 w-full shrink-0 overflow-hidden rounded-2xl border border-border/60 bg-muted/40 shadow-inner sm:h-40 sm:w-full">
-            {preview ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setPreviewImage({ src: preview, title: documentLabels[docType] })
-                }
-                className="h-full w-full cursor-zoom-in"
-                aria-label={`Open ${documentLabels[docType]} image preview`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={preview}
-                  alt={documentLabels[docType]}
-                  className="h-full w-full object-cover transition-transform duration-200 hover:scale-[1.02]"
-                />
-              </button>
-            ) : (
-              <div className="flex h-full items-center justify-center text-muted-foreground">
-                <ImageIcon className="h-4 w-4" />
-              </div>
-            )}
-          </div>
-
-          <label
-            className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold shadow-sm sm:w-auto ${
-              uploadDisabled
-                ? "cursor-not-allowed opacity-70"
-                : "cursor-pointer bg-background hover:bg-muted/70"
-            }`}
-            title={
-              isAccountActive
-                ? "This account is activated by the owner. Image replacement is disabled."
-                : undefined
-            }
-            aria-disabled={uploadDisabled}
-          >
-            {isUploading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Camera className="h-3.5 w-3.5" />
-            )}
-            {isUploading
-              ? "Uploading..."
-              : isAccountActive
-                ? "Locked"
-                : preview
-                  ? "Replace"
-                  : "Upload"}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              disabled={uploadDisabled}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  handleUpload(docType, file).catch(() => {
-                    // handled in upload function
-                  });
-                }
-                e.currentTarget.value = "";
-              }}
-            />
-          </label>
-        </div>
-      </div>
-    );
+  function editProfile() {
+    setDraft(saved);
   }
+
+  const verificationControl = verified ? (
+    <span className="profile-verified"><CheckCircle2 /> Verified</span>
+  ) : validPhone ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="text-primary"
+      disabled={Boolean(busy)}
+      onClick={() => otpRequest?.phone === phone ? setOtpDialogOpen(true) : void sendOtp()}
+    >
+      {busy === "send" ? "Sending…" : otpRequest?.phone === phone ? "Enter OTP" : "Verify WhatsApp"}
+    </Button>
+  ) : null;
 
   return (
-    <div className="space-y-6 pb-8">
-     
-      {/* ── Account status card ─────────────────────────────────────────── */}
-      <Card className="rounded-2xl border-border bg-card shadow-sm">
-        <CardContent className="flex flex-col gap-4 p-3 sm:gap-5 sm:p-5">
-          <div className="flex min-w-0 items-start gap-3 sm:gap-5">
-            {/* Avatar */}
-            <div className="flex shrink-0 flex-col items-center gap-1">
-              <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-2xl bg-accent text-primary shadow-inner ring-1 ring-primary/10 sm:h-36 sm:w-36">
-                {profile?.profile_photo_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={profile.profile_photo_url}
-                    alt="Profile"
-                    className="h-32 w-32 rounded-3xl object-cover sm:h-36 sm:w-36"
-                  />
-                ) : (
-                  <User className="h-9 w-9 sm:h-11 sm:w-11" />
-                )}
-                <label
-                  className="absolute inset-x-1 bottom-0 flex cursor-pointer items-center justify-center gap-1 min-h-10 rounded-xl bg-black/75 px-2 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-black/80"
-                >
-                  {uploadingDoc === "profile_photo" ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Camera className="h-3 w-3" />  
-                  )}
-                  {uploadingDoc === "profile_photo"
-                    ? "Uploading..."
-                    : profile?.profile_photo_url
-                      ? "Change photo"
-                      : "Add photo"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    disabled={uploadingDoc === "profile_photo"}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        handleUpload("profile_photo", file).catch(() => {
-                          // handled in upload function
-                        });
-                      }
-                      e.currentTarget.value = "";
-                    }}
-                  />
-                </label>
-              </div>
-              <p className="text-[11px] font-semibold text-muted-foreground">
-                Profile picture <span className="text-rose-500">*</span>
-              </p>
-            </div>
+    <div className="portal-profile">
+      <ProfileHeader
+        key={photoRevision}
+        name={profile.full_name}
+        photoUrl={photoUrl}
+        badge={<TenancyBadge status={status} />}
+        photoControl={uploadControl("profile_photo", hasPhoto ? "Change photo" : "Add photo", true)}
+        onPreview={hasPhoto ? () => setPreview("profile_photo") : undefined}
+        onEdit={editProfile}
+        disabled={Boolean(busy)}
+      >
+        {profile.hostel_name && <span><Building2 />{profile.hostel_name}</span>}
+        {profile.room_number && <span><DoorOpen />Room {profile.room_number}</span>}
+      </ProfileHeader>
 
-            <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="truncate text-base font-semibold text-foreground sm:text-lg">
-                {profile?.full_name ?? "—"}
-              </h2>
-              <p className="truncate text-sm text-muted-foreground">{profile?.email ?? "—"}</p>
-              <span ref={statusNoteRef} className="relative inline-flex">
-                <button
-                  type="button"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 ${statusCfg.chipClassName}`}
-                  aria-expanded={showStatusNote}
-                  aria-label={`Show details for ${statusCfg.label} status`}
-                  onClick={() => setShowStatusNote((visible) => !visible)}
-                >
-                  <StatusIcon className="h-3 w-3" />
-                  {statusCfg.label}
-                </button>
-                {showStatusNote ? (
-                  <div
-                    role="tooltip"
-                    className="absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border border-border bg-popover p-3 text-xs leading-5 text-popover-foreground shadow-xl"
-                  >
-                    {statusCfg.note}
-                  </div>
-                ) : null}
-              </span>
-            </div>
-          </div>
+      {STATUS_NOTES[status] && (
+        <AlertBanner variant={status === "rejected" ? "error" : "warning"} className="col-span-full mb-0 text-sm">
+          {STATUS_NOTES[status]}
+        </AlertBanner>
+      )}
 
-          <div className="min-w-0">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-foreground">
-                Profile completion
-              </p>
-              <p className="text-sm font-semibold text-foreground">{completion}%</p>
-            </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-brand transition-all"
-                style={{ width: `${completion}%` }}
-              />
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {profile?.profile_completion_counts.complete ?? 0}/
-              {profile?.profile_completion_counts.total ?? 0} requirements completed.
-            </p>
-            {profile?.profile_completion_missing?.length ? (
-              <p className="mt-1 text-xs font-bold text-destructive">
-                Missing: {profile.profile_completion_missing.join(", ")}
-              </p>
-            ) : null}
+      <Card className="profile-panel profile-personal">
+        <h3><UserRound /> Personal details</h3>
+        <dl>
+          <div>
+            <dt><Mail /> Email address</dt>
+            <dd>{profile.email || "Not added"}</dd>
           </div>
-        </CardContent>
+          <div>
+            <dt><Phone /> Phone number</dt>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {saved.phone ? `+91 ${saved.phone}` : "Not added"}
+              {!draft && verificationControl}
+            </dd>
+          </div>
+          <div>
+            <dt><BriefcaseBusiness /> Occupation</dt>
+            <dd>{OCCUPATIONS.find((item) => item.value === profile.occupation_type)?.label || "Not added"}</dd>
+          </div>
+          <div>
+            <dt><GraduationCap /> Institution</dt>
+            <dd>{profile.institution_name || "Not added"}</dd>
+          </div>
+        </dl>
       </Card>
 
-      <Dialog
-        open={Boolean(previewImage)}
-        onOpenChange={(open: boolean) => {
-          if (!open) {
-            setPreviewImage(null);
-          }
-        }}
-      >
-        <DialogContent className="max-w-5xl border-border/70 p-3 sm:p-4">
-          <DialogTitle className="text-sm">
-            {previewImage?.title ?? "Image preview"}
-          </DialogTitle>
-          {previewImage ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={previewImage.src}
-              alt={previewImage.title}
-              className="max-h-[80vh] w-full rounded-lg object-contain bg-muted/20"
-            />
-          ) : null}
+      <Card className="profile-panel profile-completion">
+        <h3>Profile completion</h3>
+        <ProfileProgress
+          percent={profile.profile_completion_percentage}
+          label="Profile completion"
+          detail={missing.length ? `Missing: ${missing.join(", ")}.` : "Your contact details, occupation, photo and both sides of your ID are on file."}
+        >
+          <p className="font-semibold">{complete} of {total} complete</p>
+          {!missing.length ? (
+            <p className="profile-verified"><CheckCircle2 /> All details on file</p>
+          ) : (
+            <>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                {missing.length === 1 ? `Missing: ${missing[0]}` : `${missing.length} items still needed`}
+              </p>
+              {!hasPhoto ? (
+                <div className="mt-2">{uploadControl("profile_photo", "Add photo")}</div>
+              ) : missingDocs.length ? (
+                <a href="#identity-documents" className="overview-link mt-1 text-sm font-medium text-primary">Add documents <ChevronRight /></a>
+              ) : documentsLocked && missingIdImages ? (
+                <p className="mt-1 text-xs text-muted-foreground">Ask your property owner about missing ID images.</p>
+              ) : !profile.email && missing.length === 1 ? (
+                <p className="mt-1 text-xs text-muted-foreground">Contact your property owner to add your email.</p>
+              ) : (
+                <button type="button" className="overview-link mt-1 text-sm font-medium text-primary" disabled={Boolean(busy)} onClick={editProfile}>
+                  Update details <ChevronRight />
+                </button>
+              )}
+            </>
+          )}
+        </ProfileProgress>
+      </Card>
+
+      <Card className="profile-panel resident-documents" id="identity-documents">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3><IdCard /> Identity documents</h3>
+          {documentsLocked && <Badge variant="secondary" className="gap-1.5 font-medium"><LockKeyhole className="size-3" /> Images locked</Badge>}
+        </div>
+        <p className="resident-document-note">
+          {documentsLocked ? "Contact your property owner to change uploaded documents." : "Upload both sides of your ID. Each image is saved immediately."}
+        </p>
+        <ul role="list">
+          {DOCUMENTS.map((type) => {
+            const stored = Boolean(profile[`${type}_path`] || profile[`${type}_url`]);
+            const label = documentLabels[type];
+            return (
+              <li key={type}>
+                <span className="resident-file" data-stored={stored} aria-hidden="true">
+                  {type === "alternate_id" ? <FileText /> : <IdCard />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h4>{label}</h4>
+                  {stored ? (
+                    <p className="profile-verified"><CheckCircle2 /> Uploaded</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {type === "alternate_id" ? "Optional" : documentsLocked ? "Not uploaded" : "Required"}
+                    </p>
+                  )}
+                </div>
+                <div className="resident-file-actions">
+                  {stored && (
+                    <Button size="sm" variant="ghost" aria-label={`View ${label}`} onClick={() => setPreview(type)}>
+                      <Eye /> View
+                    </Button>
+                  )}
+                  {!documentsLocked && uploadControl(type, stored ? "Replace" : "Upload")}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="resident-id-number">
+          <span>Government ID number</span>
+          <strong>{last4 ? `•••• ${last4}` : "Not added"}</strong>
+        </div>
+      </Card>
+
+      <StayDetails profile={profile} />
+
+      <Dialog open={Boolean(draft)} onOpenChange={(open) => {
+        if (!open && !busy && !otpDialogOpen) setDraft(null);
+      }}>
+        <DialogContent className="profile-editor max-w-2xl" onInteractOutside={(event) => {
+          if (hasDetailChanges || changedPhone) event.preventDefault();
+        }}>
+          <DialogHeader>
+            <DialogTitle>Edit profile</DialogTitle>
+            <DialogDescription className="break-words">
+              Email is read-only: {profile.email || "Not added"}
+            </DialogDescription>
+          </DialogHeader>
+          {draft && (
+            <form onSubmit={saveDetails} className="grid min-w-0 gap-5">
+              <fieldset disabled={Boolean(busy)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="profile-name">Full name</Label>
+                  <Input id="profile-name" required minLength={2} maxLength={100}
+                    autoComplete="name" value={draft.fullName}
+                    onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="profile-phone">Phone number (+91)</Label>
+                  <Input id="profile-phone" type="tel" inputMode="numeric" autoComplete="tel-national"
+                    required pattern="[0-9]{10}" placeholder="10-digit number" value={draft.phone}
+                    aria-invalid={!validPhone}
+                    onChange={(e) => {
+                      const next = normalizeIndianPhoneDigits(e.target.value).slice(0, 10);
+                      setDraft({ ...draft, phone: next });
+                      setOtpRequest(null);
+                      setOtpCode("");
+                    }} />
+                  {!validPhone && <p className="field-error">Enter a 10-digit mobile number.</p>}
+                  {verificationControl}
+                  {changedPhone && validPhone && (
+                    <p className="text-xs text-muted-foreground">Verifying saves this number immediately.</p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="occupation-type">Occupation</Label>
+                  <select id="occupation-type" required value={draft.occupationType}
+                    className="block h-11 w-full rounded-lg border border-input bg-card px-3 text-sm shadow-sm"
+                    onChange={(e) => setDraft({ ...draft, occupationType: e.target.value })}>
+                    <option value="">Select occupation</option>
+                    {OCCUPATIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="institution-name">Institution name</Label>
+                  <Input id="institution-name" required minLength={2} maxLength={120}
+                    placeholder="College, company or organisation" value={draft.institutionName}
+                    onChange={(e) => setDraft({ ...draft, institutionName: e.target.value })} />
+                </div>
+                <h4 className="col-span-full border-t pt-4 text-sm font-semibold">Government ID</h4>
+                <div className="space-y-1.5">
+                  <Label htmlFor="govt-id-type">Government ID type</Label>
+                  <select id="govt-id-type" required value={draft.govtIdType}
+                    className="block h-11 w-full rounded-lg border border-input bg-card px-3 text-sm shadow-sm"
+                    onChange={(e) => setDraft({
+                      ...draft, govtIdType: e.target.value, govtIdNumber: "", removeNumber: false,
+                    })}>
+                    <option value="">Select ID type</option>
+                    {GOVT_ID_OPTIONS.map((option) => <option key={option}>{option}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="govt-id-number">ID number (optional)</Label>
+                  <Input id="govt-id-number" autoComplete="off" maxLength={80}
+                    value={draft.govtIdNumber} disabled={draft.removeNumber}
+                    placeholder={last4 && draft.govtIdType === saved.govtIdType && !draft.removeNumber
+                      ? `•••• ${last4} (unchanged)` : `Enter ${draft.govtIdType || "ID"} number`}
+                    onChange={(e) => setDraft({ ...draft, govtIdNumber: e.target.value })} />
+                  {last4 && draft.govtIdType === saved.govtIdType && !draft.govtIdNumber && (
+                    <label className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                      <input type="checkbox" checked={draft.removeNumber}
+                        onChange={(e) => setDraft({ ...draft, removeNumber: e.target.checked })} />
+                      Remove saved number
+                    </label>
+                  )}
+                  {last4 && draft.govtIdType !== saved.govtIdType && (
+                    <p className="text-xs text-muted-foreground">Changing ID type clears the previous number.</p>
+                  )}
+                </div>
+              </fieldset>
+              {missingDocs.length > 0 && (
+                <div className="space-y-2 rounded-xl border bg-muted/40 p-3">
+                  <p className="text-sm font-medium">Required before saving</p>
+                  <p className="text-xs text-muted-foreground">These uploads are saved immediately.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {missingDocs.map((type) => (
+                      <div key={type}>{uploadControl(type, REQUIRED_UPLOAD_LABELS[type])}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <DialogFooter className="dialog-actions">
+                <Button type="button" variant="outline" disabled={Boolean(busy)} onClick={() => setDraft(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={Boolean(busy) || !hasDetailChanges || !validPhone || changedPhone || missingDocs.length > 0}>
+                  {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}
+                  {busy === "save" ? "Saving…" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
-      {/* ── Edit details ───────────────────────────────────────────────── */}
-      <Card className="overflow-hidden rounded-3xl border-border/70 bg-card/90 shadow-sm">
-        <CardHeader className="border-b border-border/60 bg-muted/15 px-4 py-4 sm:px-6 sm:py-5">
-          <CardTitle className="flex w-full items-center justify-between gap-3 text-base">
-            <span className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
-                <User className="h-4 w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-base font-semibold text-foreground">
-                  Personal details
-                </span>
-              
-              </span>
-            </span>
-            <Button
-              type="button"
-              aria-label={isEditingDetails ? "Cancel editing personal details" : "Edit personal details"}
-              variant={isEditingDetails ? "outline" : "default"}
-              size="sm"
-              className="shrink-0 rounded-xl"
-              onClick={() => setIsEditingDetails((prev) => !prev)}
-            >
-              {!isEditingDetails ? <Pencil className="h-4 w-4" /> : <X className="h-4 w-4" />}
-             
-            </Button>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <form onSubmit={handleSave} className="space-y-8 p-4 sm:p-6">
-            <div>
-              <div className="space-y-6">
-            {/* Full name */}
-            <div className="space-y-2">
-              <Label htmlFor="profile-name" className="text-sm font-medium">
-                Full name <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                id="profile-name"
-                type="text"
-                value={fullName}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                  setFullName(e.target.value)
-                }
-                placeholder="Your full name"
-                className="w-full max-w-sm rounded-xl border-border/70 bg-background/80 shadow-sm"
-                required
-                disabled={!isEditingDetails}
-              />
-              {!fullName.trim() ? (
-                <p className="flex items-center gap-1 text-xs font-bold text-destructive">
-                  <CircleAlert className="h-3 w-3 shrink-0" />
-                  Please enter your full name.
-                </p>
-              ) : null}
+      <Dialog open={Boolean(preview)} onOpenChange={(open) => {
+        if (!open) {
+          setPreview(null);
+          setPreviewFailed(false);
+        }
+      }}>
+        <DialogContent className="max-w-4xl">
+          <DialogTitle className="pr-8 text-base">{preview ? documentLabels[preview] : "Image preview"}</DialogTitle>
+          {preview && previewUrl && !previewFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={previewUrl} alt={documentLabels[preview]} onError={() => setPreviewFailed(true)}
+              className="max-h-[75dvh] w-full rounded-lg bg-muted object-contain" />
+          ) : preview ? (
+            <div className="space-y-3">
+              <p role="alert" className="text-sm">This preview is unavailable or has expired.</p>
+              <Button variant="outline" onClick={async () => {
+                await refreshProfile();
+                if (preview === "profile_photo") setPhotoRevision((revision) => revision + 1);
+                setPreviewFailed(false);
+              }}>Reload preview</Button>
             </div>
-
-            {/* Email (read-only) */}
-            <div className="space-y-2">
-              <Label htmlFor="profile-email" className="text-sm font-medium">
-                Email <span className="text-rose-500">*</span>{" "}
-                <span className="text-muted-foreground font-normal">
-                  (cannot be changed here)
-                </span>
-              </Label>
-              <Input
-                id="profile-email"
-                type="email"
-                value={profile?.email ?? ""}
-                disabled
-                className="w-full max-w-sm rounded-xl border-border/70 bg-muted/40 opacity-70"
-              />
-            </div>
-
-            {/* Phone */}
-            <div className="space-y-2">
-              <Label htmlFor="profile-phone" className="text-sm font-medium">
-                Phone number <span className="text-rose-500">*</span>
-              </Label>
-              <div className="flex max-w-sm flex-row items-center gap-2">
-                <span className="inline-flex h-10 items-center rounded-xl border border-border/70 bg-muted/40 px-3 text-sm font-medium text-muted-foreground">+91</span>
-                <div className="relative min-w-0 flex-1">
-                  <Input
-                    id="profile-phone"
-                    type="tel"
-                    inputMode="numeric"
-                    value={phone}
-                    disabled={!isEditingDetails}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                      const nextPhone = e.target.value.replace(/\D/g, "").slice(0, 10);
-                      setPhone(nextPhone);
-                      setPhoneVerified(
-                        normalizeIndianPhoneDigits(nextPhone) ===
-                          normalizeIndianPhoneDigits(originalPhone)
-                          ? originalPhoneVerified
-                          : false,
-                      );
-                      setOtpSent(false);
-                    }}
-                    placeholder="10-digit mobile number"
-                    className="w-full rounded-xl border-border/70 bg-background/80 pr-10 shadow-sm"
-                  />
-                  {phoneVerified ? (
-                    <span
-                      className="group absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-help items-center justify-center text-emerald-600 dark:text-emerald-400"
-                      aria-label="Phone number verified"
-                      tabIndex={0}
-                    >
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        Verified
-                      </span>
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-nowrap items-center gap-2 pt-1">
-                {!phoneVerified ? (
-                  <span className="verified-pill-pending">
-                    {isEditingDetails
-                      ? "Verify phone number."
-                      : "Phone number is locked. Click Edit to change it."}
-                  </span>
-                ) : null}
-
-                {isEditingDetails && !phoneVerified && hasPhoneChanged && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleSendOtp}
-                      disabled={sendingOtp || !/^\d{10}$/.test(normalizedPhone)}
-                    >
-                      {sendingOtp ? "Sending OTP..." : otpSent ? "Resend OTP" : "Send OTP"}
-                    </Button>
-                  </>
-                )}
-              </div>
-              {isEditingDetails && (
-                <p className="text-xs text-muted-foreground/80">
-                  A secure 6-digit OTP dialog will open after the code is sent.
-                </p>
-              )}
-              
-              {phone && !/^\d{10}$/.test(phone) && (
-                <p className="text-xs font-bold text-destructive">
-                  Enter a valid 10-digit phone number.
-                </p>
-              )}
-              {!phone && (
-                <p className="flex items-center gap-1 text-xs font-bold text-destructive">
-                  <CircleAlert className="h-3 w-3 shrink-0" />
-                  Please enter your phone number.
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="occupation-type" className="block">
-                Occupation type <span className="text-rose-500">*</span>
-              </Label>
-              <select
-                id="occupation-type"
-                className="block h-10 w-full max-w-sm rounded-xl border border-border/70 bg-background/80 px-3 text-sm shadow-sm"
-                value={occupationType}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                  setOccupationType(e.target.value)
-                }
-                disabled={!isEditingDetails}
-              >
-                {OCCUPATION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="institution-name" className="text-sm font-medium">
-                Institution name <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                id="institution-name"
-                type="text"
-                value={institutionName}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                  setInstitutionName(e.target.value)
-                }
-                placeholder="College / company / organization"
-                className="w-full max-w-sm rounded-xl border-border/70 bg-background/80 shadow-sm"
-                required
-                disabled={!isEditingDetails}
-              />
-            </div>
-
-                    <div className="space-y-2">
-              <Label htmlFor="govt-id-type" className="text-sm font-medium">
-                Government ID type <span className="text-rose-500">*</span>
-              </Label>
-              <select
-                id="govt-id-type"
-                value={govtIdType}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-                  const nextType = e.target.value;
-                  if (
-                    savedIdDisplay &&
-                    govtIdNumber === savedIdDisplay
-                  ) {
-                    setGovtIdNumber("");
-                  }
-                  setGovtIdType(nextType);
-                }}
-                className="block h-10 w-full max-w-sm rounded-xl border border-border/70 bg-background/80 px-3 text-sm shadow-sm"
-                disabled={!isEditingDetails}
-              >
-                <option value="">Select ID type</option>
-                {GOVT_ID_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="govt-id-number" className="text-sm font-medium">
-                  {govtIdType ? `${govtIdType} number` : "Government ID number"}
-                </Label>
-                <span className="text-[11px] text-muted-foreground">(Optional)</span>
-              </div>
-              <Input
-                id="govt-id-number"
-                type="text"
-                value={govtIdNumber}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setGovtIdNumber(e.target.value)}
-                placeholder={govtIdType ? `Enter your ${govtIdType} number` : "Enter your government ID number"}
-                className="w-full max-w-sm rounded-xl border-border/70 bg-background/80 shadow-sm"
-                disabled={!isEditingDetails}
-              />
-              {savedIdDisplay && !govtIdNumber ? (
-                <p className="text-[11px] text-muted-foreground/80">
-                  Existing ID: {savedIdDisplay}
-                </p>
-              ) : null}
-              
-            </div>
-
-              </div>
-            </div>
-
-          { isEditingDetails &&   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:p-5">
-             
-              <Button type="submit" disabled={!canSave} className="rounded-xl sm:min-w-32">
-              {saving ? (
-                <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                <>
-                  <Save className="mr-1.5 h-3.5 w-3.5" />
-                  Save Changes
-                </>
-              )}
-              </Button>
-            </div>}
-
-            <div className="space-y-4 border-t border-border/60 pt-6">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
-                  <IdCard className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Documents</p>
-                  <p className="text-xs text-muted-foreground">Upload clear images for a faster review.</p>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <UploadBlock
-                  docType="govt_id_front"
-                  preview={profile?.govt_id_front_url ?? null}
-                  required
-                />
-                <UploadBlock
-                  docType="govt_id_back"
-                  preview={profile?.govt_id_back_url ?? null}
-                  required
-                />
-                <UploadBlock
-                  docType="alternate_id"
-                  preview={profile?.alternate_id_url ?? null}
-                />
-              </div>
-              {showValidationErrors && missingRequiredFields.length > 0 ? (
-                <p className="mt-1 text-xs font-bold text-destructive">
-                  Missing: {missingRequiredFields.join(", ")}
-                </p>
-              ) : null}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <OtpVerificationDialog
         open={otpDialogOpen}
         onOpenChange={setOtpDialogOpen}
-        phone={phone.trim().replace(/\D/g, "")}
+        phone={phone}
         otpCode={otpCode}
         onOtpChange={setOtpCode}
-        onVerify={handleVerifyOtp}
-        onResend={handleSendOtp}
-        sendingOtp={sendingOtp}
-        verifyingOtp={verifyingOtp}
-        otpSent={otpSent}
+        onVerify={verifyOtp}
+        onResend={sendOtp}
+        sendingOtp={busy === "send"}
+        verifyingOtp={busy === "verify"}
+        otpSent={otpRequest?.phone === phone}
       />
     </div>
   );

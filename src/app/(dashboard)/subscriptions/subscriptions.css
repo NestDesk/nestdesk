@@ -1,8 +1,6 @@
+@import "../../../components/subscriptions/plan-picker.css";
+
 .subscription-hub {
-  --plan-gap: clamp(.875rem, 1.6cqw, 1.4rem);
-  --plan-pad: clamp(1rem, 2.05cqw, 1.75rem);
-  --plan-line: 1px solid hsl(var(--border));
-  --plan-muted: hsl(var(--muted-foreground));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.5rem, 2.7cqw, 2.25rem);
@@ -10,16 +8,10 @@
   padding-bottom: 1.5rem;
   max-width: 80rem;
 }
-.subscription-overview, .tier-grid, .usage-stats {
+.subscription-overview, .usage-stats {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: var(--plan-gap);
-}
-.subscription-hub :is(.usage-panel, .tier-card, .institution-offer, .billing-panel) {
-  background: hsl(var(--card));
-  border: var(--plan-line);
-  border-radius: 1.15rem;
-  box-shadow: var(--shadow-soft);
 }
 .membership-pass, .usage-panel {
   padding: var(--plan-pad);
@@ -50,8 +42,7 @@
 }
 .membership-eyebrow { font-size: .81rem; font-weight: 520; color: #c3e6dd; }
 .membership-title, .membership-meta, .membership-meta > span, .membership-title span,
-.usage-stats p, .billing-link, .plan-cycle, .plan-cycle button, .tier-limits li, .included-benefits li,
-.tier-recommended, .tier-savings > *, .checkout-note, .plan-expiry, .billing-record summary strong {
+.usage-stats p, .billing-link, .plan-expiry, .billing-record summary strong {
   display: flex;
   align-items: center;
   gap: .45rem;
@@ -79,142 +70,8 @@
 .usage-stats .progress-line span { animation-duration: .65s; }
 .usage-stats [data-full=true] .progress-line span { background: #e7a141; }
 .plan-expiry { grid-column: 1/-1; padding: .85rem 1rem; border-radius: .9rem; color: hsl(var(--warning)); background: hsl(var(--warning) / .075); font-size: .85rem; }
-.plan-expiry svg, .checkout-note svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.plan-expiry svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 
-.plan-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--plan-gap); }
-.plan-heading, .billing-header, .institution-offer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.plan-heading { margin-bottom: .65rem; }
-.plan-heading h2 { font-size: clamp(1.4rem, 2.25cqw, 1.8rem); font-weight: 630; line-height: 1.25; letter-spacing: -.047em; }
-.plan-heading p, .institution-offer p:not(.text-primary) { color: var(--plan-muted); font-size: .86rem; margin-top: .3rem; line-height: 1.5; }
-.plan-cycle {
-  flex-shrink: 0;
-  gap: .2rem;
-  border: var(--plan-line);
-  border-radius: 2.5rem;
-  background: hsl(var(--muted));
-  padding: .26rem;
-}
-.plan-cycle button {
-  justify-content: center;
-  font-size: .84rem;
-  font-weight: 540;
-  color: var(--plan-muted);
-  border-radius: 2rem;
-  padding: .3rem 1.05rem;
-  min-height: 2.25rem;
-  position: relative;
-  isolation: isolate;
-}
-.plan-cycle button:hover, .plan-cycle button[aria-pressed=true] { color: hsl(var(--foreground)); }
-.cycle-indicator, .billing-panel button[aria-pressed=true] {
-  border-radius: inherit;
-  background: hsl(var(--card));
-  box-shadow: 0 0 0 1px #11112008, 0 1px 5px #1111201f;
-}
-.cycle-indicator { position: absolute; inset: 0; z-index: -1; }
-.yearly-discount {
-  border-radius: 1rem;
-  font-size: .695rem;
-  font-weight: 630;
-  color: hsl(var(--primary));
-  background: hsl(var(--primary) / .11);
-  padding: .15rem .45rem;
-}
-.tier-grid { grid-template-columns: repeat(auto-fit,minmax(0,1fr)); }
-.tier-card {
-  container: tier / inline-size;
-  --wall: #94dcca;
-  --shade: #328d7e;
-  --glass: #20645f;
-  --balcony: #62b6a0;
-  --sky: #c7ecdc;
-  --wash: 162 75% 49%;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  padding: var(--plan-pad) var(--plan-pad) .85rem;
-  animation: nd-enter .4s var(--ease-out) backwards;
-  transition: translate .22s var(--ease-out), box-shadow .22s var(--ease-out);
-}
-.tier-card[data-tier=micro] {
-  --wall: #b6c9f1;
-  --shade: #647fab;
-  --glass: #345380;
-  --balcony: #89a6df;
-  --sky: #d6e5ff;
-  --wash: 223 92% 69%;
-  animation-delay: 55ms;
-}
-.tier-card[data-tier=pro] {
-  --wall: #efbe91;
-  --shade: #b57152;
-  --glass: #695057;
-  --balcony: #d59168;
-  --sky: #ffe6bf;
-  --wash: 32 100% 60%;
-  animation-delay: 110ms;
-}
-.subscription-hub .tier-card {
-  background: radial-gradient(ellipse 100% 56% at top right, hsl(var(--wash) / .15), transparent), hsl(var(--card));
-}
-.subscription-hub .tier-card[data-recommended=true] {
-  border-color: hsl(var(--brand));
-  box-shadow: 0 0 0 1px hsl(var(--brand)), 0 7px 24px -12px hsl(var(--brand) / .35);
-}
-.tier-recommended {
-  position: absolute;
-  top: 0;
-  left: var(--plan-pad);
-  transform: translateY(-50%);
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  border-radius: 1.5rem;
-  padding: .25rem .7rem;
-  font-size: .715rem;
-  font-weight: 570;
-  line-height: 1.45;
-  gap: .33rem;
-}
-.tier-recommended svg { width: .78rem; height: .78rem; }
-.tier-heading { position: relative; isolation: isolate; }
-.tier-heading h3 { font-size: 1.25rem; font-weight: 620; letter-spacing: -.04em; max-width: 60%; }
-.tier-art {
-  position: absolute;
-  top: -.55rem;
-  right: -.7rem;
-  width: min(46%,9.8rem);
-  height: auto;
-  z-index: -1;
-  transition: transform .42s var(--ease-out);
-}
-.tier-rate { display: flex; align-items: baseline; gap: .24rem; margin-top: .8rem; font-size: .85rem; color: var(--plan-muted); animation: nd-enter .23s var(--ease-out); }
-.tier-rate strong { font-size: clamp(1.75rem, 11cqw, 2.4rem); color: hsl(var(--foreground)); font-weight: 640; letter-spacing: -.057em; line-height: 1.15; }
-.tier-term { color: var(--plan-muted); font-size: .775rem; margin-top: .22rem; }
-.tier-limits { display: grid; gap: .7rem; padding-block: 1rem 1.2rem; margin-block: 1rem 0; border-top: var(--plan-line); font-size: .875rem; }
-.tier-limits li { gap: .62rem; }
-.tier-limits svg { width: 1rem; height: 1rem; color: var(--plan-muted); stroke-width: 1.75; }
-.tier-limits b { font-weight: 590; }
-.tier-button { font-weight: 570; border-radius: .75rem; min-height: 2.72rem; height: auto; white-space: normal; }
-.tier-card .tier-button:disabled { color: var(--plan-muted); background: hsl(var(--muted)); border-color: transparent; box-shadow: none; opacity: 1; }
-.tier-savings > * { justify-content: center; width: 100%; min-height: 2.1rem; margin: .35rem auto -.4rem; font-size: .76rem; gap: .33rem; font-weight: 500; color: hsl(var(--primary)); }
-.tier-savings svg { width: .84rem; height: .84rem; flex-shrink: 0; }
-.tier-savings button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.included-benefits { padding: .5rem 0; text-align: center; }
-.included-benefits h3 { font-size: .875rem; font-weight: 590; }
-.included-benefits ul { display: flex; justify-content: center; flex-wrap: wrap; gap: .55rem clamp(.8rem, 2.4cqw, 2rem); margin-top: .7rem; }
-.included-benefits li { font-size: .8rem; color: var(--plan-muted); gap: .35rem; }
-.included-benefits svg { width: .9rem; height: .9rem; color: hsl(var(--primary)); stroke-width: 2.4; }
-.institution-offer { padding: 1.1rem var(--plan-pad); }
-.institution-offer > svg { width: 2.9rem; height: 2.9rem; border-radius: .85rem; padding: .7rem; color: hsl(var(--primary)); background: hsl(var(--accent)); flex-shrink: 0; }
-.institution-offer h3 { font-size: 1rem; font-weight: 600; letter-spacing: -.03em; }
-.institution-offer p:not(.text-primary) { font-size: .815rem; margin-top: .12rem; }
-.assigned-offer { margin-bottom: .75rem; }
-.checkout-note { justify-content: center; color: var(--plan-muted); font-size: .77rem; }
 .billing-panel { padding-inline: var(--plan-pad); scroll-margin-top: 1rem; }
 .billing-panel:focus { outline: none; }
 .billing-header { padding-block: 1rem; }
@@ -240,34 +97,11 @@
 .billing-record p, .billing-record summary span { font-size: .8rem; color: var(--plan-muted); line-height: 1.65; }
 .billing-record > button { justify-self: end; }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .subscription-hub .tier-card:hover { translate: 0 -3px; box-shadow: 0 12px 32px -19px hsl(var(--foreground) / .27); }
-  .subscription-hub .tier-card[data-recommended=true]:hover { box-shadow: 0 0 0 1px hsl(var(--brand)), 0 12px 34px -14px hsl(var(--brand) / .36); }
-  .tier-card:hover .tier-art { transform: translateY(-3px) scale(1.035); }
-}
 @container workspace (max-width: 58rem) {
-  .tier-art { width: min(43%, 7rem); }
-  .tier-rate strong { font-size: 1.65rem; }
-  .tier-savings > * { font-size: .71rem; }
-  .tier-button { padding-inline: .48rem; font-size: .815rem; }
   .membership-meta { gap: .4rem .9rem; }
 }
 @container workspace (max-width: 44rem) {
-  .subscription-overview, .tier-grid { grid-template-columns: minmax(0,1fr); }
-  .plan-heading, .billing-header { align-items: stretch; flex-direction: column; gap: .9rem; }
-  .plan-cycle { align-self: flex-start; }
-  .tier-grid { gap: 1.5rem; }
-  .tier-card[data-recommended=true] { order: -1; }
-  .tier-card { padding: 1.35rem; padding-bottom: 1rem; }
-  .tier-art { width: min(42%, 8.25rem); }
-  .tier-rate strong { font-size: 2rem; }
-  .tier-limits { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; font-size: .83rem; }
-  .tier-savings > * { font-size: .76rem; }
-  .tier-button { width: 100%; font-size: .875rem; }
-  .institution-offer { flex-wrap: wrap; gap: .85rem; }
-  .institution-offer button { flex-basis: 100%; }
-  .included-benefits { text-align: left; }
-  .included-benefits ul { justify-content: start; }
+  .subscription-overview { grid-template-columns: minmax(0,1fr); }
   .billing-record { grid-template-columns: auto minmax(0,1fr) auto; gap: .65rem; }
   .billing-record > button { grid-column: 2/-1; justify-self: start; }
 }
@@ -282,22 +116,6 @@
   .usage-panel { gap: .65rem; }
   .usage-quantity { margin: 0 0 .3rem; }
   .usage-quantity span { font-size: 1.35rem; }
-  .plan-heading { gap: .68rem; }
-  .plan-cycle { align-self: stretch; }
-  .plan-cycle button { flex: 1 1 auto; padding-inline: .45rem; }
-  .plan-cycle button:last-child { flex-grow: 1.25; }
   .usage-stats { gap: 1rem; }
-  .tier-card { padding-inline: 1.1rem; }
-  .tier-limits { display: flex; gap: .5rem 1.2rem; padding-block: .85rem 1rem; margin-top: .85rem; }
-  .included-benefits ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .included-benefits svg { flex-shrink: 0; }
-  .assigned-offer > div:first-of-type { min-width: 70%; }
-  .checkout-note { align-items: start; }
   .billing-panel .plan-cycle button { padding-inline: .4rem; }
-}
-@container tier (max-width: 16rem) {
-  .tier-rate strong { font-size: clamp(1.4rem, 11.5cqw, 1.65rem); }
-  .tier-art { width: 41%; right: -.55rem; top: -.4rem; }
-  .tier-rate { font-size: .76rem; }
-  .tier-savings > * { font-size: .71rem; }
 }

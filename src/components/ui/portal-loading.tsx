@@ -17,8 +17,9 @@ function MetricSkeleton() {
 export function PortalLoading({ layout = "list" }: { layout?: Layout }) {
   return (
     <div role="status" aria-label="Loading content" className="space-y-4">
-      {layout === "dashboard" ? (
+      {layout === "dashboard" || layout === "resident" ? (
         <>
+          {layout === "resident" && <Skeleton className="h-8 w-52" />}
           <div className="collection-statement">
             <Skeleton className="h-44 rounded-2xl" />
             <div className="cash-flow">
@@ -32,20 +33,6 @@ export function PortalLoading({ layout = "list" }: { layout?: Layout }) {
             <Skeleton className="h-64 rounded-2xl" />
           </div>
           <Skeleton className="h-20 rounded-2xl" />
-        </>
-      ) : layout === "resident" ? (
-        <>
-          <Skeleton className="h-14 w-3/4" />
-          <div className="stay-columns">
-            <div>
-              <Skeleton className="h-64 rounded-2xl" />
-              <Skeleton className="h-40 rounded-2xl" />
-            </div>
-            <div>
-              <Skeleton className="h-72 rounded-2xl" />
-              <Skeleton className="h-48 rounded-2xl" />
-            </div>
-          </div>
         </>
       ) : layout === "properties" ? (
         <>

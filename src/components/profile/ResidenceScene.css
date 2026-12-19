@@ -1,0 +1,10 @@
+.residence-scene {
+  --wall: color-mix(in srgb, hsl(var(--brand)) 6%, hsl(var(--card)));
+  --shade: color-mix(in srgb, hsl(var(--brand)) 22%, hsl(var(--card)));
+  --glass: color-mix(in srgb, hsl(var(--brand)) 46%, hsl(var(--card)));
+  --leaf: color-mix(in srgb, hsl(var(--brand)) 33%, hsl(var(--card)));
+  --sun: #f7d492;
+  color: hsl(var(--primary) / .76);
+  pointer-events: none;
+}
+.dark .residence-scene { --sun: #826433; opacity: .78; }

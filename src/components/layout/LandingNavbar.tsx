@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { getPortalAccount } from "../../lib/portal-account";
 import { getAuthenticatedUser } from "../../lib/supabase/server";
 import { Button } from "../ui/button";
-import { LandingAccountMenu, type LandingAccountUser } from "./LandingAccountMenu";
+import { LandingAccountMenu } from "./LandingAccountMenu";
 import { LandingMobileNav } from "./LandingMobileNav";
 import { Navbar, NavbarLogo } from "./Navbar";
 import { ThemeToggle } from "./ThemeToggle";
@@ -17,16 +18,7 @@ const navLinks = [
 
 export async function LandingNavbar() {
   const user = await getAuthenticatedUser();
-  const account: LandingAccountUser | null = user
-    ? {
-        fullName:
-          (user.user_metadata?.full_name as string | undefined)?.trim() ||
-          user.email?.split("@")[0] ||
-          "Owner",
-        email: user.email ?? "",
-        avatarUrl: (user.user_metadata?.avatar_url as string | undefined)?.trim() || null,
-      }
-    : null;
+  const account = user ? getPortalAccount(user, "NestDesk user") : null;
 
   return (
     <Navbar
@@ -46,9 +38,7 @@ export async function LandingNavbar() {
         <>
           <ThemeToggle />
           {account ? (
-            <div className="hidden sm:block">
-              <LandingAccountMenu user={account} />
-            </div>
+            <LandingAccountMenu user={account} />
           ) : (
             <Button asChild variant="outline" className="h-10 rounded-lg border-border px-4">
               <Link href="/login">

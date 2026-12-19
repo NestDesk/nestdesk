@@ -1,16 +1,14 @@
 "use client";
 
-import { PortalLoading } from "../../../../components/ui/portal-loading";
+import { useState } from "react";
+import { ArrowUpDown, CalendarDays, Megaphone } from "lucide-react";
+import { DirectorySelect, DirectoryToolbar } from "../../../../components/ui/DirectoryToolbar";
+import { ListPagination } from "../../../../components/ui/list-pagination";
+import { ListCard } from "../../../../components/ui/motion";
+import { formatDateInIndia, toIndianDate } from "../../../../lib/date";
+import { DirectorySummary, EmptyDirectory, TenantResource } from "../TenantResource";
 
-import { AnimatePresence, ListCard } from "../../../../components/ui/motion";
-
-import { useEffect, useState } from "react";
-import { Bell, CalendarDays, Megaphone } from "lucide-react";
-import { toast } from "sonner";
-import { formatDateInIndia } from "../../../../lib/date";
-import { Card, CardContent } from "../../../../components/ui/card";
-
-type TenantNotice = {
+type Notice = {
   id: string;
   title: string;
   body: string;
@@ -18,118 +16,90 @@ type TenantNotice = {
   created_at: string;
 };
 
-function formatDate(iso: string) {
-  return formatDateInIndia(iso, {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
+const pageSize = 10;
+const defaults = { search: "", month: "", sort: "newest" };
+
+function NoticeBoard({ notices, inactive }: { notices: Notice[]; inactive?: boolean }) {
+  const [filters, setFilters] = useState(defaults);
+  const [page, setPage] = useState(1);
+
+  if (inactive || !notices.length) return (
+    <EmptyDirectory icon={Megaphone} title={inactive ? "Notices unavailable" : "No notices yet"}>
+      {inactive ? "Property notices are available during an active stay." : "Announcements will appear here when your property owner publishes them."}
+    </EmptyDirectory>
+  );
+
+  const records = notices.map((notice) => {
+    const date = notice.published_at ?? notice.created_at;
+    return { ...notice, date, month: toIndianDate(date)?.slice(0, 7) };
   });
+  const months = Array.from(new Set(records.map((row) => row.month))).sort().reverse();
+  const term = filters.search.trim().toLowerCase();
+  const changed = Number(!!filters.month) + Number(filters.sort !== defaults.sort);
+  const matches = records.filter((row) =>
+    (!filters.month || row.month === filters.month) &&
+    (!term || [row.title, row.body].some((text) => text.toLowerCase().includes(term))),
+  );
+  if (filters.sort === "oldest") matches.reverse();
+  const start = (page - 1) * pageSize;
+
+  function update(changes: Partial<typeof defaults>) {
+    setFilters({ ...filters, ...changes });
+    setPage(1);
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      <DirectorySummary noun="notice" visible={matches.length} total={records.length}
+        reset={changed || filters.search ? () => update(defaults) : undefined} />
+      <DirectoryToolbar id="notice-search" label="Property notices" placeholder="Search notices"
+        hint="Search titles and messages." searchQuery={filters.search}
+        onSearchChange={(search) => update({ search })} changedSettings={changed}>
+        <DirectorySelect label="Published" icon={CalendarDays} value={filters.month} onChange={(month) => update({ month })}>
+          <option value="">All months</option>
+          {months.map((month) => month && (
+            <option key={month} value={month}>
+              {formatDateInIndia(month + "-01", { month: "long", year: "numeric" })}
+            </option>
+          ))}
+        </DirectorySelect>
+        <DirectorySelect label="Sort by" icon={ArrowUpDown} value={filters.sort} onChange={(sort) => update({ sort })}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </DirectorySelect>
+      </DirectoryToolbar>
+
+      {!matches.length && (
+        <EmptyDirectory icon={Megaphone} title="No matching notices">
+          Try another search or reset the filters.
+        </EmptyDirectory>
+      )}
+      {matches.slice(start, start + pageSize).map((notice, index) => (
+        <ListCard index={index} key={notice.id} className="rounded-xl p-4 sm:p-5">
+          <article>
+            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+              <h2 className="text-[15px] font-semibold tracking-tight">{notice.title}</h2>
+              <time dateTime={notice.date} className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <CalendarDays className="size-3.5" /> {formatDateInIndia(notice.date)}
+              </time>
+            </header>
+            <p className="mt-2 max-w-[85ch] whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{notice.body}</p>
+          </article>
+        </ListCard>
+      ))}
+      <ListPagination page={page} total={matches.length} pageSize={pageSize} label="Notice pages"
+        onPageChange={(next) => {
+          setPage(next);
+          document.getElementById("notice-search")?.closest("main")?.scrollTo({ top: 0 });
+        }} />
+    </div>
+  );
 }
 
 export default function TenantNoticesPage() {
-  const [notices, setNotices] = useState<TenantNotice[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [inactive, setInactive] = useState(false);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch("/api/tenant/notices", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) {
-          toast.error(json.error ?? "Could not load notices.");
-          return;
-        }
-        if (json.inactive) {
-          setInactive(true);
-          return;
-        }
-        setNotices((json.notices ?? []) as TenantNotice[]);
-      } catch {
-        toast.error("Network error. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    load().catch(() => {
-      // handled above
-    });
-  }, []);
-
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-          <Megaphone className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Notices
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Announcements and updates from your property.
-          </p>
-        </div>
-      </div>
-
-      {loading ? (
-        <PortalLoading layout="notices" />
-      ) : inactive ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <Bell className="h-8 w-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium text-foreground">
-            Account not yet active
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Notices will appear here once your tenancy is approved.
-          </p>
-        </div>
-      ) : notices.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <Bell className="h-8 w-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium text-foreground">No notices yet</p>
-          <p className="text-xs text-muted-foreground">
-            Notices posted by your property owner will appear here.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <AnimatePresence>
-          {notices.map((n, index) => (
-            <ListCard
-                index={index}
-                key={n.id}
-              className="group rounded-2xl border border-border/70 bg-card/70 transition-shadow hover:shadow-sm"
-            >
-              <CardContent className="p-5">
-                <div className="flex items-start gap-3">
-                  {/* Icon bubble */}
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                    <Bell className="h-4 w-4" />
-                  </div>
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-foreground">
-                        {n.title}
-                      </h3>
-                      <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <CalendarDays className="h-3 w-3" />
-                        {formatDate(n.published_at ?? n.created_at)}
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                      {n.body}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </ListCard>
-          ))}
-          </AnimatePresence>
-        </div>
-      )}
-    </div>
+    <TenantResource<{ notices: Notice[]; inactive?: boolean }> resource="notices" label="property notices">
+      {(data) => <NoticeBoard {...data} />}
+    </TenantResource>
   );
 }

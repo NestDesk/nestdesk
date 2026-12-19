@@ -1,5 +1,1 @@
-import { PortalLoading } from "../../../components/ui/portal-loading";
-
-export default function Loading() {
-  return <PortalLoading layout="form" />;
-}
+export { default } from "../../../components/profile/ProfileLoading";

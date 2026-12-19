@@ -1,0 +1,98 @@
+.tenant-invite-aside {
+  max-width: 19rem;
+  overflow-wrap: anywhere;
+}
+
+.tenant-invite-property {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin-top: .75rem;
+  font-size: .82rem;
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+.tenant-invite-property svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: .1rem;
+  color: hsl(var(--primary));
+}
+.tenant-invite-property strong { display: block; font-weight: 600; color: hsl(var(--foreground)); }
+.tenant-invite-property span { font-size: .77rem; }
+
+.tenant-signup-steps, .tenant-signup-steps li, .tenant-signup-steps li span {
+  display: flex;
+  align-items: center;
+}
+.tenant-signup-steps {
+  gap: .6rem;
+  scroll-margin-block: 1.5rem;
+  outline: none;
+}
+.tenant-signup-steps li {
+  gap: .4rem;
+  font-size: .8rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.tenant-signup-steps li:not(:last-child) { flex: 1; }
+.tenant-signup-steps li:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: .2rem;
+  background: hsl(var(--border));
+}
+.tenant-signup-steps li span {
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  background: hsl(var(--muted));
+  font-size: .75rem;
+  font-weight: 600;
+}
+.tenant-signup-steps li[aria-current] { color: hsl(var(--primary)); font-weight: 600; }
+.tenant-signup-steps li[aria-current] span { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.tenant-signup-steps li[data-complete=true] span { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.tenant-signup-steps li[data-complete=true]::after { background: hsl(var(--primary) / .45); }
+.tenant-signup-steps svg { width: .9rem; height: .9rem; }
+
+.tenant-signup-pair {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: .75rem;
+}
+.tenant-signup :is(.account-field,fieldset,select) { min-width: 0; }
+.tenant-signup select {
+  width: 100%;
+  height: 2.75rem;
+  padding-inline: .6rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: .5rem;
+  font-size: .875rem;
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-soft);
+}
+.tenant-signup-photos legend { margin-bottom: .65rem; font-size: .8rem; color: hsl(var(--muted-foreground)); }
+.tenant-signup-photos > div > div:last-child { grid-column: 1/-1; }
+.tenant-signup-photos .upload-dropzone { border-radius: .75rem; padding: .25rem; }
+.tenant-signup-photos .upload-dropzone > div { height: 6.2rem; border: none; gap: .2rem; }
+.tenant-signup-photos .upload-dropzone img { object-fit: contain; }
+.tenant-signup-photos .upload-dropzone .size-5 { width: 1rem; height: 1rem; }
+.tenant-signup-photos .upload-dropzone .h-10 { height: 2rem; width: 2rem; }
+.tenant-signup-photos .upload-dropzone p { font-size: .75rem; }
+.tenant-signup-photos .upload-dropzone p + p { font-size: .68rem; }
+.tenant-signup-photos > div > div:last-child .upload-dropzone > div:not(:has(img)) { height: 3.3rem; flex-direction: row; gap: .6rem; text-align: left; }
+.tenant-signup-photos:disabled .upload-dropzone { opacity: .7; cursor: progress; }
+
+@media (max-width: 430px) {
+  .tenant-signup-pair { grid-template-columns: minmax(0, 1fr); }
+  .tenant-signup-steps, .tenant-signup-steps li { gap: .3rem; }
+  .tenant-signup-steps li { font-size: .74rem; }
+  .tenant-signup-steps li span { height: 1.3rem; width: 1.3rem; font-size: .7rem; }
+  .tenant-signup-steps li:not(:last-child)::after { margin-left: 0; }
+  .tenant-signup-photos .upload-dropzone p + p { display: none; }
+}

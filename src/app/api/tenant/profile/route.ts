@@ -97,7 +97,7 @@ export async function GET() {
   const { data: tenant } = await admin
     .from("tenants")
     .select(
-      "id, full_name, email, phone, phone_verified, phone_verified_at, status, occupation_type, institution_name, govt_id_type, govt_id_last4, govt_id_front_path, govt_id_back_path, aadhar_last4, profile_photo_path, alternate_id_path, first_activated_at, hostels(name, address, city, state, pincode, property_type)",
+      "id, full_name, email, phone, phone_verified, phone_verified_at, status, occupation_type, institution_name, govt_id_type, govt_id_last4, govt_id_front_path, govt_id_back_path, aadhar_last4, profile_photo_path, alternate_id_path, first_activated_at, join_date, move_out_date, rooms(room_number), hostels(name, address, city, state, pincode, property_type)",
     )
     .eq("auth_user_id", user.id)
     .maybeSingle();
@@ -106,15 +106,8 @@ export async function GET() {
     return NextResponse.json({ error: "Tenant not found." }, { status: 404 });
   }
 
-  // @ts-expect-error supabase nested select type
-  const hostel = tenant.hostels as {
-    name: string;
-    address: string;
-    city: string;
-    state: string;
-    pincode: string;
-    property_type: string;
-  } | null;
+  const hostel = Array.isArray(tenant.hostels) ? tenant.hostels[0] : tenant.hostels;
+  const room = Array.isArray(tenant.rooms) ? tenant.rooms[0] : tenant.rooms;
 
   const completion = getTenantProfileCompletion(tenant);
 
@@ -166,6 +159,9 @@ export async function GET() {
       govt_id_back_url: govtBackUrl,
       alternate_id_url: alternateIdUrl,
       first_activated_at: tenant.first_activated_at,
+      join_date: tenant.join_date,
+      move_out_date: tenant.move_out_date,
+      room_number: room?.room_number ?? null,
       hostel_name: hostel?.name ?? null,
       hostel_address: hostel?.address ?? null,
       hostel_city: hostel?.city ?? null,

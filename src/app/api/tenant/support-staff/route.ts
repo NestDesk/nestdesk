@@ -26,12 +26,15 @@ export async function GET() {
   if (!hostel)
     return NextResponse.json({ error: "Property not found." }, { status: 403 });
 
-  const { data: staff } = await admin
+  const { data: staff, error: staffError } = await admin
     .from("support_staff")
     .select("id, name, phone, designation")
     .eq("owner_id", hostel.owner_id)
     .or(`hostel_id.eq.${tenant.hostel_id},hostel_id.is.null`)
     .order("created_at", { ascending: true });
 
+  if (staffError) {
+    return NextResponse.json({ error: "Could not load support contacts." }, { status: 500 });
+  }
   return NextResponse.json(staff ?? []);
 }

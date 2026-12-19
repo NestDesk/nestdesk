@@ -1,88 +1,38 @@
-import { CheckCircle2, XCircle } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { CheckCircle2, Circle } from "lucide-react";
 
 export interface StrengthRule {
   label: string;
   test: (value: string) => boolean;
 }
 
-interface PasswordStrengthProps {
+export function PasswordStrength({ password, rules, filledClassByScore }: {
   password: string;
   rules: StrengthRule[];
   filledClassByScore: string[];
-  emptyClassName?: string;
-  showStrengthLabel?: boolean;
-  strengthLabels?: string[];
-  getStrengthLabelClassName?: (passedRules: number) => string;
-  validIconClassName?: string;
-  invalidIconClassName?: string;
-}
-
-export function PasswordStrength({
-  password,
-  rules,
-  filledClassByScore,
-  emptyClassName = "bg-muted/30",
-  showStrengthLabel = false,
-  strengthLabels,
-  getStrengthLabelClassName,
-  validIconClassName = "text-success",
-  invalidIconClassName = "text-muted-foreground",
-}: PasswordStrengthProps) {
-  if (!password) return null;
-
-  const passedRules = rules.filter((rule) => rule.test(password)).length;
-  const strengthLabel = strengthLabels?.[passedRules] ?? "";
-
+}) {
+  const passed = rules.filter((rule) => rule.test(password)).length;
   return (
-    <div className="mt-2 space-y-2">
-      <div className="flex gap-1">
-        {rules.map((_, index) => (
-          <div
-            key={index}
-            className={cn(
-              "h-1 flex-1 rounded-full transition-all duration-300",
-              index < passedRules
-                ? filledClassByScore[passedRules] ?? filledClassByScore[filledClassByScore.length - 1]
-                : emptyClassName,
-            )}
-          />
+    <>
+      <div className="flex gap-1" role="progressbar" aria-label="Password requirements met"
+        aria-valuemin={0} aria-valuemax={rules.length} aria-valuenow={passed}>
+        {rules.map((rule, index) => (
+          <span key={rule.label}
+            className={`h-1 flex-1 rounded-full transition-colors ${index < passed ? filledClassByScore[passed] : "bg-border"}`} />
         ))}
       </div>
-
-      {showStrengthLabel && passedRules > 0 && strengthLabel ? (
-        <p
-          className={cn(
-            "text-xs font-medium",
-            getStrengthLabelClassName?.(passedRules),
-          )}
-        >
-          {strengthLabel}
-        </p>
-      ) : null}
-
-      <ul className="space-y-1">
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Password requirements">
         {rules.map((rule) => {
-          const isValid = rule.test(password);
+          const valid = rule.test(password);
+          const Icon = valid ? CheckCircle2 : Circle;
           return (
-            <li key={rule.label} className="flex items-center gap-1.5 text-xs">
-              {isValid ? (
-                <CheckCircle2 className={cn("h-3.5 w-3.5", validIconClassName)} />
-              ) : (
-                <XCircle className={cn("h-3.5 w-3.5", invalidIconClassName)} />
-              )}
-              <span
-                className={cn(
-                  "text-muted-foreground",
-                  isValid && "text-muted-foreground",
-                )}
-              >
-                {rule.label}
-              </span>
+            <li key={rule.label} className={`flex items-center gap-1 ${valid ? "text-success" : "text-muted-foreground"}`}>
+              <Icon className="size-3" aria-hidden="true" />
+              <span className="sr-only">{valid ? "Met: " : "Required: "}</span>
+              {rule.label}
             </li>
           );
         })}
       </ul>
-    </div>
+    </>
   );
 }

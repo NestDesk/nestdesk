@@ -403,7 +403,7 @@ export const getOwnerAccount = cache(async (userId: string) => {
   const admin = createAdminClient();
   const { data: owner } = await admin
     .from("owners")
-    .select("id, plan, onboarding_completed, phone_verified")
+    .select("id, full_name, plan, onboarding_completed, phone_verified")
     .eq("user_id", userId)
     .maybeSingle();
   return owner;
