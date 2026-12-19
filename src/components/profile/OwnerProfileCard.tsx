@@ -30,8 +30,8 @@ export function OwnerProfileCard({ initial, displayValues }: OwnerProfileCardPro
   const [editing, setEditing] = useState(false);
 
   return (
-    <Card className="overflow-hidden rounded-3xl border-border/70 bg-gradient-to-br from-background via-background to-primary/5 shadow-sm lg:col-span-2">
-      <div className="border-b border-border/60 bg-gradient-to-r from-primary/8 via-transparent to-emerald-500/8 p-5">
+    <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-sm lg:col-span-2">
+      <div className="border-b border-border/60 bg-muted/50 p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-[0.24em] text-primary/80">Owner Portal</p>

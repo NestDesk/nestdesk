@@ -1,10 +1,13 @@
 ﻿"use client";
 
+import { Expansion } from "../ui/motion";
+
 import { useEffect, useState } from "react";
 import { BedDouble, Building2, ChevronDown, Wrench } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { Card, CardTitle } from "../ui/card";
 import { cn } from "../../lib/utils";
+import { getRoomOccupancyState } from "../../lib/room-occupancy";
 
 type RoomStatus =
   | "vacant"
@@ -13,13 +16,6 @@ type RoomStatus =
   | "maintenance"
   | "inactive";
 type TenantStatus = "pending" | "active" | "moved_out" | "rejected";
-
-type RoomOccupancyState =
-  | "occupied_full"
-  | "occupied_partial"
-  | "vacant"
-  | "inactive"
-  | "maintenance";
 
 export type OccupancyTenant = {
   id: string;
@@ -59,18 +55,6 @@ export type OccupancyProperty = {
   vacantBeds: number;
   floors: OccupancyFloor[];
 };
-
-function getRoomOccupancyState(
-  status: RoomStatus,
-  occupiedCount: number,
-  capacity: number,
-): RoomOccupancyState {
-  if (status === "inactive") return "inactive";
-  if (status === "maintenance") return "maintenance";
-  if (occupiedCount <= 0) return "vacant";
-  if (occupiedCount >= capacity) return "occupied_full";
-  return "occupied_partial";
-}
 
 const STATE_STYLES = {
   occupied_full: {
@@ -122,8 +106,8 @@ function RoomCard({ room }: { room: OccupancyRoom }) {
   return (
     <div
       className={cn(
-        "relative w-[180px] shrink-0 overflow-hidden rounded-xl border-2 bg-card shadow-sm",
-        "transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_-8px_rgba(15,23,42,0.35)]",
+        "relative min-w-0 overflow-hidden rounded-xl border bg-card shadow-soft",
+        "transition-colors",
         styles.card,
         state === "inactive" && "opacity-55",
       )}
@@ -169,7 +153,7 @@ function RoomCard({ room }: { room: OccupancyRoom }) {
                 )}
               />
               {isOccupied ? (
-                <span className="truncate text-[11px] font-medium leading-none text-foreground">
+                <span className="min-w-0 break-words text-xs font-medium leading-snug text-foreground">
                   {tenant.full_name}
                 </span>
               ) : (
@@ -221,9 +205,9 @@ export function PropertyOccupancyAccordion({
         return (
           <Card
             key={property.id}
-            className="relative overflow-hidden rounded-2xl border-border/70 bg-gradient-to-br from-background via-background to-primary/[0.04] shadow-[0_12px_32px_-20px_rgba(15,23,42,0.4)]"
+            className="relative overflow-hidden rounded-2xl border-border/70 bg-card shadow-[0_12px_32px_-20px_rgba(15,23,42,0.4)]"
           >
-            <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-primary/8 blur-3xl" />
+
 
             {/* Property header — clickable */}
             <button
@@ -235,11 +219,11 @@ export function PropertyOccupancyAccordion({
                   [property.id]: !isExpanded,
                 }))
               }
-              className="relative w-full px-5 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+              className="relative w-full px-3 py-4 sm:px-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <CardTitle className="truncate text-base font-bold">
+                  <CardTitle className="break-words text-base font-semibold">
                     {property.name}
                   </CardTitle>
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -259,7 +243,7 @@ export function PropertyOccupancyAccordion({
                     </Badge>
                     <Badge
                       variant="outline"
-                      className="gap-1 border-primary/30 bg-primary/8 text-xs text-primary dark:text-blue-300"
+                      className="gap-1 border-primary/30 bg-primary/8 text-xs text-primary"
                     >
                       <BedDouble className="h-3 w-3" />
                       {property.occupiedBeds}/{property.totalBeds}
@@ -282,11 +266,16 @@ export function PropertyOccupancyAccordion({
                 </div>
               </div>
 
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground sm:hidden">
+                <span>{property.totalRooms} rooms</span>
+                <span>{property.occupiedBeds}/{property.totalBeds} beds</span>
+                <span>{property.isActive ? "Active" : "Inactive"}</span>
+              </div>
               {/* Occupancy progress */}
               <div className="mt-3 flex items-center gap-2.5">
-                <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700/50">
+                <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-primary via-blue-500 to-indigo-500 shadow-[0_2px_6px_rgba(99,102,241,0.4)]"
+                    className="h-full rounded-full bg-primary"
                     style={{ width: `${Math.min(occupancyPct, 100)}%` }}
                   />
                 </div>
@@ -300,8 +289,8 @@ export function PropertyOccupancyAccordion({
             </button>
 
             {/* Floor + room grid */}
-            {isExpanded && (
-              <div className="space-y-5 border-t border-border/50 px-5 pb-5 pt-4">
+            <Expansion open={isExpanded}>
+              <div className="space-y-5 border-t border-border/50 px-3 pb-4 pt-4 sm:px-5">
                 {property.floors.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
                     No floors configured yet for this property.
@@ -326,7 +315,7 @@ export function PropertyOccupancyAccordion({
                           No rooms on this floor yet.
                         </p>
                       ) : (
-                        <div className="flex flex-wrap gap-2.5 pb-1.5 pt-1.5">
+                        <div className="floor-rooms grid items-start gap-2.5 py-1.5">
                           {floor.rooms.map((room) => (
                             <RoomCard key={room.id} room={room} />
                           ))}
@@ -354,7 +343,7 @@ export function PropertyOccupancyAccordion({
                   ))}
                 </div>
               </div>
-            )}
+            </Expansion>
           </Card>
         );
       })}

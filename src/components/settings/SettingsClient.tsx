@@ -896,9 +896,9 @@ export function SettingsClient({ properties }: SettingsClientProps) {
         {/* Billing Details */}
         <AccordionItem
           value="billing"
-          className="rounded-2xl border border-border/70 bg-card/80 px-2 shadow-sm"
+          className="rounded-2xl border bg-card px-4 shadow-soft data-[state=open]:border-primary/40"
         >
-          <AccordionTrigger className="py-4 hover:no-underline [&>svg]:hidden">
+          <AccordionTrigger className="group py-4 hover:no-underline [&>svg]:hidden">
             <div className="flex w-full items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Receipt className="h-4 w-4" />
@@ -923,9 +923,9 @@ export function SettingsClient({ properties }: SettingsClientProps) {
         {/* Property Terms */}
         <AccordionItem
           value="terms"
-          className="rounded-2xl border border-border/70 bg-card/80 px-2 shadow-sm"
+          className="rounded-2xl border bg-card px-4 shadow-soft data-[state=open]:border-primary/40"
         >
-          <AccordionTrigger className="py-4 hover:no-underline [&>svg]:hidden">
+          <AccordionTrigger className="group py-4 hover:no-underline [&>svg]:hidden">
             <div className="flex w-full items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
                 <FileText className="h-4 w-4" />
@@ -950,9 +950,9 @@ export function SettingsClient({ properties }: SettingsClientProps) {
         {/* Support Staff */}
         <AccordionItem
           value="staff"
-          className="rounded-2xl border border-border/70 bg-card/80 px-2 shadow-sm"
+          className="rounded-2xl border bg-card px-4 shadow-soft data-[state=open]:border-primary/40"
         >
-          <AccordionTrigger className="py-4 hover:no-underline [&>svg]:hidden">
+          <AccordionTrigger className="group py-4 hover:no-underline [&>svg]:hidden">
             <div className="flex w-full items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
                 <Users className="h-4 w-4" />
@@ -979,7 +979,7 @@ export function SettingsClient({ properties }: SettingsClientProps) {
           value="properties"
           className="rounded-2xl border border-red-500/20 bg-red-500/5 px-2 shadow-sm"
         >
-          <AccordionTrigger className="py-4 hover:no-underline [&>svg]:hidden">
+          <AccordionTrigger className="group py-4 hover:no-underline [&>svg]:hidden">
             <div className="flex w-full items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-500/10 text-red-500">
                 <Building2 className="h-4 w-4" />

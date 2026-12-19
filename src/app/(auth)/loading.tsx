@@ -2,22 +2,18 @@ import { Skeleton } from "../../components/ui/skeleton";
 
 export default function AuthLoading() {
   return (
-    <div className="flex min-h-[calc(100vh-6rem)] items-center justify-center px-4 py-10">
-      <div className="w-full max-w-2xl space-y-6 rounded-3xl border border-border/70 bg-card/70 p-8 shadow-sm">
-        <div className="space-y-4">
-          <Skeleton className="h-4 w-28 rounded-full" />
-          <Skeleton className="h-8 w-72 rounded-2xl" />
-          <Skeleton className="h-4 w-full max-w-2xl rounded-full" />
+    <div role="status" aria-label="Loading account form" className="space-y-5 rounded-3xl p-5 sm:border sm:bg-card sm:p-8 sm:shadow-soft">
+      <Skeleton className="mx-auto size-11 rounded-xl" />
+      <Skeleton className="mx-auto h-8 w-48" />
+      <Skeleton className="mx-auto h-4 w-3/4" />
+      {[0, 1].map(i => (
+        <div key={i} className="space-y-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-11 rounded-xl" />
         </div>
-
-        <div className="space-y-4">
-          <Skeleton className="h-12 rounded-2xl" />
-          <Skeleton className="h-12 rounded-2xl" />
-          <Skeleton className="h-12 rounded-2xl" />
-        </div>
-
-        <Skeleton className="h-12 rounded-2xl" />
-      </div>
+      ))}
+      <Skeleton className="h-12 rounded-xl" />
+      <Skeleton className="mx-auto h-4 w-3/4" />
     </div>
   );
 }

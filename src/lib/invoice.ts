@@ -1,6 +1,17 @@
-export type InvoicePayment = {
+import { formatDateInIndia } from "./date";
+import { formatPlanLabel, getOrderBillingCycle, type OwnerPlan } from "./subscriptions";
+
+type PaymentDetails = {
   receipt_number?: string | null;
   paid_on: string;
+  amount: number;
+  status: string;
+  method?: string | null;
+  notes?: string | null;
+};
+
+export type InvoicePayment = PaymentDetails & {
+  kind?: "rent";
   hostel_name: string;
   hostel_address?: string | null;
   hostel_city?: string | null;
@@ -11,22 +22,50 @@ export type InvoicePayment = {
   hostel_pan_number?: string | null;
   tenant_name?: string | null;
   room_number?: string | null;
-  amount: number;
   month: string;
   billing_start?: string | null;
   billing_end?: string | null;
-  status: string;
-  method?: string | null;
-  notes?: string | null;
 };
 
-import { formatDateInIndia } from "./date";
+type SubscriptionInvoice = PaymentDetails & {
+  kind: "subscription";
+  planName: string;
+  cycle: "Monthly" | "Yearly";
+};
 
-function formatCurrency(value: number) {
+export function buildSubscriptionInvoice(order: {
+  plan: OwnerPlan;
+  receipt: string;
+  razorpay_order_id: string;
+  razorpay_payment_id: string | null;
+  amount_paise: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  notes: { billing_cycle?: string; purchased_plan_name?: string | null } | null;
+}): SubscriptionInvoice {
+  return {
+    kind: "subscription",
+    planName: order.notes?.purchased_plan_name?.trim() || formatPlanLabel(order.plan),
+    cycle: getOrderBillingCycle(order.notes) === "yearly" ? "Yearly" : "Monthly",
+    receipt_number: order.receipt || order.razorpay_order_id,
+    paid_on: order.updated_at || order.created_at,
+    amount: order.amount_paise / 100,
+    status: order.status,
+    method: "Razorpay",
+    notes: `Payment ID: ${order.razorpay_payment_id ?? "—"} · Order ID: ${order.razorpay_order_id}`,
+  };
+}
+
+function escapeText(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function formatCurrency(value: number, maximumFractionDigits = 0) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits,
   }).format(value);
 }
 
@@ -134,20 +173,26 @@ function renderGstOrPan(payment: InvoicePayment) {
   return `<div class="gst-row"><div class="meta-label">${gstOrPan.label}</div><div class="meta-value">${gstOrPan.value}</div></div>`;
 }
 
-export function invoiceHtml(payment: InvoicePayment) {
-  const billingPeriod = formatBillingPeriod(payment);
+export function invoiceHtml(payment: InvoicePayment | SubscriptionInvoice) {
+  const isSubscription = payment.kind === "subscription";
+  const billingPeriod = isSubscription ? payment.cycle : formatBillingPeriod(payment);
+  const heading = isSubscription ? "NestDesk Subscription" : payment.hostel_name;
+  const subheading = isSubscription ? escapeText(payment.planName) : renderPropertyAddress(payment);
+  const gstHtml = isSubscription ? "" : renderGstOrPan(payment);
+  const billedTo = isSubscription
+    ? '<div class="tenant-name">NestDesk</div>'
+    : `<div class="tenant-name">${payment.tenant_name ?? "Tenant"}</div>
+       <div class="tenant-sub">${payment.room_number ? `Room ${payment.room_number} · ` : ""}${payment.hostel_name}</div>`;
   const methodLabel = payment.method ? payment.method : "—";
   const statusLabel =
     payment.status.charAt(0).toUpperCase() + payment.status.slice(1);
-  const propertyAddressHtml = renderPropertyAddress(payment);
-  const gstHtml = renderGstOrPan(payment);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Invoice ${payment.receipt_number ?? ""}</title>
+  <title>Invoice ${escapeText(payment.receipt_number ?? "")}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; padding: 28px 28px; max-width: 640px; margin: 0 auto; background: #fff; }
@@ -179,13 +224,13 @@ export function invoiceHtml(payment: InvoicePayment) {
 <body>
   <div class="header">
     <div>
-      <div class="property">${payment.hostel_name}</div>
-      <div class="property-sub">${propertyAddressHtml}</div>
+      <div class="property">${heading}</div>
+      <div class="property-sub">${subheading}</div>
     </div>
     <div class="meta-block">
       <div class="meta-row">
         <div class="meta-label">Receipt / Invoice</div>
-        <div class="meta-value receipt">${payment.receipt_number ?? "—"}</div>
+        <div class="meta-value receipt">${escapeText(payment.receipt_number ?? "—")}</div>
       </div>
       ${gstHtml}
       <div class="meta-row">
@@ -196,14 +241,13 @@ export function invoiceHtml(payment: InvoicePayment) {
   </div>
 
   <div class="section-label">Billed To</div>
-  <div class="tenant-name">${payment.tenant_name ?? "Tenant"}</div>
-  <div class="tenant-sub">${payment.room_number ? `Room ${payment.room_number} · ` : ""}${payment.hostel_name}</div>
+  ${billedTo}
 
   <hr />
 
   <div class="grid">
     <div>
-      <div class="detail-label">Billing Period</div>
+      <div class="detail-label">${isSubscription ? "Billing Cycle" : "Billing Period"}</div>
       <div class="detail-value">${billingPeriod}</div>
     </div>
     <div>
@@ -220,17 +264,17 @@ export function invoiceHtml(payment: InvoicePayment) {
     </div>
     <div>
       <div class="detail-label">Amount Paid</div>
-      <div class="detail-value">${formatCurrency(payment.amount)}</div>
+      <div class="detail-value">${formatCurrency(payment.amount, isSubscription ? 2 : 0)}</div>
     </div>
   </div>
 
-  ${payment.notes ? `<div class="notes">Note: ${payment.notes}</div>` : ""}
+  ${payment.notes ? `<div class="notes">Note: ${escapeText(payment.notes)}</div>` : ""}
   <div class="footer"> NestDesk.in: A Rental Property Management System</div>
 </body>
 </html>`;
 }
 
-export function printInvoice(payment: InvoicePayment) {
+export function printInvoice(payment: InvoicePayment | SubscriptionInvoice) {
   const html = invoiceHtml(payment);
   const win = window.open("", "_blank");
   if (!win) {

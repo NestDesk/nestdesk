@@ -1,67 +1,56 @@
-import { BarChart3, BookOpen, IndianRupee } from "lucide-react";
+import { Indicator } from "../ui/motion";
+import type { KeyboardEvent } from "react";
+import { BarChart3, BookOpen, Receipt } from "lucide-react";
 import { cn } from "../../lib/utils";
 
-type PaymentsTabsProps = {
-  activeTab: "payments" | "summary" | "ledger";
-  onTabChange: (tab: "payments" | "summary" | "ledger") => void;
-};
+const views = [
+  { id: "ledger", label: "Rent collection", icon: BookOpen },
+  { id: "payments", label: "History", icon: Receipt },
+  { id: "summary", label: "Summary", icon: BarChart3 },
+] as const;
 
-export function PaymentsTabs({ activeTab, onTabChange }: PaymentsTabsProps) {
+export type PaymentsView = (typeof views)[number]["id"];
+
+export function PaymentsTabs({ activeTab, onTabChange }: {
+  activeTab: PaymentsView;
+  onTabChange: (tab: PaymentsView) => void;
+}) {
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = {
+      ArrowLeft: (index + views.length - 1) % views.length,
+      ArrowRight: (index + 1) % views.length,
+      Home: 0,
+      End: views.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+    onTabChange(views[next].id);
+  }
+
   return (
-    <div className="border-b border-border/70">
-      <div className="flex gap-5 sm:gap-7" role="tablist" aria-label="Payment views">
+    <div role="tablist" aria-label="Payment views" className="payment-tabs">
+      {views.map(({ id, label, icon: Icon }, index) => (
         <button
+          key={id}
           type="button"
+          id={`payment-${id}-tab`}
           role="tab"
-          id="payment-ledger-tab"
-          aria-controls="payment-ledger-panel"
-          aria-selected={activeTab === "ledger"}
-          onClick={() => onTabChange("ledger")}
+          aria-controls={`payment-${id}-panel`}
+          aria-selected={activeTab === id}
+          tabIndex={activeTab === id ? 0 : -1}
+          onClick={() => onTabChange(id)}
+          onKeyDown={(event) => moveFocus(event, index)}
           className={cn(
-            "relative flex items-center gap-2 border-b-2 px-1 pb-3 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            activeTab === "ledger"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
+            "relative inline-flex items-center justify-center gap-2 px-1 text-sm font-semibold",
+            activeTab === id ? "text-primary" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <BookOpen className="h-4 w-4" />
-          Ledger
+          {activeTab === id && <Indicator id="payment-selection" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />}
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          {label}
         </button>
-        <button
-          type="button"
-          role="tab"
-          id="payments-tab"
-          aria-controls="payments-panel"
-          aria-selected={activeTab === "payments"}
-          onClick={() => onTabChange("payments")}
-          className={cn(
-            "relative flex items-center gap-2 border-b-2 px-1 pb-3 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            activeTab === "payments"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-          )}
-        >
-          <IndianRupee className="h-4 w-4" />
-          Payments
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="payment-summary-tab"
-          aria-controls="payment-summary-panel"
-          aria-selected={activeTab === "summary"}
-          onClick={() => onTabChange("summary")}
-          className={cn(
-            "relative flex items-center gap-2 border-b-2 px-1 pb-3 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            activeTab === "summary"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-          )}
-        >
-          <BarChart3 className="h-4 w-4" />
-          Summary
-        </button>
-      </div>
+      ))}
     </div>
   );
 }

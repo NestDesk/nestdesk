@@ -1,565 +1,373 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "../../../components/ui/button";
-import { Card, CardContent } from "../../../components/ui/card";
-import { Badge } from "../../../components/ui/badge";
+import { useEffect, useRef, useState } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  AlarmClock, AlertCircle, Building2, CalendarClock, CalendarDays, CheckCircle2,
+  ChevronLeft, ChevronRight, Clock3, Eye, Loader2, MessageCircle, Search, Send,
+} from "lucide-react";
+import { Button } from "../../../components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../../../components/ui/dialog";
-import { formatDateInIndia } from "../../../lib/date";
-import { calculateRent } from "../../../lib/billing";
+import { PortalLoading } from "../../../components/ui/portal-loading";
+import { formatDateInIndia, formatDateTimeInIndia, toIndianDateString } from "../../../lib/date";
+import {
+  MAX_REMINDERS_PER_MONTH, REMINDER_COOLDOWN_HOURS, RENT_REMINDER_FOOTER,
+  reminderBlock, reminderMessage, type RentReminder,
+} from "../../../lib/messaging/rent-reminder-details";
 import { cn } from "../../../lib/utils";
+import "./reminders.css";
 
-type TenantReminderRow = {
-  id: string;
-  full_name: string;
-  phone: string | null;
-  hostel_name: string;
-  room_number: string | null;
-  hostel_id: string;
-  status: "active" | "moved_out" | "pending" | "rejected";
-  agreed_rent_amount: number | null;
-  rent_start_date: string | null;
-  move_out_date: string | null;
-  pending_from: string | null;
-  pending_to: string | null;
-  pending_amount: number;
-  covered_till: string | null;
-};
+const endpoint = "/api/tenants/reminders";
+const groups = [
+  { key: "overdue", title: "Overdue", description: "Past the due date", icon: AlarmClock },
+  { key: "due", title: "Due soon", description: "Due today or within 7 days", icon: CalendarClock },
+  { key: "upcoming", title: "Upcoming", description: "Cycle hasn’t started", icon: CalendarDays },
+] as const;
+type Group = typeof groups[number]["key"];
+type Queue = { today: string; reminders: RentReminder[] };
+type Result = { tenantId: string; sent: boolean; reason?: string };
 
-type ReminderUsage = {
-  tenant_id: string;
-  count: number;
-  limit: number;
-  cooldown_until?: string | null;
-};
+const currency = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
 
-const REMINDER_LIMIT = 3;
-
-function formatCooldown(until: Date | null, now = Date.now()) {
-  if (!until) return "a moment";
-
-  const remainingMs = Math.max(0, until.getTime() - now);
-  const totalSeconds = Math.floor(remainingMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m ${seconds}s`;
-  }
-
-  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+function groupOf(row: RentReminder, today: string): Group {
+  return row.start > today ? "upcoming" : row.due < today ? "overdue" : "due";
 }
 
-function formatCurrency(amount: number | null) {
-  if (!amount || amount <= 0) return "-";
-  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount);
-}
-
-function formatDate(value: string | null) {
-  if (!value) return "-";
-  return formatDateInIndia(value, { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function parseISODate(date: string) {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function toISODate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function addDays(date: string, days: number) {
-  const d = parseISODate(date);
-  d.setDate(d.getDate() + days);
-  return toISODate(d);
-}
-
-function getMonthEndDate(date: string) {
-  const [year, month] = date.split("-").map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
-  return toISODate(new Date(year, month - 1, lastDay));
-}
-
-function calculateCoverageAmount(monthlyRent: number, fromDate: string, toDate: string) {
-  let cursor = parseISODate(fromDate);
-  const end = parseISODate(toDate);
-  let totalAmount = 0;
-
-  while (cursor <= end) {
-    const periodStart = new Date(cursor);
-    const monthEnd = new Date(periodStart.getFullYear(), periodStart.getMonth() + 1, 0);
-    const periodEnd = monthEnd < end ? monthEnd : end;
-    const calc = calculateRent(monthlyRent, toISODate(periodStart), toISODate(periodEnd));
-    totalAmount += calc.payableAmount;
-    cursor = new Date(periodEnd);
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  return Math.round(totalAmount * 100) / 100;
-}
-
-function getTenantReminderDetails(tenant: TenantReminderRow) {
-  const monthlyRent = tenant.agreed_rent_amount ?? 0;
-  const today = toISODate(new Date());
-  const effectiveEnd = tenant.status === "moved_out" && tenant.move_out_date ? tenant.move_out_date : today;
-  const currentMonthEnd = getMonthEndDate(today);
-  const pendingStart = tenant.pending_from || (tenant.covered_till ? addDays(tenant.covered_till, 1) : tenant.rent_start_date);
-  const pendingEnd = pendingStart && pendingStart <= effectiveEnd ? effectiveEnd : null;
-  const billingPeriodEnd = pendingStart && pendingStart <= currentMonthEnd
-    ? tenant.status === "moved_out" && tenant.move_out_date
-      ? (tenant.move_out_date < currentMonthEnd ? tenant.move_out_date : currentMonthEnd)
-      : currentMonthEnd
-    : null;
-  const pendingAmount = pendingStart && pendingEnd && monthlyRent > 0 ? calculateCoverageAmount(monthlyRent, pendingStart, pendingEnd) : 0;
-  const billingAmount = pendingStart && billingPeriodEnd && monthlyRent > 0 ? calculateCoverageAmount(monthlyRent, pendingStart, billingPeriodEnd) : 0;
-  const billingPeriodLabel = pendingStart && billingPeriodEnd ? `${formatDate(pendingStart)} - ${formatDate(billingPeriodEnd)}` : "-";
-  const pendingPeriodLabel = pendingStart && pendingEnd ? `${formatDate(pendingStart)} - ${formatDate(pendingEnd)}` : "-";
-
-  return {
-    billingAmount,
-    billingPeriodLabel,
-    pendingAmount,
-    pendingPeriodLabel,
-  };
-}
-
-function TenantReminderCard({
-  tenant,
-  usage,
-  isSelected,
-  toggleSelection,
-  sending,
-}: {
-  tenant: TenantReminderRow;
-  usage?: ReminderUsage;
-  isSelected: boolean;
-  toggleSelection: (tenantId: string) => void;
-  sending: boolean;
-}) {
-  const [currentTime, setCurrentTime] = useState(Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const limit = usage?.limit ?? REMINDER_LIMIT;
-  const used = Math.min(usage?.count ?? 0, limit);
-  const remaining = Math.max(0, limit - used);
-  const cooldownUntil = usage?.cooldown_until ? new Date(usage.cooldown_until) : null;
-  const cooldownActive = cooldownUntil ? cooldownUntil.getTime() > currentTime : false;
-  const reminderDetails = getTenantReminderDetails(tenant);
-  const pendingAmount = reminderDetails.pendingAmount;
-  const billingAmount = reminderDetails.billingAmount;
-  const billingPeriodLabel = reminderDetails.billingPeriodLabel;
-  const pendingPeriodLabel = reminderDetails.pendingPeriodLabel;
-
+function MessagePreview({ row }: { row: RentReminder }) {
   return (
-    <Card
-      className={cn(
-        "overflow-hidden border border-border/70 bg-card/95 shadow-sm transition-all duration-200 hover:border-primary/30 hover:shadow-md",
-        isSelected && "border-primary/50 bg-primary/[0.03] shadow-sm",
-        (remaining <= 0 || cooldownActive) && "border-dashed border-amber-300/70 bg-card/80 opacity-80 dark:border-amber-700/50",
-      )}
-    >
-      <CardContent className="p-3 sm:p-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-1 gap-3">
-              <label className={cn("mt-0.5 flex shrink-0 items-start", remaining > 0 ? "cursor-pointer" : "cursor-not-allowed") }>
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => toggleSelection(tenant.id)}
-                  disabled={remaining <= 0 || cooldownActive || sending}
-                  className="h-4 w-4 rounded border-border text-primary focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
-                />
-              </label>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-base font-semibold text-foreground">{tenant.full_name}</div>
-                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <span>{tenant.hostel_name}</span>
-                  {tenant.room_number ? (
-                    <span className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700 shadow-sm dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300">
-                      Room {tenant.room_number}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/70 px-3 py-2 sm:min-w-[240px] sm:shrink-0">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
-                    Billing period
-                  </div>
-                  <div className="mt-0.5 text-sm font-semibold text-foreground">₹{formatCurrency(billingAmount)}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{billingPeriodLabel}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
-                    Till today
-                  </div>
-                  <div className="mt-0.5 text-sm font-semibold text-foreground">₹{formatCurrency(pendingAmount)}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{pendingPeriodLabel}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="-mt-1 rounded-xl border border-border/60 bg-muted/25 px-3 py-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
-                Phone: {tenant.phone || "-"}
-              </Badge>
-              <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
-                Rent: ₹{formatCurrency(tenant.agreed_rent_amount)}/month
-              </Badge>
-              <Badge
-                className={cn(
-                  "w-fit rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm",
-                  cooldownActive
-                    ? "bg-orange-500 text-orange-950 ring-1 ring-orange-400/40"
-                    : remaining > 0
-                    ? "bg-emerald-600 text-emerald-50 ring-1 ring-emerald-500/40 dark:bg-emerald-500 dark:text-emerald-950"
-                    : "bg-rose-600 text-rose-50 ring-1 ring-rose-500/40 dark:bg-rose-500 dark:text-rose-950",
-                )}
-              >
-                {cooldownActive ? (
-                  <span className="whitespace-nowrap">Wait {formatCooldown(cooldownUntil, currentTime)}</span>
-                ) : remaining > 0 ? (
-                  `${remaining} reminder${remaining === 1 ? "" : "s"} left`
-                ) : (
-                  "0 reminders left"
-                )}
-              </Badge>
-            </div>
-          </div>
+    <div>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent font-semibold text-accent-foreground">
+          {row.name.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="min-w-0 break-words">
+          <p className="text-sm font-semibold">{row.name}</p>
+          <p className="text-xs text-muted-foreground">{row.phone || "No valid number"}{row.room && ` · Room ${row.room}`}</p>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+      <div className="reminder-chat">
+        <div className="reminder-bubble">
+          <p className="whitespace-pre-line">{reminderMessage(row)}</p>
+          <p className="mt-3 text-xs text-muted-foreground">{RENT_REMINDER_FOOTER}</p>
+        </div>
+      </div>
+      {!row.upi && <p className="px-4 pt-3 text-xs text-warning">No UPI ID saved for this property.</p>}
+    </div>
+  );
+}
+
+function ReminderListRow({ row, today, blocked, selected, focused, onToggle, onPreview }: {
+  row: RentReminder;
+  today: string;
+  blocked: string | null;
+  selected: boolean;
+  focused: boolean;
+  onToggle: () => void;
+  onPreview: () => void;
+}) {
+  return (
+    <li className="reminder-row" data-focused={focused} data-selected={selected}>
+      <label className="grid min-h-11 cursor-pointer place-items-center has-[:disabled]:cursor-not-allowed">
+        <input type="checkbox" aria-label={`Select ${row.name}`} disabled={!!blocked}
+          checked={selected} onChange={onToggle} />
+      </label>
+      <button className="reminder-details" onClick={onPreview} aria-label={`Preview reminder for ${row.name}`}>
+        <span className="reminder-person">
+          <strong className="font-semibold">{row.name}</strong>
+          <span className="reminder-meta">{row.property}{row.room && ` · Room ${row.room}`}</span>
+        </span>
+        <span className="reminder-period">
+          <span>{formatDateInIndia(row.start)} – {formatDateInIndia(row.end)}</span>
+          <span className={cn("reminder-meta", row.due < today && "text-destructive", row.due === today && "text-warning")}>
+            {row.due === today ? "Due today" : `Due ${formatDateInIndia(row.due)}`}
+          </span>
+        </span>
+        <span className="reminder-amount">
+          <strong className="font-semibold">{currency.format(row.amount)}</strong>
+          <span className={cn("reminder-meta", blocked && "text-warning")}>
+            {blocked ?? `${MAX_REMINDERS_PER_MONTH - row.count} of ${MAX_REMINDERS_PER_MONTH} left`}
+          </span>
+        </span>
+        <Eye aria-hidden="true" className="reminder-eye size-4" />
+      </button>
+    </li>
   );
 }
 
 export default function RentRemindersPage() {
-  const [tenants, setTenants] = useState<TenantReminderRow[]>([]);
-  const [usageByTenant, setUsageByTenant] = useState<Record<string, ReminderUsage>>({});
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<Queue | null>(null);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [group, setGroup] = useState<Group | null>(null);
+  const [query, setQuery] = useState("");
+  const [property, setProperty] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [focusId, setFocusId] = useState("");
+  const previewPanel = useRef<HTMLElement>(null);
+  const [review, setReview] = useState<RentReminder[]>([]);
+  const [index, setIndex] = useState(0);
   const [sending, setSending] = useState(false);
-  const [selectedTenantIds, setSelectedTenantIds] = useState<string[]>([]);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [loadingOpen, setLoadingOpen] = useState(false);
-  const [successOpen, setSuccessOpen] = useState(false);
-  const [successRecipients, setSuccessRecipients] = useState<
-    Array<{
-      id: string;
-      full_name: string;
-      room_number: string | null;
-      amount: number | null;
-      billingAmount: number | null;
-      billingPeriodLabel: string | null;
-    }>
-  >([]);
+  const [results, setResults] = useState<Result[] | null>(null);
 
   useEffect(() => {
-    async function loadData() {
-      setLoading(true);
+    const controller = new AbortController();
+    async function load() {
+      setError("");
       try {
-        const [tenantsRes, usageRes] = await Promise.all([
-          fetch("/api/tenants?view=reminder", { cache: "no-store" }),
-          fetch("/api/tenants/reminders", { cache: "no-store" }),
-        ]);
-
-        const tenantsJson = await tenantsRes.json();
-        const usageJson = await usageRes.json();
-
-        if (!tenantsRes.ok) {
-          toast.error(tenantsJson.error ?? "Could not load reminder tenants.");
-          setTenants([]);
-          setUsageByTenant({});
-          return;
-        }
-
-        const rows = Array.isArray(tenantsJson.tenants) ? tenantsJson.tenants : [];
-        setTenants(rows as TenantReminderRow[]);
-
-        const usageMap = Object.fromEntries(
-          (Array.isArray(usageJson.reminders) ? usageJson.reminders : []).map((item: ReminderUsage) => [item.tenant_id, item]),
-        );
-        setUsageByTenant(usageMap);
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const queue: Queue = await response.json();
+        if (controller.signal.aborted) return;
+        queue.reminders.sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name));
+        setData(queue);
+        setNow(Date.now());
       } catch {
-        toast.error("Network error while loading reminders.");
-      } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setError("Could not load rent reminders.");
       }
     }
+    void load();
+    return () => controller.abort();
+  }, [refresh]);
 
-    loadData();
-  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+      if (data && data.today !== toIndianDateString()) {
+        setSelected([]);
+        setRefresh((value) => value + 1);
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [data]);
 
-  const reminderTenants = useMemo(() => {
-    return tenants.filter((tenant) => {
-      return (tenant.status === "active" || tenant.status === "moved_out") && !!tenant.phone && tenant.pending_amount > 0;
-    });
-  }, [tenants]);
-
-  const selectedRecipients = useMemo(
-    () =>
-      reminderTenants
-        .filter((tenant) => selectedTenantIds.includes(tenant.id))
-        .map((tenant) => ({
-          ...tenant,
-          reminderDetails: getTenantReminderDetails(tenant),
-        })),
-    [reminderTenants, selectedTenantIds],
-  );
-
-  function toggleSelection(tenantId: string) {
-    const usage = usageByTenant[tenantId];
-    const limit = usage?.limit ?? REMINDER_LIMIT;
-    const used = Math.min(usage?.count ?? 0, limit);
-    const remaining = Math.max(0, limit - used);
-    const cooldownUntil = usage?.cooldown_until ? new Date(usage.cooldown_until) : null;
-    const cooldownActive = cooldownUntil ? cooldownUntil.getTime() > Date.now() : false;
-
-    if (remaining <= 0 || cooldownActive) {
-      return;
-    }
-
-    setSelectedTenantIds((prev) =>
-      prev.includes(tenantId) ? prev.filter((id) => id !== tenantId) : [...prev, tenantId],
-    );
+  function resetSelection() {
+    setFocusId("");
+    setSelected([]);
   }
 
-  function openConfirmDialog() {
-    if (selectedRecipients.length === 0) {
-      toast.error("Select at least one tenant with remaining reminder capacity.");
-      return;
-    }
-
-    setConfirmOpen(true);
+  function openReview(rows: RentReminder[]) {
+    setResults(null);
+    setIndex(0);
+    setReview(rows);
   }
 
-  async function sendSelectedReminders() {
-    if (selectedRecipients.length === 0) {
-      toast.error("Select at least one tenant with remaining reminder capacity.");
-      return;
-    }
-
-    setConfirmOpen(false);
-    setLoadingOpen(true);
+  async function send() {
     setSending(true);
-    try {
-      const response = await fetch("/api/tenants/reminders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantIds: selectedRecipients.map((tenant) => tenant.id) }),
-      });
-      const json = await response.json();
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not send reminders.");
-        return;
-      }
-
-      const successfulRecipients = (json.results ?? [])
-        .filter((item: { tenantId: string; sent: boolean }) => item.sent)
-        .map((item: { tenantId: string; sent: boolean }) => {
-          const tenant = reminderTenants.find((entry) => entry.id === item.tenantId);
-          const reminderDetails = tenant ? getTenantReminderDetails(tenant) : null;
-          return {
-            id: item.tenantId,
-            full_name: tenant?.full_name ?? "Tenant",
-            room_number: tenant?.room_number ?? null,
-            amount: tenant?.pending_amount ?? null,
-            billingAmount: reminderDetails?.billingAmount ?? null,
-            billingPeriodLabel: reminderDetails?.billingPeriodLabel ?? null,
-          };
+    const outcome: Result[] = [];
+    // Keep each server request small, even when the owner selects the entire queue.
+    for (let offset = 0; offset < review.length; offset += 10) {
+      const batch = review.slice(offset, offset + 10);
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tenantIds: batch.map((row) => row.tenantId),
+            previews: Object.fromEntries(batch.map((row) => [row.tenantId, {
+              phone: row.phone, message: reminderMessage(row),
+            }])),
+          }),
         });
-
-      setSuccessRecipients(successfulRecipients);
-      setSuccessOpen(true);
-      toast.success(
-        successfulRecipients.length > 0
-          ? `Reminders sent to ${successfulRecipients.length} tenant${successfulRecipients.length === 1 ? "" : "s"}.`
-          : "No reminders were sent.",
-      );
-
-      const usageRes = await fetch("/api/tenants/reminders", { cache: "no-store" });
-      const usageJson = await usageRes.json();
-      const usageMap = Object.fromEntries(
-        (Array.isArray(usageJson.reminders) ? usageJson.reminders : []).map((item: ReminderUsage) => [item.tenant_id, item]),
-      );
-      setUsageByTenant(usageMap);
-    } catch {
-      toast.error("Network error while sending reminders.");
-    } finally {
-      setLoadingOpen(false);
-      setSending(false);
+        if (!response.ok) throw new Error();
+        const body: { results: Result[] } = await response.json();
+        outcome.push(...body.results);
+      } catch {
+        outcome.push(...batch.map(({ tenantId }) => ({
+          tenantId, sent: false, reason: "Status unknown. Check reminder history before retrying.",
+        })));
+      }
     }
+    setResults(outcome);
+    setSending(false);
+    setSelected([]);
+    setRefresh((value) => value + 1);
+  }
+
+  const today = data?.today ?? "";
+  const reminders = data?.reminders ?? [];
+  const properties = new Map(reminders.map((row) => [row.hostelId, row.property]));
+  const search = query.trim().toLowerCase();
+  const filtered = reminders.filter((row) => (!property || row.hostelId === property) &&
+    [row.name, row.room, row.phone, row.property].some((value) => value?.toLowerCase().includes(search)));
+  const counts = { overdue: 0, due: 0, upcoming: 0 };
+  for (const row of filtered) counts[groupOf(row, today)]++;
+  const active = group ?? groups.find(({ key }) => counts[key])?.key ?? "due";
+  const rows = filtered.filter((row) => groupOf(row, today) === active);
+  const available = rows.filter((row) => !reminderBlock(row, now));
+  const recipients = available.filter((row) => selected.includes(row.tenantId));
+  const focused = rows.find((row) => row.tenantId === focusId) ?? rows[0];
+  const blocked = focused && reminderBlock(focused, now);
+  const allSelected = available.length > 0 && recipients.length === available.length;
+  const current = review[index];
+  const sent = results?.filter((item) => item.sent).length ?? 0;
+
+  function preview(row: RentReminder) {
+    setFocusId(row.tenantId);
+    if (!previewPanel.current?.offsetWidth) openReview([row]);
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <Button
-          onClick={openConfirmDialog}
-          disabled={sending || selectedRecipients.length === 0}
-          className="w-full sm:w-auto"
-        >
-          {sending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending...</> : <><Send className="mr-2 h-4 w-4" />Send reminders</>}
-        </Button>
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+    <>
+      {error ? (
+        <div role="alert" className="reminder-empty">
+          <AlertCircle /><p>{error}</p>
+          <Button variant="outline" onClick={() => setRefresh((value) => value + 1)}>Try again</Button>
         </div>
-      ) : reminderTenants.length === 0 ? (
-        <Card className="border-dashed border-border/70">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <AlertCircle className="mb-3 h-8 w-8 text-muted-foreground/50" />
-            <p className="text-sm font-medium text-foreground">No tenants with pending rent right now.</p>
-            <p className="mt-1 text-sm text-muted-foreground">Tenants with pending rent and available phone numbers will appear here once reminders are due.</p>
-          </CardContent>
-        </Card>
+      ) : !data ? <PortalLoading layout="list" /> : !reminders.length ? (
+        <div className="reminder-empty">
+          <CalendarDays className="text-primary" />
+          <h2 className="font-semibold">No billing cycles to show</h2>
+          <p>Active tenants with a rent start date and an agreed monthly rent will appear here.</p>
+        </div>
       ) : (
-        <div className="space-y-3">
-          {reminderTenants.map((tenant) => (
-            <TenantReminderCard
-              key={tenant.id}
-              tenant={tenant}
-              usage={usageByTenant[tenant.id]}
-              isSelected={selectedTenantIds.includes(tenant.id)}
-              toggleSelection={toggleSelection}
-              sending={sending}
-            />
-          ))}
-        </div>
-      )}
-
-      <Dialog open={confirmOpen} onOpenChange={(open) => !sending && setConfirmOpen(open)}>
-        <DialogContent className="max-w-2xl rounded-2xl border-border/70 bg-card p-0 shadow-2xl">
-          <DialogHeader className="border-b border-border/70 px-6 py-5">
-            <DialogTitle className="text-lg font-semibold">Send rent reminders?</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">
-              These tenants will receive a rent reminder for the amount shown below.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-[60vh] space-y-3 overflow-y-auto px-6 py-4">
-            {selectedRecipients.map((tenant) => (
-              <div key={tenant.id} className="rounded-2xl border border-border/70 bg-muted/20 p-3">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <p className="font-medium text-foreground">{tenant.full_name}</p>
-                    <p className="text-sm text-muted-foreground">Room {tenant.room_number || "-"}</p>
-                  </div>
-                  <div className="space-y-2 text-sm">
-                    <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-right">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
-                        Pending for Billing period
-                      </p>
-                      <p className="mt-1 font-semibold text-foreground">₹{formatCurrency(tenant.reminderDetails.billingAmount)}</p>
-                      <p className="text-xs text-muted-foreground">{tenant.reminderDetails.billingPeriodLabel}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        <div className="reminder-workspace">
+          <div className="reminder-groups" role="group" aria-label="Filter by billing cycle">
+            {groups.map(({ key, title, description, icon: Icon }) => (
+              <button key={key} data-group={key} aria-pressed={active === key}
+                onClick={() => { setGroup(key); resetSelection(); }}>
+                <span className="reminder-icon"><Icon className="size-5" /></span>
+                <span className="reminder-group-name">{title}</span>
+                <span className="reminder-group-count">{counts[key]}</span>
+                <span className="reminder-group-description">{description}</span>
+              </button>
             ))}
           </div>
 
-          <DialogFooter className="border-t border-border/70 bg-muted/20 px-6 py-4">
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={sendSelectedReminders} disabled={sending}>
-              {sending ? (
+          <div className="reminder-columns">
+            <section className="reminder-panel min-w-0" aria-label="Tenant reminders">
+              <div className="reminder-filters">
+                <label>
+                  <Search />
+                  <input type="search" placeholder="Search name, room or phone" aria-label="Search name, room or phone"
+                    value={query} onChange={(e) => { setQuery(e.target.value); resetSelection(); }} />
+                </label>
+                <label>
+                  <Building2 />
+                  <select aria-label="Property" value={property} onChange={(e) => {
+                    setProperty(e.target.value); setGroup(null); resetSelection();
+                  }}>
+                    <option value="">All properties</option>
+                    {[...properties].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+              </div>
+
+              {rows.length ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending...
+                  <div className="reminder-selection">
+                    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
+                      <input type="checkbox" checked={allSelected} disabled={!available.length}
+                        aria-label="Select all available reminders"
+                        ref={(el) => { if (el) el.indeterminate = !!recipients.length && !allSelected; }}
+                        onChange={() => setSelected(allSelected ? [] : available.map((row) => row.tenantId))} />
+                      {recipients.length ? `${recipients.length} selected` : "Select all"}
+                    </label>
+                    <Button size="sm" disabled={!recipients.length} onClick={() => openReview(recipients)}>
+                      <Send />Review &amp; send
+                    </Button>
+                  </div>
+                  <div className="reminder-head" aria-hidden="true">
+                    <span>Tenant</span><span>Billing period</span><span className="text-right">Agreed rent</span>
+                  </div>
+                  <ul className="divide-y" role="list">
+                    {rows.map((row) => (
+                      <ReminderListRow key={row.tenantId} row={row} today={today}
+                        blocked={reminderBlock(row, now)} selected={selected.includes(row.tenantId)}
+                        focused={focused === row} onPreview={() => preview(row)}
+                        onToggle={() => {
+                          setFocusId(row.tenantId);
+                          setSelected((ids) => ids.includes(row.tenantId)
+                            ? ids.filter((id) => id !== row.tenantId) : [...ids, row.tenantId]);
+                        }} />
+                    ))}
+                  </ul>
                 </>
               ) : (
-                "Confirm send"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={loadingOpen} onOpenChange={() => {}}>
-        <DialogContent className="fixed inset-0 z-[70] flex h-screen w-screen max-w-none translate-x-0 translate-y-0 items-center justify-center rounded-none border-0 bg-background/95 p-0 shadow-none [&>button]:hidden">
-          <div className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-border/70 bg-card/95 px-8 py-10 text-center shadow-2xl">
-            <div className="rounded-full bg-primary/10 p-4 text-primary">
-              <Loader2 className="h-8 w-8 animate-spin" />
-            </div>
-            <div>
-              <p className="text-lg font-semibold text-foreground">Sending rent reminders</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Please wait while the reminders are sent to the selected tenants.
-              </p>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
-        <DialogContent className="max-w-2xl rounded-2xl border-border/70 bg-card p-0 shadow-2xl">
-          <DialogHeader className="border-b border-border/70 px-6 py-5">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              <DialogTitle className="text-lg font-semibold">Reminders sent</DialogTitle>
-            </div>
-            <DialogDescription className="text-sm text-muted-foreground">
-              {successRecipients.length > 0
-                ? "The following tenants received the rent reminder."
-                : "No reminders were sent."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-[60vh] space-y-3 overflow-y-auto px-6 py-4">
-            {successRecipients.length > 0 ? (
-              successRecipients.map((tenant) => (
-                <div key={tenant.id} className="rounded-2xl border border-border/70 bg-muted/20 p-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">{tenant.full_name}</p>
-                      <p className="text-sm text-muted-foreground">Room {tenant.room_number || "-"}</p>
-                    </div>
-                    <div className="space-y-2 text-sm">
-                      <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-right">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
-                          Pending for Billing period
-                        </p>
-                        <p className="mt-1 font-semibold text-foreground">₹{formatCurrency(tenant.billingAmount)}</p>
-                        <p className="text-xs text-muted-foreground">{tenant.billingPeriodLabel}</p>
-                      </div>
-                    </div>
-                  </div>
+                <div className="reminder-empty border-0">
+                  <Search />
+                  <p>{filtered.length ? "No tenants in this group. Try another billing cycle." : "No tenants match these filters."}</p>
+                  <Button variant="outline" size="sm" onClick={() => {
+                    setProperty(""); setGroup(null); setQuery(""); resetSelection();
+                  }}>Reset filters</Button>
                 </div>
-              ))
-            ) : (
-              <div className="rounded-2xl border border-dashed border-border/70 bg-muted/10 p-4 text-sm text-muted-foreground">
-                No reminders were sent for the selected tenants.
-              </div>
+              )}
+            </section>
+
+            {focused && (
+              <aside ref={previewPanel} className="reminder-panel reminder-preview">
+                <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+                  <MessageCircle className="size-[18px] text-primary" />WhatsApp preview
+                </h2>
+                <MessagePreview row={focused} />
+                <div className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+                    <span>{focused.count} of {MAX_REMINDERS_PER_MONTH} sent this month</span>
+                    {focused.lastSent && <span>Last sent {formatDateTimeInIndia(focused.lastSent, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}
+                  </div>
+                  <Button className="w-full" variant="outline" disabled={!!blocked} onClick={() => openReview([focused])}>
+                    {blocked ? <Clock3 /> : <Send />}{blocked ?? "Review this reminder"}
+                  </Button>
+                </div>
+              </aside>
             )}
           </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Each reminder covers one month at the agreed rent. Payment is due 7 days after the cycle starts.
+            {" "}Up to {MAX_REMINDERS_PER_MONTH} reminders per tenant each month, at least {REMINDER_COOLDOWN_HOURS} hours apart.
+          </p>
+        </div>
+      )}
 
-          <DialogFooter className="border-t border-border/70 bg-muted/20 px-6 py-4">
-            <Button onClick={() => setSuccessOpen(false)}>Close</Button>
-          </DialogFooter>
-        </DialogContent>
+      <Dialog open={!!current} onOpenChange={(open) => { if (!open && !sending) setReview([]); }}>
+        {current && (
+          <DialogContent className={cn("flex flex-col gap-0 p-0 sm:p-0", sending && "[&>button]:hidden")}>
+            <DialogHeader className="shrink-0 border-b py-4 pl-5 pr-12">
+              <DialogTitle className="text-lg">{results ? "Reminder results" : "Review WhatsApp reminders"}</DialogTitle>
+              <DialogDescription>
+                {results ? `${sent} of ${review.length} submitted to WhatsApp. Delivery is not confirmed.`
+                  : `${review.length} tenant${review.length === 1 ? "" : "s"} · ${current.start > today ? "Sending before the cycle starts" : "One personal message each"}`}
+              </DialogDescription>
+            </DialogHeader>
+            {results ? (
+              <ul className="min-h-0 max-h-[53dvh] divide-y overflow-y-auto px-5">
+                {results.map(({ tenantId, sent: accepted, reason }, i) => (
+                  <li className="flex items-center gap-3 py-3 text-sm" key={tenantId}>
+                    {accepted ? <CheckCircle2 className="size-5 shrink-0 text-success" /> : <AlertCircle className="size-5 shrink-0 text-warning" />}
+                    <div><p className="font-medium">{review[i].name}</p>
+                      <p className="text-xs text-muted-foreground">{reason ?? "Submitted to WhatsApp"}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="min-h-0 overflow-y-auto">
+                {review.length > 1 && (
+                  <div className="flex items-center justify-between border-b px-4 py-1 text-sm">
+                    <Button size="icon" variant="ghost" aria-label="Previous recipient" disabled={!index} onClick={() => setIndex(index - 1)}><ChevronLeft /></Button>
+                    <span>Message {index + 1} of {review.length}</span>
+                    <Button size="icon" variant="ghost" aria-label="Next recipient" disabled={index === review.length - 1} onClick={() => setIndex(index + 1)}><ChevronRight /></Button>
+                  </div>
+                )}
+                <MessagePreview row={current} />
+                {reminderBlock(current, now) && <p className="px-4 pt-3 text-sm text-warning">{reminderBlock(current, now)}</p>}
+              </div>
+            )}
+            <DialogFooter className="shrink-0 flex-row justify-end p-4">
+              <Button variant="outline" disabled={sending} onClick={() => setReview([])}>{results ? "Done" : "Cancel"}</Button>
+              {!results && (
+                <Button disabled={sending || review.some((row) => reminderBlock(row, now))} onClick={send}>
+                  {sending ? <Loader2 className="animate-spin" /> : <Send />}
+                  {sending ? "Sending…" : review.length === 1 ? "Send reminder" : `Send ${review.length} reminders`}
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        )}
       </Dialog>
-    </div>
+    </>
   );
 }

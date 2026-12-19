@@ -1,88 +1,59 @@
-"use client"
-import * as React from "react"
-import { createPortal } from "react-dom"
-import { Check, ChevronRight, Circle } from "lucide-react"
-import { cn } from "../../lib/utils"
-type MenuState = {
-	open: boolean;
-	setOpen: (open: boolean) => void;
-	anchorRef: React.RefObject<HTMLSpanElement | null>;
-	contentRef: React.RefObject<HTMLDivElement | null>;
+"use client";
+
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import type { ComponentProps } from "react";
+import { cn } from "../../lib/utils";
+
+export const DropdownMenu = Menu.Root;
+export const DropdownMenuTrigger = Menu.Trigger;
+export const DropdownMenuLabel = Menu.Label;
+export const DropdownMenuGroup = Menu.Group;
+export const DropdownMenuPortal = Menu.Portal;
+export const DropdownMenuSub = Menu.Sub;
+export const DropdownMenuSubTrigger = Menu.SubTrigger;
+export const DropdownMenuSubContent = Menu.SubContent;
+export const DropdownMenuRadioGroup = Menu.RadioGroup;
+export const DropdownMenuRadioItem = Menu.RadioItem;
+export const DropdownMenuCheckboxItem = Menu.CheckboxItem;
+
+export function DropdownMenuContent({
+  className,
+  sideOffset = 7,
+  ...props
+}: ComponentProps<typeof Menu.Content>) {
+  return (
+    <Menu.Portal>
+      <Menu.Content
+        sideOffset={sideOffset}
+        collisionPadding={10}
+        className={cn(
+          "nd-flyout z-[110] min-w-40 overflow-y-auto rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lift",
+          className,
+        )}
+        {...props}
+      />
+    </Menu.Portal>
+  );
 }
-const MenuContext = React.createContext<MenuState | null>(null)
-const DropdownMenu = ({ children }: { children: React.ReactNode }) => {
-	const [open, setOpen] = React.useState(false);
-	const menuRef = React.useRef<HTMLSpanElement>(null);
-	const contentRef = React.useRef<HTMLDivElement>(null);
-
-	React.useEffect(() => {
-		if (!open) return;
-
-		const handlePointerDown = (event: PointerEvent) => {
-			if (!menuRef.current?.contains(event.target as Node) && !contentRef.current?.contains(event.target as Node)) {
-				setOpen(false);
-			}
-		};
-
-		document.addEventListener("pointerdown", handlePointerDown);
-		return () => document.removeEventListener("pointerdown", handlePointerDown);
-	}, [open]);
-
-	return (
-		<MenuContext.Provider value={{ open, setOpen, anchorRef: menuRef, contentRef }}>
-			<span ref={menuRef} className="relative inline-flex">{children}</span>
-		</MenuContext.Provider>
-	);
+export function DropdownMenuItem({
+  className,
+  inset,
+  ...props
+}: ComponentProps<typeof Menu.Item> & { inset?: boolean }) {
+  return (
+    <Menu.Item
+      className={cn(
+        "flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground sm:min-h-9",
+        inset && "pl-8",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
-const DropdownMenuTrigger = ({ asChild, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }) => { const state = React.useContext(MenuContext); const child = children as React.ReactElement<{ className?: string; onClick?: React.MouseEventHandler<HTMLElement> }>; const onClick = (event: React.MouseEvent<HTMLElement>) => { child.props.onClick?.(event); state?.setOpen(!state.open); }; return asChild ? React.cloneElement(child, { ...props, onClick, className: cn(props.className, child.props.className) }) : <button type="button" {...props} onClick={onClick}>{children}</button> }
-const DropdownMenuContent = ({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement> & { align?: string; sideOffset?: number }) => {
-	const state = React.useContext(MenuContext);
-	const [position, setPosition] = React.useState({ top: 0, right: 8 });
-
-	React.useLayoutEffect(() => {
-		if (!state?.open) return;
-
-		const updatePosition = () => {
-			const anchor = state.anchorRef.current;
-			if (!anchor) return;
-			const rect = anchor.getBoundingClientRect();
-			setPosition({
-				top: rect.bottom + 4,
-				right: Math.max(8, window.innerWidth - rect.right),
-			});
-		};
-
-		updatePosition();
-		window.addEventListener("resize", updatePosition);
-		window.addEventListener("scroll", updatePosition, true);
-		return () => {
-			window.removeEventListener("resize", updatePosition);
-			window.removeEventListener("scroll", updatePosition, true);
-		};
-	}, [state?.open, state?.anchorRef]);
-
-	if (!state?.open || typeof document === "undefined") return null;
-
-	return createPortal(
-		<div
-			ref={state.contentRef}
-			role="menu"
-			style={{ position: "fixed", top: position.top, right: position.right }}
-			className={cn("z-[110] min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md", className)}
-			{...props}
-		>
-			{children}
-		</div>,
-		document.body,
-	);
+export function DropdownMenuSeparator({ className, ...props }: ComponentProps<typeof Menu.Separator>) {
+  return <Menu.Separator className={cn("my-1 h-px bg-border", className)} {...props} />;
 }
-const DropdownMenuItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { inset?: boolean; disabled?: boolean; onSelect?: () => void }>(({ className, inset, disabled, onSelect, onClick, ...props }, ref) => { const state = React.useContext(MenuContext); return <div ref={ref} role="menuitem" tabIndex={0} aria-disabled={disabled} onClick={(event) => { if (!disabled) { onClick?.(event); onSelect?.(); state?.setOpen(false) } }} className={cn("relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent", disabled && "pointer-events-none opacity-50", inset && "pl-8", className)} {...props} /> })
-DropdownMenuItem.displayName = "DropdownMenuItem"
-const DropdownMenuCheckboxItem = ({ className, children, checked, onCheckedChange, ...props }: React.HTMLAttributes<HTMLDivElement> & { checked?: boolean; onCheckedChange?: (checked: boolean) => void }) => <div role="menuitemcheckbox" aria-checked={checked} onClick={() => onCheckedChange?.(!checked)} className={cn("relative flex cursor-pointer items-center rounded-sm py-1.5 pl-8 pr-2 text-sm hover:bg-accent", className)} {...props}><span className="absolute left-2">{checked && <Check className="h-4 w-4" />}</span>{children}</div>
-const DropdownMenuRadioItem = ({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("relative flex items-center rounded-sm py-1.5 pl-8 pr-2 text-sm", className)} {...props}><span className="absolute left-2"><Circle className="h-2 w-2 fill-current" /></span>{children}</div>
-const DropdownMenuLabel = ({ className, inset, ...props }: React.HTMLAttributes<HTMLDivElement> & { inset?: boolean }) => <div className={cn("px-2 py-1.5 text-sm font-semibold", inset && "pl-8", className)} {...props} />
-const DropdownMenuSeparator = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("-mx-1 my-1 h-px bg-muted", className)} {...props} />
-const DropdownMenuShortcut = ({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) => <span className={cn("ml-auto text-xs tracking-widest opacity-60", className)} {...props} />
-const passthrough = ({ children }: { children: React.ReactNode }) => <>{children}</>
-const DropdownMenuGroup = passthrough; const DropdownMenuPortal = passthrough; const DropdownMenuSub = passthrough; const DropdownMenuSubContent = DropdownMenuContent; const DropdownMenuSubTrigger = ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div {...props}>{children}<ChevronRight className="ml-auto h-4 w-4" /></div>; const DropdownMenuRadioGroup = passthrough
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuRadioItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuGroup, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuRadioGroup }
+export function DropdownMenuShortcut(props: ComponentProps<"span">) {
+  return <span className="ml-auto text-xs text-muted-foreground" {...props} />;
+}

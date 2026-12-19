@@ -1,16 +1,11 @@
 "use client";
 
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "../ui/accordion";
+import { useState } from "react";
+import { CalendarDays, ChevronDown, Download, ReceiptText, Wallet } from "lucide-react";
 import { Button } from "../ui/button";
-import { FileDown } from "lucide-react";
 import { formatDateInIndia } from "../../lib/date";
-import { formatPlanLabel, type OwnerPlan } from "../../lib/subscriptions";
-import { printInvoice, type InvoicePayment } from "../../lib/invoice";
+import { formatPlanAmount, formatPlanLabel, type OwnerPlan } from "../../lib/subscriptions";
+import { buildSubscriptionInvoice, printInvoice } from "../../lib/invoice";
 
 type SubscriptionEntry = {
   id: string;
@@ -27,14 +22,13 @@ type PaymentOrderEntry = {
   plan: OwnerPlan;
   status: string;
   amount_paise: number;
-  currency: string;
   receipt: string;
   razorpay_order_id: string;
   razorpay_payment_id: string | null;
   notes: {
     billing_cycle?: string;
+    purchased_plan_name?: string | null;
     proration_credit_paise?: number;
-    amount_due_paise?: number;
     credit_used_paise?: number;
     unused_credit_paise_after?: number;
   } | null;
@@ -50,98 +44,77 @@ type CreditTransactionEntry = {
   balance_after: number;
   note: string | null;
   payment_order_id: string | null;
-  created_by: string | null;
   created_at: string;
 };
 
-type OwnerProfile = {
-  full_name?: string | null;
-  address_line1?: string | null;
-  address_line2?: string | null;
-  city?: string | null;
-  state?: string | null;
-  pincode?: string | null;
-};
-
 type SubscriptionHistoryClientProps = {
-  currentPlan: OwnerPlan;
   subscriptionHistory: SubscriptionEntry[];
   paymentHistory: PaymentOrderEntry[];
   creditHistory: CreditTransactionEntry[];
-  ownerProfile: OwnerProfile | null;
 };
 
-function formatDate(value: string | null) {
-  return formatDateInIndia(value, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function PaymentRow({ order }: { order: PaymentOrderEntry }) {
+  const creditOnly = order.amount_paise === 0;
+  const notes = order.notes;
+  const plan = notes?.purchased_plan_name?.trim() || formatPlanLabel(order.plan);
+  return (
+    <div className="billing-record">
+      <ReceiptText aria-hidden="true" />
+      <details>
+        <summary>
+          <strong>{plan} · {notes?.billing_cycle === "yearly" ? "Yearly" : "Monthly"} <ChevronDown /></strong>
+          <span>{formatDateInIndia(order.updated_at || order.created_at)} · {creditOnly ? "Credit only" : "Paid"}</span>
+        </summary>
+        <div>
+          <p>Order ID: {order.razorpay_order_id}</p>
+          {order.razorpay_payment_id && <p>Payment ID: {order.razorpay_payment_id}</p>}
+          <p>Receipt: {order.receipt}</p>
+          <p>Created: {formatDateInIndia(order.created_at)}</p>
+          {!!notes?.proration_credit_paise && <p>Unused time: {formatPlanAmount(notes.proration_credit_paise)}</p>}
+          {!!notes?.credit_used_paise && <p>Credit used: {formatPlanAmount(notes.credit_used_paise)}</p>}
+          {notes?.unused_credit_paise_after != null && <p>Credit balance after: {formatPlanAmount(notes.unused_credit_paise_after)}</p>}
+        </div>
+      </details>
+      <strong>{formatPlanAmount(order.amount_paise)}</strong>
+      {order.amount_paise > 0 && (
+        <Button variant="outline" size="sm" onClick={() => printInvoice(buildSubscriptionInvoice(order))}>
+          <Download /> Download invoice
+        </Button>
+      )}
+    </div>
+  );
 }
 
-function formatAmountPaise(amountPaise: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amountPaise / 100);
-}
-
-function joinAddress(ownerProfile: OwnerProfile | null) {
-  if (!ownerProfile) return "";
-  return [ownerProfile.address_line1, ownerProfile.address_line2]
-    .filter(Boolean)
-    .join(", ");
-}
-
-function buildSubscriptionInvoice(
-  order: PaymentOrderEntry,
-  ownerProfile: OwnerProfile | null,
-): InvoicePayment {
-  const planLabel = formatPlanLabel(order.plan);
-  const billingCycle = order.notes?.billing_cycle ?? "monthly";
-  const address = joinAddress(ownerProfile);
-
-  return {
-    receipt_number: order.receipt || order.razorpay_order_id,
-    paid_on: order.created_at,
-    hostel_name: `NestDesk Subscription - ${planLabel}`,
-    hostel_address: address || undefined,
-    hostel_city: ownerProfile?.city ?? undefined,
-    hostel_state: ownerProfile?.state ?? undefined,
-    hostel_pincode: ownerProfile?.pincode ?? undefined,
-    tenant_name: ownerProfile?.full_name ?? "Owner",
-    amount: order.amount_paise / 100,
-    month: billingCycle,
-    billing_start: order.created_at,
-    billing_end: order.created_at,
-    status: order.status,
-    method: "Razorpay",
-    notes:
-      `Subscription plan: ${planLabel}\nPayment ID: ${order.razorpay_payment_id ?? "Pending"}\nOrder ID: ${order.razorpay_order_id}`,
-  };
+function CreditRow({ transaction }: { transaction: CreditTransactionEntry }) {
+  const used = transaction.event_type === "credit_used";
+  const label = used ? "Credits used" : transaction.event_type === "admin_credit_added"
+    ? "Credits added" : "Downgrade credit added";
+  return (
+    <div className="billing-record">
+      <Wallet aria-hidden="true" />
+      <details>
+        <summary>
+          <strong>{label} <ChevronDown /></strong>
+          <span>{formatDateInIndia(transaction.created_at)}</span>
+        </summary>
+        <div>
+          <p>Balance before: {formatPlanAmount(transaction.balance_before)}</p>
+          <p>Balance after: {formatPlanAmount(transaction.balance_after)}</p>
+          {transaction.note && <p>{transaction.note}</p>}
+          {transaction.payment_order_id && <p>Payment order: {transaction.payment_order_id}</p>}
+        </div>
+      </details>
+      <strong>{used ? "−" : "+"}{formatPlanAmount(Math.abs(transaction.amount_paise))}</strong>
+    </div>
+  );
 }
 
 export function SubscriptionHistoryClient({
-  currentPlan,
-  subscriptionHistory,
-  paymentHistory,
-  creditHistory,
-  ownerProfile,
+  subscriptionHistory, paymentHistory, creditHistory,
 }: SubscriptionHistoryClientProps) {
-  const activePlanName = formatPlanLabel(currentPlan);
-  const filteredPaymentHistory = paymentHistory.filter((order) => {
-    if (order.status !== "paid") return false;
-    if (order.razorpay_payment_id) return true;
-    if (order.amount_paise === 0) return true;
-    if ((order.notes?.proration_credit_paise ?? 0) > 0) return true;
-    if ((order.notes?.credit_used_paise ?? 0) > 0) return true;
-    if ((order.notes?.unused_credit_paise_after ?? 0) > 0) return true;
-    return false;
-  });
-
+  const [showPlans, setShowPlans] = useState(false);
   const transactionHistory = [
-    ...filteredPaymentHistory.map((order) => ({
+    ...paymentHistory.filter((order) => order.status === "paid").map((order) => ({
       type: "payment" as const,
       created_at: order.created_at,
       order,
@@ -156,249 +129,33 @@ export function SubscriptionHistoryClient({
   );
 
   return (
-    <div className="space-y-2 mt-4">
-      <Accordion type="multiple" className="space-y-2">
-        <AccordionItem value="subscription-history">
-          <AccordionTrigger className="rounded-t-2xl border border-border/70 border-b-0 bg-background/80 px-3 py-2 text-sm">
-            Subscription history
-          </AccordionTrigger>
-          <AccordionContent className="rounded-none border border-border/70 border-t-0 bg-background/80 p-3">
-            <div className="mb-3 rounded-2xl border border-border/70 bg-card/80 p-3">
-              <p className="text-xs text-muted-foreground">
-                Active plan:{" "}
-                <span className="font-semibold text-foreground">
-                  {activePlanName}
-                </span>
-              </p>
+    <section className="billing-panel" id="billing-history" tabIndex={-1} aria-labelledby="billing-heading">
+      <div className="billing-header">
+        <h2 id="billing-heading">Billing history</h2>
+        <div role="group" aria-label="History type" className="plan-cycle">
+          <button aria-pressed={!showPlans} onClick={() => setShowPlans(false)}>Transactions</button>
+          <button aria-pressed={showPlans} onClick={() => setShowPlans(true)}>Subscriptions</button>
+        </div>
+      </div>
+      {showPlans ? (
+        subscriptionHistory.length ? subscriptionHistory.map((entry) => (
+          <div key={entry.id} className="billing-record">
+            <CalendarDays aria-hidden="true" />
+            <div>
+              <strong>{formatPlanLabel(entry.plan)}</strong>
+              <p>{formatDateInIndia(entry.starts_at)} – {entry.ends_at ? formatDateInIndia(entry.ends_at) : "No expiry"}</p>
+              {entry.razorpay_sub_id && <p>{entry.razorpay_sub_id}</p>}
             </div>
-            {subscriptionHistory.length === 0 ? (
-              <p className="p-3 text-xs text-muted-foreground">
-                No subscription records found.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {subscriptionHistory.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-2xl border border-border/70 bg-card/80 p-3"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {formatPlanLabel(entry.plan)}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {entry.status.replace(/_/g, " ")}
-                        </p>
-                      </div>
-                      <div className="text-right text-[11px] text-muted-foreground">
-                        Started {formatDate(entry.starts_at)}
-                        <br />
-                        {entry.status === "expired" ||
-                        entry.status === "cancelled" ? (
-                          <>Ended {formatDate(entry.ends_at)}</>
-                        ) : (
-                          <>Ends {formatDate(entry.ends_at)}</>
-                        )}
-                      </div>
-                    </div>
-                    {entry.razorpay_sub_id ? (
-                      <div className="mt-2 rounded-2xl bg-muted/50 p-2 text-[11px] text-muted-foreground">
-                        <span className="font-medium text-foreground">
-                          {entry.razorpay_sub_id}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </AccordionContent>
-        </AccordionItem>
-
-        <AccordionItem value="payment-history">
-          <AccordionTrigger className="rounded-t-2xl border border-border/70 border-b-0 bg-background/80 px-3 py-2 text-sm">
-            Transaction history
-          </AccordionTrigger>
-          <AccordionContent className="rounded-none border border-border/70 border-t-0 bg-background/80 p-3">
-            {transactionHistory.length === 0 ? (
-              <p className="p-3 text-xs text-muted-foreground">
-                No completed transactions or credit-driven plan changes found.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {transactionHistory.map((entry) =>
-                  entry.type === "payment" ? (
-                    <div
-                      key={entry.order.id}
-                      className="rounded-2xl border border-border/70 bg-card/80 p-3"
-                    >
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {formatPlanLabel(entry.order.plan)}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {entry.order.status.replace(/_/g, " ")}
-                          </p>
-                        </div>
-                        <div className="text-right text-sm font-semibold text-foreground">
-                          {formatAmountPaise(entry.order.amount_paise)}
-                        </div>
-                      </div>
-                      {(entry.order.amount_paise === 0 ||
-                        (entry.order.notes?.credit_used_paise ?? 0) > 0 ||
-                        (entry.order.notes?.proration_credit_paise ?? 0) > 0) && (
-                        <div className="mt-2 space-y-1 rounded-2xl border border-emerald-200  p-3 text-[11px]">
-                          {entry.order.amount_paise === 0 ? (
-                            <p className="font-semibold">Credit-only upgrade</p>
-                          ) : (
-                            <p className="font-semibold">
-                              Plan change with credit applied:
-                              {formatAmountPaise(
-                                entry.order.notes?.credit_used_paise ?? 0,
-                              ).replace(/[^0-9.,]/g, "")}
-                            </p>
-                          )}
-                          {entry.order.notes?.proration_credit_paise ? (
-                            <p>
-                              Proration credit:
-                              {formatAmountPaise(
-                                entry.order.notes.proration_credit_paise,
-                              )}
-                            </p>
-                          ) : null}
-                          {entry.order.notes?.credit_used_paise ? (
-                            <p>
-                              Credit used:
-                              {formatAmountPaise(
-                                entry.order.notes.credit_used_paise,
-                              )}
-                            </p>
-                          ) : null}
-                          {entry.order.notes?.amount_due_paise != null ? (
-                            <p>
-                              Amount due now:
-                              {formatAmountPaise(entry.order.notes.amount_due_paise)}
-                            </p>
-                          ) : null}
-                          {entry.order.notes?.unused_credit_paise_after != null ? (
-                            <p>
-                              Credit balance after:
-                              {formatAmountPaise(
-                                entry.order.notes.unused_credit_paise_after,
-                              )}
-                            </p>
-                          ) : null}
-                        </div>
-                      )}
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-muted/30 p-2">
-                        <p className="text-[11px] text-muted-foreground">
-                          Razorpay payment receipts are available for paid transactions.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            entry.order.razorpay_payment_id &&
-                            entry.order.amount_paise > 0 &&
-                            printInvoice(
-                              buildSubscriptionInvoice(entry.order, ownerProfile),
-                            )
-                          }
-                          disabled={
-                            !entry.order.razorpay_payment_id || entry.order.amount_paise <= 0
-                          }
-                          className="h-8 gap-1.5"
-                        >
-                          <FileDown className="h-3.5 w-3.5" />
-                          Download invoice
-                        </Button>
-                      </div>
-                      <div className="mt-2 grid gap-2 text-[11px] text-muted-foreground sm:grid-cols-2">
-                        <div>
-                          Order ID:{" "}
-                          <span className="font-medium text-foreground">
-                            {entry.order.razorpay_order_id}
-                          </span>
-                        </div>
-                        <div>
-                          Payment ID:{" "}
-                          <span className="font-medium text-foreground">
-                            {entry.order.razorpay_payment_id ?? "--"}
-                          </span>
-                        </div>
-                        <div>Receipt: {entry.order.receipt}</div>
-                        <div>
-                          Cycle: {entry.order.notes?.billing_cycle ?? "monthly"}
-                        </div>
-                        <div>Created: {formatDate(entry.order.created_at)}</div>
-                        <div>
-                          Status updated: {formatDate(entry.order.updated_at)}
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      key={entry.transaction.id}
-                      className="rounded-2xl border border-border/70 bg-card/80 p-3"
-                    >
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {entry.transaction.event_type === "admin_credit_added"
-                              ? "Credits added"
-                              : entry.transaction.event_type ===
-                                  "downgrade_credit_added"
-                                ? "Downgrade credit added"
-                                : "Credits used"}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {entry.transaction.event_type === "admin_credit_added"
-                              ? "Admin credit adjustment"
-                              : entry.transaction.event_type ===
-                                  "downgrade_credit_added"
-                                ? "Credit generated by downgrade"
-                                : "Owner credit consumption"}
-                          </p>
-                        </div>
-                        <div className="text-right text-sm font-semibold text-foreground">
-                          {entry.transaction.event_type === "credit_used"
-                            ? `-${formatAmountPaise(entry.transaction.amount_paise)}`
-                            : formatAmountPaise(entry.transaction.amount_paise)}
-                        </div>
-                      </div>
-                      <div className="mt-2 space-y-1 rounded-2xl border border-slate-200 p-3 text-[11px] text-muted-foreground">
-                        <p>
-                          Balance before:{" "}
-                          {formatAmountPaise(entry.transaction.balance_before)}
-                        </p>
-                        <p>
-                          Balance after:{" "}
-                          {formatAmountPaise(entry.transaction.balance_after)}
-                        </p>
-                        {entry.transaction.note ? (
-                          <p>Note: {entry.transaction.note}</p>
-                        ) : null}
-                        {entry.transaction.payment_order_id ? (
-                          <p>Payment order: {entry.transaction.payment_order_id}</p>
-                        ) : null}
-                        {entry.transaction.created_by ? (
-                          <p>Recorded by: {entry.transaction.created_by}</p>
-                        ) : null}
-                      </div>
-                      <div className="mt-2 text-[11px] text-muted-foreground">
-                        Recorded: {formatDate(entry.transaction.created_at)}
-                      </div>
-                    </div>
-                  ),
-                )}
-              </div>
-            )}
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-    </div>
+            <span className="capitalize">{entry.status.replaceAll("_", " ")}</span>
+          </div>
+        )) : <p className="billing-empty">No subscriptions yet.</p>
+      ) : transactionHistory.length ? transactionHistory.map((entry) =>
+        entry.type === "payment"
+          ? <PaymentRow key={entry.order.id} order={entry.order} />
+          : <CreditRow key={entry.transaction.id} transaction={entry.transaction} />
+      ) : (
+        <p className="billing-empty">Your invoices and credit transactions will appear here.</p>
+      )}
+    </section>
   );
 }

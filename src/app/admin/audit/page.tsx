@@ -9,7 +9,7 @@ import {
 import { ShieldCheck, Activity } from "lucide-react";
 
 const ACTION_COLORS: Record<string, string> = {
-  admin_add_credits: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400",
+  admin_add_credits: "bg-teal-500/10 text-teal-700 dark:text-teal-400",
   insert: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
   update: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
   delete: "bg-red-500/10 text-red-700 dark:text-red-400",
@@ -18,7 +18,7 @@ const ACTION_COLORS: Record<string, string> = {
 function actionColor(action: string) {
   if (ACTION_COLORS[action]) return ACTION_COLORS[action];
   if (action.startsWith("admin_"))
-    return "bg-violet-500/10 text-violet-700 dark:text-violet-400";
+    return "bg-teal-500/10 text-teal-700 dark:text-teal-400";
   return "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400";
 }
 
@@ -55,14 +55,14 @@ export default async function AdminAuditPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/10">
-          <ShieldCheck className="h-6 w-6 text-violet-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <ShieldCheck className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Security & Compliance
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Audit Logs
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -73,7 +73,7 @@ export default async function AdminAuditPage() {
 
       {/* Top actions summary */}
       {topActions.length > 0 && (
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold">
               Activity Summary (recent 150)
@@ -97,13 +97,13 @@ export default async function AdminAuditPage() {
       )}
 
       {/* Logs table */}
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold">Recent Events</CardTitle>
         </CardHeader>
         <CardContent className="p-0 pb-2">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div tabIndex={0} className="overflow-x-auto">
+            <table className="data-records w-full text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30">
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -148,17 +148,17 @@ export default async function AdminAuditPage() {
                         key={log.id}
                         className="group hover:bg-muted/30 transition-colors"
                       >
-                        <td className="px-4 py-3">
+                        <td data-label="Action" className="px-4 py-3">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${actionColor(log.action)}`}
                           >
                             {formatAction(log.action)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                        <td data-label="Table" className="px-4 py-3 font-mono text-xs text-muted-foreground">
                           {log.table_name}
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Owner" className="px-4 py-3">
                           {owner ? (
                             <div>
                               <p className="text-xs font-medium text-foreground">
@@ -172,13 +172,13 @@ export default async function AdminAuditPage() {
                             <span className="text-xs text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-[10px] text-muted-foreground">
+                        <td data-label="Record ID" className="px-4 py-3 font-mono text-[10px] text-muted-foreground">
                           {log.record_id ? `${log.record_id.slice(0, 8)}…` : "—"}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                        <td data-label="IP" className="px-4 py-3 font-mono text-xs text-muted-foreground">
                           {log.ip_address ?? "—"}
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                        <td data-label="Time" className="px-4 py-3 text-right text-xs text-muted-foreground">
                           {formatDateInIndia(log.created_at, {
                             day: "numeric",
                             month: "short",

@@ -4,7 +4,7 @@ import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { getTenantProfileCompletion } from "../../../lib/tenant-profile-completion";
 import { calculateRent } from "../../../lib/billing";
-import { calculateDirectoryCoverage, filterDirectoryTenants } from "../../../lib/tenant-directory";
+import { calculateDirectoryCoverage, DEFAULT_TENANT_SORT, filterDirectoryTenants } from "../../../lib/tenant-directory";
 import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
 
 const TENANT_DOCS_BUCKET = "tenant-documents";
@@ -15,7 +15,7 @@ const directoryRead = z.object({
   status: z.enum(["all", "pending", "active", "moved_out", "rejected"]).default("active"),
   hostel_id: z.union([z.literal("all"), z.uuid()]).default("all"),
   payment_status: z.enum(["all", "paid", "pending"]).default("all"),
-  sort: z.enum(["none", "room_number", "join_date", "profile_completion", "rent_amount"]).default("room_number"),
+  sort: z.enum(["none", "room_number", "name", "join_date", "profile_completion", "rent_amount"]).default(DEFAULT_TENANT_SORT),
   today: z.iso.date().default(() => new Date().toISOString().slice(0, 10)),
   q: z.string().max(200).default(""),
 });

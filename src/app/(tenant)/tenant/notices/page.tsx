@@ -1,7 +1,11 @@
 "use client";
 
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+
+import { AnimatePresence, ListCard } from "../../../../components/ui/motion";
+
 import { useEffect, useState } from "react";
-import { Bell, CalendarDays, Loader2, Megaphone } from "lucide-react";
+import { Bell, CalendarDays, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateInIndia } from "../../../../lib/date";
 import { Card, CardContent } from "../../../../components/ui/card";
@@ -70,9 +74,7 @@ export default function TenantNoticesPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="notices" />
       ) : inactive ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
           <Bell className="h-8 w-8 text-muted-foreground/50" />
@@ -93,9 +95,11 @@ export default function TenantNoticesPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {notices.map((n) => (
-            <Card
-              key={n.id}
+          <AnimatePresence>
+          {notices.map((n, index) => (
+            <ListCard
+                index={index}
+                key={n.id}
               className="group rounded-2xl border border-border/70 bg-card/70 transition-shadow hover:shadow-sm"
             >
               <CardContent className="p-5">
@@ -121,8 +125,9 @@ export default function TenantNoticesPage() {
                   </div>
                 </div>
               </CardContent>
-            </Card>
+            </ListCard>
           ))}
+          </AnimatePresence>
         </div>
       )}
     </div>

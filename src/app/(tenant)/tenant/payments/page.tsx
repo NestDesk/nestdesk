@@ -1,9 +1,12 @@
 "use client";
 
+import { ValueInfo } from "../../../../components/ui/value-info";
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+
 import { useEffect, useState } from "react";
 import { Badge } from "../../../../components/ui/badge";
 import { Card, CardContent } from "../../../../components/ui/card";
-import { CreditCard, Download, IndianRupee, Loader2, Receipt } from "lucide-react";
+import { CreditCard, Download, IndianRupee, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateInIndia } from "../../../../lib/date";
 import { printInvoice } from "../../../../lib/invoice";
@@ -111,42 +114,34 @@ export default function TenantPaymentsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+        <div className="flex size-9 items-center justify-center rounded-xl bg-accent">
           <CreditCard className="h-5 w-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
             Payment History
           </h1>
           <p className="text-sm text-muted-foreground">
-            Your rent payments and receipts.
+            Rent payments and receipts.
           </p>
         </div>
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="list" />
       ) : (
         <>
           {/* Summary */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-              <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                Total Paid
-              </p>
-              <p className="mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                {formatAmount(summary.totalPaid)}
-              </p>
+          <dl className="grid grid-cols-2 divide-x rounded-2xl border bg-card shadow-soft">
+            <div className="min-w-0 p-4">
+              <dt className="text-xs text-muted-foreground">Total Paid</dt>
+              <dd className="mt-1 break-words text-xl font-semibold tracking-tight text-success"><ValueInfo label="Total paid" detail="The sum of your rent payments marked as paid.">{formatAmount(summary.totalPaid)}</ValueInfo></dd>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
-              <p className="text-xs text-amber-700 dark:text-amber-400">Disputed</p>
-              <p className="mt-1 text-xl font-bold text-violet-700 dark:text-violet-300">
-                {formatAmount(summary.disputedAmount)}
-              </p>
+            <div className="min-w-0 p-4">
+              <dt className="text-xs text-muted-foreground">Disputed</dt>
+              <dd className="mt-1 break-words text-xl font-semibold tracking-tight"><ValueInfo label="Disputed payments" detail="Payments marked as disputed are shown separately from your paid rent.">{formatAmount(summary.disputedAmount)}</ValueInfo></dd>
             </div>
-          </div>
+          </dl>
 
           {payments.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
@@ -167,7 +162,7 @@ export default function TenantPaymentsPage() {
                   className={cn(
                     "rounded-2xl border transition-shadow hover:shadow-sm",
                     p.status === "disputed"
-                      ? "border-violet-200/70 dark:border-violet-500/20"
+                      ? "border-teal-200/70 dark:border-teal-500/20"
                       : "border-border/70",
                   )}
                 >
@@ -192,7 +187,7 @@ export default function TenantPaymentsPage() {
                               {p.status.charAt(0).toUpperCase() + p.status.slice(1)}
                             </Badge>
                           </div>
-                          <p className="text-base font-bold text-foreground">
+                          <p className="text-lg font-semibold tracking-tight text-foreground">
                             {formatAmount(Number(p.amount))}
                             {p.method && (
                               <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -218,15 +213,15 @@ export default function TenantPaymentsPage() {
 
                       {p.receipt_number && (
                         <div className="shrink-0 text-left sm:text-right">
-                          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                            <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 sm:justify-end sm:border-0 sm:pt-0">
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
                               <Receipt className="h-3 w-3" />
                               {p.receipt_number}
                             </span>
                             <button
                               type="button"
                               onClick={() => printInvoice(p)}
-                              className="inline-flex items-center gap-1 rounded-full border border-input bg-background px-2 py-1 text-[11px] text-muted-foreground transition hover:border-primary hover:text-foreground"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-accent"
                             >
                               <Download className="h-3.5 w-3.5" />
                               Download

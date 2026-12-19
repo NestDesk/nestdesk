@@ -12,7 +12,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 const TYPE_COLORS: Record<string, string> = {
   pg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  hostel: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  hostel: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
   coliving: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   rental: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
 };
@@ -86,14 +86,14 @@ export default async function AdminPropertiesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10">
-          <Building2 className="h-6 w-6 text-emerald-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <Building2 className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Platform Inventory
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Properties
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -127,7 +127,7 @@ export default async function AdminPropertiesPage() {
       </div>
 
       {/* Properties table */}
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardContent className="p-0">
           <AdminPropertiesTable
             hostels={hostels ?? []}

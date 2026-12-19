@@ -1,4 +1,5 @@
-import { Trash2 } from "lucide-react";
+import { useId } from "react";
+import { Trash2, Upload } from "lucide-react";
 import { Label } from "./label";
 
 /** Reusable dashed-dropzone upload card with image preview + remove button, used for KYC/ID document uploads. */
@@ -19,16 +20,17 @@ export function DocumentUploadCard({
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-2">
-      <Label className="text-foreground/80">
+      <Label htmlFor={id} className="text-foreground">
         {label}
         {required ? <span className="text-destructive"> *</span> : null}
       </Label>
 
       <div className="group relative">
         <label className="upload-dropzone">
-          <input type="file" accept="image/*" onChange={onChange} className="sr-only" />
+          <input id={id} aria-label={label} aria-required={required} aria-invalid={!!error} type="file" accept="image/*" onChange={onChange} className="sr-only" />
 
           {preview ? (
             <div className="relative h-32 overflow-hidden rounded-xl bg-muted/40">
@@ -44,9 +46,7 @@ export function DocumentUploadCard({
           ) : (
             <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border border-border/60 bg-muted/20 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                  <path d="M12 16V4m0 0 3.5 3.5M12 4 8.5 7.5M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <Upload className="size-5" />
               </div>
               <div>
                 <p className="text-sm font-medium text-foreground">Upload image</p>
@@ -71,7 +71,7 @@ export function DocumentUploadCard({
         ) : null}
       </div>
 
-      {error ? <p className="field-error">{error}</p> : null}
+      {error ? <p role="alert" className="field-error">{error}</p> : null}
     </div>
   );
 }

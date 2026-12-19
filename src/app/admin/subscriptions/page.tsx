@@ -26,10 +26,11 @@ function toLocalISO(date: Date) {
 export const dynamic = "force-dynamic";
 
 export default async function AdminSubscriptionsPage({
-  searchParams,
+  searchParams: query,
 }: {
-  searchParams: { [key: string]: string | string[] | undefined };
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const searchParams = await query;
   const admin = createAdminClient();
   const now = new Date();
   
@@ -218,8 +219,8 @@ export default async function AdminSubscriptionsPage({
       value: String(totalActiveSubscriptions),
       sub: "Current paid plans",
       icon: CreditCard,
-      color: "text-violet-500",
-      bg: "bg-violet-500/10",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
     },
     {
       label: "Revenue in period",
@@ -251,7 +252,7 @@ export default async function AdminSubscriptionsPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 rounded-3xl border border-border/70 bg-background/80 p-4 shadow-sm sm:p-6 xl:flex-row xl:items-center xl:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Subscription performance
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
@@ -270,11 +271,11 @@ export default async function AdminSubscriptionsPage({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="admin-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
         {summaryCards.map(({ label, value, sub, icon: Icon, color, bg }) => (
           <Card
             key={label}
-            className="rounded-2xl border border-border/60 shadow-sm"
+            className="rounded-2xl border-border bg-card"
           >
             <CardContent className="flex items-start gap-4 p-5">
               <div
@@ -295,7 +296,7 @@ export default async function AdminSubscriptionsPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">
               Subscriptions by plan
@@ -306,13 +307,13 @@ export default async function AdminSubscriptionsPage({
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold">Revenue snapshot</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 pb-5">
             <div className="rounded-2xl bg-muted/50 p-4">
-              <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">
+              <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
                 Selected Period
               </p>
               <p className="mt-2 text-xl font-semibold text-foreground">
@@ -320,7 +321,7 @@ export default async function AdminSubscriptionsPage({
               </p>
             </div>
             <div className="rounded-2xl bg-muted/50 p-4">
-              <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">
+              <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
                 All time actual payments
               </p>
               <p className="mt-2 text-xl font-semibold text-foreground">
@@ -328,7 +329,7 @@ export default async function AdminSubscriptionsPage({
               </p>
             </div>
             <div className="rounded-2xl bg-muted/50 p-4">
-              <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">
+              <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
                 New subscriptions in period
               </p>
               <p className="mt-2 text-xl font-semibold text-foreground">
@@ -339,7 +340,7 @@ export default async function AdminSubscriptionsPage({
         </Card>
       </div>
 
-      <Card className="rounded-2xl border border-border/60 shadow-sm">
+      <Card className="rounded-2xl border-border bg-card">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div>

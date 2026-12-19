@@ -1,13 +1,4 @@
-// Shared types for the property setup wizard
-
-export type RoomStatus =
-  | "vacant"
-  | "occupied"
-  | "occupied_partial"
-  | "maintenance"
-  | "inactive";
-
-export type OccupancyType = 1 | 2 | 3 | 4 | number;
+export type RoomStatus = "vacant" | "occupied" | "occupied_partial" | "maintenance" | "inactive";
 
 export type Floor = {
   id: string;
@@ -23,13 +14,11 @@ export type Room = {
   rent_amount: number | null;
   status: RoomStatus;
   created_at: string;
-  occupancy?: number;
+  occupancy: number;
 };
 
-// A preview room not yet saved to DB (used in wizard stage 2)
-export type DraftRoom = {
-  localId: string; // temp uuid for React key
-  floorId: string;
-  roomNumber: string;
-  capacity: number;
-};
+export type SetupAction =
+  | { type: "add-floors" }
+  | { type: "add-rooms"; floor: Floor }
+  | { type: "edit-floor"; floor: Floor }
+  | { type: "edit-room"; floor: Floor; room: Room };

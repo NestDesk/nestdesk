@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { createClient as createBrowserClient } from "../../lib/supabase/client";
-import { AdminMobileNav } from "./AdminMobileNav";
+import { BrandMark } from "../layout/BrandMark";
 import { Badge } from "../ui/badge";
 
 interface AdminTopBarProps {
@@ -65,13 +65,13 @@ export function AdminTopBar({
       fullWidth
       left={
         <>
-          <AdminMobileNav />
+          <BrandMark className="size-7 lg:hidden" />
           {onToggleSidebar ? (
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="hidden rounded-xl md:inline-flex"
+              className="hidden rounded-xl lg:inline-flex"
               onClick={onToggleSidebar}
               aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
@@ -84,7 +84,7 @@ export function AdminTopBar({
           ) : null}
           <Badge
             variant="outline"
-            className="hidden gap-1.5 border-violet-500/40 bg-violet-500/10 text-violet-600 dark:text-violet-400 sm:inline-flex"
+            className="gap-1.5 border-primary/20 bg-accent text-primary"
           >
             <ShieldCheck className="h-3 w-3" />
             Admin Console
@@ -101,8 +101,8 @@ export function AdminTopBar({
                 className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 aria-label="Open admin menu"
               >
-                <Avatar className="h-8 w-8 border border-violet-500/40">
-                  <AvatarFallback className="bg-gradient-to-br from-violet-600 to-indigo-500 text-xs text-white">
+                <Avatar className="h-8 w-8 border border-primary/30">
+                  <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
                     {initials || "AD"}
                   </AvatarFallback>
                 </Avatar>
@@ -114,7 +114,7 @@ export function AdminTopBar({
                   Signed in as
                 </p>
                 <p className="truncate text-sm font-semibold">{email}</p>
-                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
+                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
                   Company Admin
                 </p>
               </DropdownMenuLabel>

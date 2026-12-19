@@ -1,7 +1,9 @@
 "use client";
 
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+
 import { useEffect, useState } from "react";
-import { AlertTriangle, FileText, Loader2 } from "lucide-react";
+import { AlertTriangle, FileText } from "lucide-react";
 import { Card, CardContent } from "../../../../components/ui/card";
 import { Separator } from "../../../../components/ui/separator";
 import { formatDateInIndia } from "../../../../lib/date";
@@ -37,9 +39,7 @@ export default function TenantTermsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+      <PortalLoading layout="list" />
     );
   }
 
@@ -84,8 +84,8 @@ export default function TenantTermsPage() {
       {(!content || isDefault) && (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-          <div className="text-sm text-amber-600 dark:text-amber-400">
-            <span className="font-medium"></span> Your property owner has not yet
+          <div className="text-sm text-warning">
+            Your property owner has not yet
             customized and published the terms and conditions. Please contact them
             for the official version.
           </div>
@@ -96,7 +96,7 @@ export default function TenantTermsPage() {
       <Card className="rounded-2xl border-border/70 bg-card/80">
         <CardContent className="p-5">
           {content ? (
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground/80">
+            <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-foreground">
               {content}
             </pre>
           ) : (

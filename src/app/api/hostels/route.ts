@@ -292,5 +292,5 @@ export async function POST(request: NextRequest) {
     ip_address: ip,
   });
 
-  return NextResponse.json({ success: true, redirectTo: "/hostels" });
+  return NextResponse.json({ success: true, redirectTo: `/hostels/${hostelInsert.data.id}/setup` });
 }

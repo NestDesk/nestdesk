@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2 } from "lucide-react";
+import { BrandMark } from "./BrandMark";
 
 import { cn } from "../../lib/utils";
 
@@ -34,7 +34,7 @@ export function Navbar({
   return (
     <header
       className={cn(
-        "sticky top-0 inset-x-0 z-50 w-full border-b border-border/70 bg-background/75 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60",
+        "nd-navbar sticky top-0 inset-x-0 w-full border-b bg-card/95 backdrop-blur-md",
         zIndex,
         className,
       )}
@@ -42,13 +42,13 @@ export function Navbar({
       <div
         className={cn(
           "relative flex h-16 items-center justify-between px-4 sm:px-6",
-          !fullWidth && "mx-auto max-w-7xl",
+          !fullWidth && "mx-auto max-w-7xl lg:h-[68px]",
         )}
       >
-        <div className="flex items-center gap-2">{left}</div>
+        <div className="flex min-w-0 items-center gap-2">{left}</div>
 
         {center ? (
-          <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
+          <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-7 whitespace-nowrap text-sm font-medium text-muted-foreground lg:flex">
             {center}
           </nav>
         ) : null}
@@ -72,11 +72,9 @@ interface NavbarLogoProps {
 export function NavbarLogo({ href = "/", subtitle }: NavbarLogoProps) {
   return (
     <Link href={href} className="flex items-center gap-2">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary shadow-soft">
-        <Building2 className="h-4 w-4 text-primary-foreground" />
-      </div>
+      <BrandMark />
       <div>
-        <p className="text-base font-semibold leading-none text-foreground">NestDesk</p>
+        <p className="text-[1.32rem] font-semibold tracking-[-.055em] leading-none text-foreground">NestDesk</p>
         {subtitle ? (
           <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
         ) : null}

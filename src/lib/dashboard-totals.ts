@@ -1,3 +1,5 @@
+import { getRoomOccupancyState } from "./room-occupancy";
+
 type DashboardResident = {
   id: string;
   hostel_id: string;
@@ -9,39 +11,68 @@ type DashboardResident = {
   move_out_date: string | null;
 };
 
-type DashboardRoom = { id: string; hostel_id: string; capacity: number; status: string };
+type DashboardRoom = { id: string; hostel_id: string; room_number: string; capacity: number; status: string };
 type DashboardPayment = { tenant_id: string; hostel_id: string; paid_on: string; billing_end: string | null; amount: number };
 
 export function summarizeDashboardOccupancy(
   hostels: { id: string; name: string }[],
-  tenants: DashboardResident[],
+  tenants: (DashboardResident & { full_name: string })[],
   rooms: DashboardRoom[],
 ) {
-  const active = tenants.filter((tenant) => tenant.status === "active");
+  const counts = { active: 0, pending: 0, moved_out: 0, rejected: 0 };
   const roomOccupants = new Map<string, number>();
-  for (const { room_id } of active) {
-    if (room_id) roomOccupants.set(room_id, (roomOccupants.get(room_id) ?? 0) + 1);
+  for (const { status, room_id } of tenants) {
+    if (status === "active" || status === "pending" || status === "moved_out" || status === "rejected") {
+      counts[status] += 1;
+    }
+    if (status === "active" && room_id) {
+      roomOccupants.set(room_id, (roomOccupants.get(room_id) ?? 0) + 1);
+    }
   }
-  const properties = new Map(hostels.map(({ id, name }) => [id, {
-    id, name, totalRooms: 0, occupiedRooms: 0, inactiveRooms: 0,
+  const summary = {
+    totalRooms: 0, occupiedFullRooms: 0, occupiedPartialRooms: 0, inactiveRooms: 0,
     maintenanceRooms: 0, vacantRooms: 0, totalBeds: 0, occupiedBeds: 0,
-  }]));
+  };
+  const properties = new Map(hostels.map(({ id, name }) => [id, { id, name, ...summary }]));
+  const roomNumbers = new Map<string, string>();
   for (const room of rooms) {
     const property = properties.get(room.hostel_id);
     if (!property) continue;
+    roomNumbers.set(room.id, room.room_number);
     const occupants = roomOccupants.get(room.id) ?? 0;
-    property.totalRooms += 1;
-    if (room.status === "inactive") {
-      property.inactiveRooms += 1;
-      continue;
+    const state = getRoomOccupancyState(room.status, occupants, room.capacity);
+    for (const row of [property, summary]) {
+      row.totalRooms += 1;
+      if (state === "inactive") {
+        row.inactiveRooms += 1;
+        continue;
+      }
+      row.totalBeds += room.capacity;
+      row.occupiedBeds += Math.min(room.capacity, occupants);
+      if (state === "maintenance") row.maintenanceRooms += 1;
+      else if (state === "occupied_full") row.occupiedFullRooms += 1;
+      else if (state === "occupied_partial") row.occupiedPartialRooms += 1;
+      else row.vacantRooms += 1;
     }
-    property.totalBeds += room.capacity;
-    property.occupiedBeds += Math.min(room.capacity, occupants);
-    if (room.status === "maintenance") property.maintenanceRooms += 1;
-    else if (occupants || room.status === "occupied" || room.status === "occupied_partial") property.occupiedRooms += 1;
-    else property.vacantRooms += 1;
   }
-  return { activeTenants: active.length, properties: [...properties.values()].filter((row) => row.totalRooms > 0) };
+  const recent = tenants
+    .filter((tenant) => tenant.status === "active")
+    .sort((a, b) => (b.join_date ?? "").localeCompare(a.join_date ?? ""))
+    .slice(0, 3)
+    .map((tenant) => ({
+      id: tenant.id,
+      name: tenant.full_name,
+      joinDate: tenant.join_date,
+      property: properties.get(tenant.hostel_id)?.name,
+      room: tenant.room_id ? roomNumbers.get(tenant.room_id) : undefined,
+      rent: tenant.agreed_rent_amount,
+    }));
+  const rate = (row: typeof summary) => row.totalBeds ? row.occupiedBeds / row.totalBeds : 0;
+  return {
+    summary: { ...summary, vacantBeds: Math.max(0, summary.totalBeds - summary.occupiedBeds) },
+    properties: [...properties.values()].filter((row) => row.totalRooms > 0).sort((a, b) => rate(b) - rate(a)),
+    tenants: { ...counts, recent },
+  };
 }
 
 export async function summarizeDashboardBilling(

@@ -1,3 +1,4 @@
+import { ValueInfo } from "../../components/ui/value-info";
 import Link from "next/link";
 import { createAdminClient } from "../../lib/supabase/admin";
 import {
@@ -189,8 +190,8 @@ export default async function AdminOverviewPage() {
       value: String(activeTenantCount ?? 0),
       sub: `${pendingTenantCount ?? 0} pending`,
       icon: Users,
-      color: "text-violet-500",
-      bg: "bg-violet-500/10",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
     },
     {
       label: `Total Properties Payments`,
@@ -206,7 +207,7 @@ export default async function AdminOverviewPage() {
     {
       label: "Open Maintenance",
       value: String(openMaintenanceCount ?? 0),
-      sub: "open / in progress",
+      sub: "Requests that are open or in progress.", detailOnly: true,
       icon: Wrench,
       color:
         openMaintenanceCount && openMaintenanceCount > 0
@@ -220,10 +221,10 @@ export default async function AdminOverviewPage() {
     {
       label: "System Credits",
       value: fmt(totalUnusedCreditPaise),
-      sub: "total unused balance",
+      sub: "Total unused credit balance across owner accounts.", detailOnly: true,
       icon: Coins,
-      color: "text-indigo-500",
-      bg: "bg-indigo-500/10",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
     },
   ];
 
@@ -239,10 +240,10 @@ export default async function AdminOverviewPage() {
     {
       label: "Active Subscriptions",
       value: String(activeSubCount ?? 0),
-      sub: "paid plans active",
+      sub: "Active paid subscriptions.", detailOnly: true,
       icon: CreditCard,
-      color: "text-violet-500",
-      bg: "bg-violet-500/10",
+      color: "text-teal-500",
+      bg: "bg-teal-500/10",
     },
     {
       label: "Disputed Payments",
@@ -255,25 +256,33 @@ export default async function AdminOverviewPage() {
     {
       label: "New Signups (7d)",
       value: String(ownerLast7d ?? 0),
-      sub: "new owner accounts",
+      sub: "New owner accounts created in the last seven days.", detailOnly: true,
       icon: Users,
       color: "text-blue-500",
       bg: "bg-blue-500/10",
     },
   ];
 
+  const [accounts, properties, tenants, payments, maintenance, credits] = topKpis;
+  const [leads, subscriptions, disputes, signups] = lowerKpis;
+  const groups = [
+    { title: "Accounts & growth", rows: [accounts, signups, leads, subscriptions] },
+    { title: "Property operations", rows: [properties, tenants, maintenance] },
+    { title: "Payments & credits", rows: [payments, disputes, credits] },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-500 shadow-lg shadow-violet-500/20">
-          <ShieldCheck className="h-6 w-6 text-white" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <ShieldCheck className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             NestDesk Admin
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-1 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Company Overview
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -283,71 +292,31 @@ export default async function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* Primary KPI grid */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {topKpis.map(({ label, value, sub, icon: Icon, color, bg }) => (
-          <Card
-            key={label}
-            className="rounded-2xl border border-border/60 shadow-sm"
-          >
-            <CardContent className="flex items-start gap-4 p-5">
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${bg}`}
-              >
-                <Icon className={`h-5 w-5 ${color}`} />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {label}
-                </p>
-                <p className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
-                  {value}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Secondary KPI row */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {lowerKpis.map(({ label, value, sub, icon: Icon, color, bg }) => (
-          <Card
-            key={label}
-            className="rounded-2xl border border-border/60 shadow-sm"
-          >
-            <CardContent className="flex items-center gap-3 p-4">
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${bg}`}
-              >
-                <Icon className={`h-4 w-4 ${color}`} />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  {label}
-                </p>
-                <p className="mt-0.5 text-xl font-bold text-foreground">{value}</p>
-                <p className="text-[11px] text-muted-foreground">{sub}</p>
-              </div>
-            </CardContent>
-          </Card>
+      <div className="admin-overview">
+        {groups.map(({ title, rows }) => (
+          <section key={title}>
+            <h2>{title}</h2>
+            <dl>
+              {rows.map(({ label, value, sub, icon: Icon, color, detailOnly }) => (
+                <div key={label}>
+                  <dt><Icon aria-hidden="true" className={color} /><span>{label}{!detailOnly && <small>{sub}</small>}</span></dt>
+                  <dd>{detailOnly ? <ValueInfo label={label} detail={sub}>{value}</ValueInfo> : value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Plan distribution */}
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">
                 Plan Distribution
               </CardTitle>
-              <Link href="/admin/owners">
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
-                  View owners <ArrowRight className="h-3 w-3" />
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/owners">View owners <ArrowRight className="h-3 w-3" /></Link></Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-3 pb-5">
@@ -357,14 +326,14 @@ export default async function AdminOverviewPage() {
               return (
                 <div key={plan} className="flex items-center gap-3">
                   <span
-                    className={`inline-flex h-5 w-20 items-center justify-center rounded-full text-[10px] font-semibold uppercase tracking-wide ${PLAN_BADGE_CLASSES[plan as OwnerPlan] ?? ""}`}
+                    className={`inline-flex h-5 w-20 items-center justify-center rounded-full text-[10px] font-semibold uppercase tracking-wide plan-badge ${PLAN_BADGE_CLASSES[plan as OwnerPlan] ?? ""}`}
                   >
                     {plan}
                   </span>
                   <div className="flex-1">
                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-all"
+                        className="h-full rounded-full bg-brand transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -382,15 +351,11 @@ export default async function AdminOverviewPage() {
         </Card>
 
         {/* Recent Leads */}
-        <Card className="rounded-2xl border border-border/60 shadow-sm">
+        <Card className="rounded-2xl border-border bg-card">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">Recent Leads</CardTitle>
-              <Link href="/admin/leads">
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
-                  All leads <ArrowRight className="h-3 w-3" />
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/leads">All leads <ArrowRight className="h-3 w-3" /></Link></Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-2 pb-5">
@@ -432,22 +397,18 @@ export default async function AdminOverviewPage() {
         </Card>
 
         {/* Recent Owner Signups */}
-        <Card className="rounded-2xl border border-border/60 shadow-sm lg:col-span-2">
+        <Card className="rounded-2xl border-border bg-card lg:col-span-2">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">
                 Recent Owner Signups
               </CardTitle>
-              <Link href="/admin/owners">
-                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
-                  All owners <ArrowRight className="h-3 w-3" />
-                </Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/owners">All owners <ArrowRight className="h-3 w-3" /></Link></Button>
             </div>
           </CardHeader>
           <CardContent className="pb-5">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div tabIndex={0} className="overflow-x-auto">
+              <table className="data-records w-full text-sm">
                 <thead>
                   <tr className="border-b border-border/60">
                     <th className="pb-2 text-left text-xs font-medium text-muted-foreground">
@@ -477,20 +438,20 @@ export default async function AdminOverviewPage() {
                   ) : (
                     (recentOwners ?? []).map((owner) => (
                       <tr key={owner.id} className="group">
-                        <td className="py-2.5 font-medium text-foreground">
+                        <td data-label="Name" className="py-2.5 font-medium text-foreground">
                           {owner.full_name}
                         </td>
-                        <td className="py-2.5 text-muted-foreground">
+                        <td data-label="Email" className="py-2.5 text-muted-foreground">
                           {owner.email ?? "—"}
                         </td>
-                        <td className="py-2.5">
+                        <td data-label="Plan" className="py-2.5">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${PLAN_BADGE_CLASSES[normalizeOwnerPlan(owner.plan)] ?? ""}`}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase plan-badge ${PLAN_BADGE_CLASSES[normalizeOwnerPlan(owner.plan)] ?? ""}`}
                           >
                             {normalizeOwnerPlan(owner.plan)}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right text-xs text-muted-foreground">
+                        <td data-label="Joined" className="py-2.5 text-right text-xs text-muted-foreground">
                           {formatDateInIndia(owner.created_at, {
                             day: "numeric",
                             month: "short",

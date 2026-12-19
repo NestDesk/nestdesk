@@ -459,7 +459,7 @@ export default function AdminPlannerPage() {
     <div className="space-y-6">
       <div className="space-y-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
             Custom plans
           </p>
           <h1 className="text-2xl font-semibold text-foreground">
@@ -661,8 +661,8 @@ export default function AdminPlannerPage() {
               No custom institution plans created yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border text-left text-sm">
+            <div tabIndex={0} className="overflow-x-auto">
+              <table className="data-records min-w-full divide-y divide-border text-left text-sm">
                 <thead className="bg-muted/50">
                   <tr>
                     <th className="px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -691,13 +691,13 @@ export default function AdminPlannerPage() {
                 <tbody className="divide-y divide-border bg-background">
                   {planSummary.map((plan) => (
                     <tr key={plan.id}>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Plan" className="px-4 py-4 align-top">
                         <p className="font-semibold text-foreground">{plan.name}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {plan.description ?? "No description."}
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Pricing" className="px-4 py-4 align-top">
                         <p className="font-medium text-foreground">
                           {plan.monthly} / {plan.yearly}
                         </p>
@@ -705,7 +705,7 @@ export default function AdminPlannerPage() {
                           Monthly / yearly
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Accounts" className="px-4 py-4 align-top">
                         <p className="font-semibold text-foreground">
                           {plan.account_count}
                         </p>
@@ -713,7 +713,7 @@ export default function AdminPlannerPage() {
                           owner account{plan.account_count !== 1 ? "s" : ""}
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Limits" className="px-4 py-4 align-top">
                         <p className="text-foreground">
                           {plan.max_properties} properties
                         </p>
@@ -721,7 +721,7 @@ export default function AdminPlannerPage() {
                           {plan.max_tenants} tenants
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Formula" className="px-4 py-4 align-top">
                         <p className="text-foreground">{plan.formula_version}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
                           base ₹{plan.base_fee_inr}, property ₹
@@ -729,20 +729,20 @@ export default function AdminPlannerPage() {
                           above {plan.tenant_threshold}
                         </p>
                       </td>
-                      <td className="px-4 py-4 align-top">
+                      <td data-label="Status" className="px-4 py-4 align-top">
                         <span
                           className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${plan.is_active ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400"}`}
                         >
                           {plan.is_active ? "Active" : "Expired"}
                         </span>
                       </td>
-                      <td className="px-4 py-4 align-top text-right">
+                      <td data-label="Actions" className="px-4 py-4 align-top text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 rounded-full"
+                              className="h-8 w-8 rounded-full" aria-label="Plan actions"
                             >
                               <MoreVertical className="h-4 w-4" />
                             </Button>

@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Building2, MapPin, Home, CheckCircle2 } from "lucide-react";
+import { BrandMark } from "../../../components/layout/BrandMark";
+import { ThemeToggle } from "../../../components/layout/ThemeToggle";
+import { MapPin, Home, CheckCircle2 } from "lucide-react";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
 import { Badge } from "../../../components/ui/badge";
@@ -32,10 +34,10 @@ export default async function TenantJoinPage({ params }: Props) {
   const registerHref = `/tenant/register?token=${token}&hostel=${hostel.id}`;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      {/* Brand */}
+    <div className="join-layout flex min-h-dvh flex-col items-center justify-center px-4 py-16">
+      <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="mb-8 flex items-center gap-2 text-foreground">
-        <Building2 className="h-6 w-6 text-primary" />
+        <BrandMark />
         <span className="text-xl font-bold tracking-tight">NestDesk</span>
       </div>
 

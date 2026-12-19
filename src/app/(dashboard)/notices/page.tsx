@@ -1,5 +1,9 @@
 "use client";
 
+import { PortalLoading } from "../../../components/ui/portal-loading";
+
+import { AnimatePresence, ListCard } from "../../../components/ui/motion";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
@@ -436,8 +440,8 @@ export default function OwnerNoticesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button onClick={() => openCreateModal()} size="sm" className="h-9 gap-1.5">
+      <div className="flex items-center justify-end">
+        <Button onClick={() => openCreateModal()} size="sm" className="h-10 rounded-full">
           <Plus className="h-4 w-4" />
           New Notice
         </Button>
@@ -445,21 +449,21 @@ export default function OwnerNoticesPage() {
 
       {/* Stats strip */}
       {!loading && notices.length > 0 && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+        <div className="grid grid-cols-2 divide-x overflow-hidden rounded-2xl border bg-card shadow-soft">
+          <div className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">
               Published
             </p>
-            <p className="mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-300">
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
               {currentMonthPublishedCount}/{MONTHLY_PUBLISHED_LIMIT}
             </p>
-            <p className="mt-1 text-xs text-emerald-700/80 dark:text-emerald-400/80">
+            <p className="mt-1 text-xs text-muted-foreground">
               {currentMonthRangeLabel}
             </p>
           </div>
-          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
-            <p className="text-xs text-amber-700 dark:text-amber-400">Drafts</p>
-            <p className="mt-1 text-xl font-bold text-amber-700 dark:text-amber-300">
+          <div className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">Drafts</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
               {draftCount}
             </p>
           </div>
@@ -473,14 +477,14 @@ export default function OwnerNoticesPage() {
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="h-9 pl-8 text-sm"
-              placeholder="Search notices…"
+              aria-label="Search notices" placeholder="Search notices…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                aria-label="Clear notice search" onClick={() => setSearchQuery("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
@@ -491,7 +495,7 @@ export default function OwnerNoticesPage() {
           {hostels.length > 1 && (
             <select
               className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
-              value={filterHostelId}
+              aria-label="Filter by property" value={filterHostelId}
               onChange={(e) => setFilterHostelId(e.target.value)}
             >
               <option value="all">All Properties</option>
@@ -525,9 +529,7 @@ export default function OwnerNoticesPage() {
 
       {/* Content */}
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <PortalLoading layout="notices" />
       ) : notices.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border py-20 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
@@ -564,9 +566,11 @@ export default function OwnerNoticesPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((notice) => (
-            <Card
-              key={notice.id}
+          <AnimatePresence>
+          {filtered.map((notice, index) => (
+            <ListCard
+                index={index}
+                key={notice.id}
               className={cn(
                 "rounded-2xl border transition-colors",
                 notice.is_published
@@ -691,39 +695,22 @@ export default function OwnerNoticesPage() {
                   </div>
                 </div>
               </CardContent>
-            </Card>
+            </ListCard>
           ))}
+          </AnimatePresence>
         </div>
       )}
 
       {/* Create / Edit Modal */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-        >
-          <div className="w-full max-w-lg rounded-t-2xl border border-border bg-background p-6 shadow-xl sm:rounded-2xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
-                {modalMode === "create" ? "New Notice" : "Edit Notice"}
-              </h3>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
+      <Dialog open={modalOpen} onOpenChange={open => { if (!open) closeModal(); }}>
+        <DialogContent className="max-w-lg" aria-describedby={undefined}>
+          <DialogHeader><DialogTitle>{modalMode === "create" ? "New Notice" : "Edit Notice"}</DialogTitle></DialogHeader>
+          <div className="space-y-4">
               {/* Property select (only on create) */}
               {modalMode === "create" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Property</Label>
-                  <select
+                  <Label htmlFor="notice-property" className="text-sm font-medium">Property</Label>
+                  <select id="notice-property"
                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     value={draft.hostel_id}
                     onChange={(e) =>
@@ -743,8 +730,8 @@ export default function OwnerNoticesPage() {
 
               {/* Title */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Title</Label>
-                <Input
+                <Label htmlFor="notice-title" className="text-sm font-medium">Title</Label>
+                <Input id="notice-title"
                   placeholder="e.g. Water Supply Interruption on Saturday"
                   value={draft.title}
                   onChange={(e) =>
@@ -759,8 +746,8 @@ export default function OwnerNoticesPage() {
 
               {/* Body */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Message</Label>
-                <textarea
+                <Label htmlFor="notice-message" className="text-sm font-medium">Message</Label>
+                <textarea id="notice-message"
                   rows={5}
                   placeholder="Write your notice here…"
                   className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -826,7 +813,7 @@ export default function OwnerNoticesPage() {
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="dialog-actions flex justify-end gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -849,9 +836,8 @@ export default function OwnerNoticesPage() {
                   : "Save Changes"}
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(confirmPublishNotice)}

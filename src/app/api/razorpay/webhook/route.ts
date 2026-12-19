@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import {
   computeSubscriptionEndDate,
+  getOrderBillingCycle,
   normalizeOwnerPlan,
 } from "../../../../lib/subscriptions";
 
@@ -160,7 +161,9 @@ export async function POST(request: NextRequest) {
   const plan = normalizeOwnerPlan(paymentOrder.plan);
   const startedAt = new Date();
   const startsAtIso = startedAt.toISOString();
-  const endsAtIso = computeSubscriptionEndDate(plan, startedAt).toISOString();
+  const endsAtIso = computeSubscriptionEndDate(
+    plan, startedAt, getOrderBillingCycle(paymentOrder.notes),
+  ).toISOString();
 
   const { error: expireError } = await admin
     .from("subscriptions")

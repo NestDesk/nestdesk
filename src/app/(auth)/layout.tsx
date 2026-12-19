@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+
 import Link from "next/link";
 import { Button } from "../../components/ui/button";
 import { ThemeToggle } from "../../components/layout/ThemeToggle";
@@ -10,26 +11,23 @@ export const metadata: Metadata = {
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-screen flex-col bg-background">
+    <div className="auth-layout flex min-h-dvh flex-col">
       {/* Navbar */}
       <Navbar
         left={<NavbarLogo />}
         right={
           <>
             <ThemeToggle />
-            <Link href="/login" className="hidden sm:block">
-              <Button variant="ghost" size="sm" className="rounded-xl">
-                Sign in
-              </Button>
-            </Link>
+            <Button asChild variant="outline" className="hidden rounded-lg sm:inline-flex">
+              <Link href="/login">Sign in</Link>
+            </Button>
           </>
         }
       />
 
-      {/* Centered card */}
-      <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-4">
-        <div className="w-full max-w-sm">{children}</div>
-      </div>
+      <main className="auth-main">
+        <div className="auth-form">{children}</div>
+      </main>
     </div>
   );
 }

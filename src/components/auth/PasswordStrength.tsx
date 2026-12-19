@@ -27,7 +27,7 @@ export function PasswordStrength({
   strengthLabels,
   getStrengthLabelClassName,
   validIconClassName = "text-success",
-  invalidIconClassName = "text-muted-foreground/70",
+  invalidIconClassName = "text-muted-foreground",
 }: PasswordStrengthProps) {
   if (!password) return null;
 
@@ -73,7 +73,7 @@ export function PasswordStrength({
               )}
               <span
                 className={cn(
-                  "text-muted-foreground/70",
+                  "text-muted-foreground",
                   isValid && "text-muted-foreground",
                 )}
               >

@@ -18,17 +18,17 @@ export function TenantConsentDialog({
 }: TenantConsentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 p-0 backdrop-blur-2xl dark:bg-black/40">
-        <DialogHeader className="sticky top-0 z-10 border-b border-white/10 bg-white/5 px-6 py-4 backdrop-blur-md">
-          <DialogTitle className="text-lg font-bold text-white">
+      <DialogContent className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-0">
+        <DialogHeader className="sticky top-0 z-10 border-b border-border bg-card/95 px-6 py-4 backdrop-blur-md">
+          <DialogTitle className="text-lg font-bold text-foreground">
             Tenant Consent Policy
           </DialogTitle>
         </DialogHeader>
 
-        <div className="px-6 py-6 space-y-6 text-white/80 text-sm leading-relaxed">
+        <div className="px-6 py-6 space-y-6 text-muted-foreground text-sm leading-relaxed">
           {/* Introduction */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Information Use Agreement</h3>
+            <h3 className="font-semibold text-foreground">Information Use Agreement</h3>
             <p>
               This Tenant Consent Policy explains how your personal information will
               be used when you register as a tenant on the NestDesk platform.
@@ -37,11 +37,11 @@ export function TenantConsentDialog({
 
           {/* Data Collection */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Data We Collect</h3>
+            <h3 className="font-semibold text-foreground">Data We Collect</h3>
             <p>
               We collect the following information for rental management purposes:
             </p>
-            <ul className="list-disc list-inside space-y-1 text-white/70">
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               <li>Full name and contact information</li>
               <li>Email address and phone number</li>
               <li>Occupation and institution/company details</li>
@@ -52,9 +52,9 @@ export function TenantConsentDialog({
 
           {/* Use of Information */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">How We Use Your Information</h3>
+            <h3 className="font-semibold text-foreground">How We Use Your Information</h3>
             <p>Your information is used exclusively for:</p>
-            <ul className="list-disc list-inside space-y-1 text-white/70">
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               <li>Creating and managing your tenant account</li>
               <li>Processing rental payments and rent agreements</li>
               <li>Communicating about maintenance requests and notices</li>
@@ -66,7 +66,7 @@ export function TenantConsentDialog({
 
           {/* Sharing */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Information Sharing</h3>
+            <h3 className="font-semibold text-foreground">Information Sharing</h3>
             <p>
               Your information is shared only with your property owner/hostel
               management and NestDesk administrators for rental management and
@@ -77,7 +77,7 @@ export function TenantConsentDialog({
 
           {/* Data Security */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Data Security</h3>
+            <h3 className="font-semibold text-foreground">Data Security</h3>
             <p>
               We implement industry-standard security measures to protect your
               personal information. However, no transmission over the internet is
@@ -88,9 +88,9 @@ export function TenantConsentDialog({
 
           {/* Your Rights */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Your Rights</h3>
+            <h3 className="font-semibold text-foreground">Your Rights</h3>
             <p>You have the right to:</p>
-            <ul className="list-disc list-inside space-y-1 text-white/70">
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               <li>Access your personal information</li>
               <li>Request corrections to your data</li>
               <li>Request deletion of your account and associated data</li>
@@ -100,7 +100,7 @@ export function TenantConsentDialog({
 
           {/* Contact */}
           <section className="space-y-2">
-            <h3 className="font-semibold text-white">Contact Us</h3>
+            <h3 className="font-semibold text-foreground">Contact Us</h3>
             <p>
               If you have questions about this policy or your data, please contact
               our support team through the NestDesk platform.
@@ -109,7 +109,7 @@ export function TenantConsentDialog({
 
           {/* Consent */}
           <section className="rounded-lg border border-primary/30 bg-primary/10 p-4">
-            <p className="text-sm text-white">
+            <p className="text-sm text-foreground">
               By checking the consent box during registration, you acknowledge that
               you have read and understood this Tenant Consent Policy and agree to
               the use of your personal information as described above.

@@ -1,5 +1,8 @@
 "use client";
 
+import { BottomBar } from "../layout/BottomBar";
+import { usePathname } from "next/navigation";
+
 import { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -12,10 +15,11 @@ interface TenantShellProps {
 }
 
 export function TenantShell({ children, account }: TenantShellProps) {
+  const pathname = usePathname();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="workspace tenant-workspace flex h-dvh overflow-hidden bg-background">
       <IdleTimeoutEnforcer />
       <Sidebar
         portal="tenant"
@@ -25,13 +29,14 @@ export function TenantShell({ children, account }: TenantShellProps) {
         <TopBar
           portal="tenant"
           account={account}
-          prefetchMobileRoutes
+
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed((previous) => !previous)}
         />
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
-          <div className="w-full animate-fade-in">{children}</div>
+        <main className="workspace-main min-h-0 flex-1 overflow-y-auto">
+          <div key={pathname} className="workspace-page relative mx-auto w-full max-w-[1500px]">{children}</div>
         </main>
+        <BottomBar portal="tenant" />
       </div>
     </div>
   );

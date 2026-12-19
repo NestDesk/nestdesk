@@ -1,6 +1,5 @@
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
-import { Separator } from "../../../components/ui/separator";
 import { SettingsClient } from "../../../components/settings/SettingsClient";
 
 type HostelRow = {
@@ -48,7 +47,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-2">
-      <Separator />
+
 
       {/* Business Settings - All management sections */}
       <div className="space-y-4">

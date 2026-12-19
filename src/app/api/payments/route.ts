@@ -4,6 +4,7 @@ import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
 import { buildPaymentLedger, type LedgerTenant } from "../../../lib/payment-ledger";
+import { getMonthRange } from "../../../lib/date";
 
 type BillingDataRow = {
   hostel_id: string;
@@ -119,11 +120,12 @@ type PaymentFilters = z.infer<typeof paymentRead>;
 type PaymentAdmin = ReturnType<typeof createAdminClient>;
 const paymentFields = "id, tenant_id, hostel_id, amount, month, billing_start, billing_end, status, method, receipt_number, notes, paid_at, paid_on, created_at, updated_at, tenants(full_name, status, move_out_date, rooms(room_number))";
 
-async function loadPaymentTenants(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[]): Promise<LedgerTenant[]> {
+async function loadPaymentTenants(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[], activeOnly = false): Promise<LedgerTenant[]> {
   if (!hostelIds.length) return [];
-  const query = admin.from("tenants")
+  let query = admin.from("tenants")
     .select("id, hostel_id, full_name, status, rent_start_date, join_date, move_out_date, agreed_rent_amount, rooms(hostel_id, room_number, deleted_at)")
     .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null).order("id");
+  if (activeOnly) query = query.eq("status", "active");
   const rows = await readAllPages((from, to) => query.range(from, to));
   return rows.map(({ rooms, ...tenant }) => {
     const room = rooms as unknown as { hostel_id: string; room_number: string; deleted_at: string | null } | null;
@@ -162,30 +164,48 @@ async function loadPaymentSummary(admin: PaymentAdmin, hostelIds: string[], filt
   if (filters.from) query = query.gte("paid_on", filters.from);
   if (filters.to) query = query.lte("paid_on", filters.to);
 
-  const methods = new Map<string | null, { method: string | null; row_count: number; paid_count: number; disputed_count: number; amount: number }>();
+  const methods = new Map<string | null, {
+    method: string | null;
+    row_count: number;
+    paid_count: number;
+    disputed_count: number;
+    amount: number;
+    paid_amount: number;
+    disputed_amount: number;
+  }>();
   for await (const rows of readPages((from, to) => query.range(from, to))) {
     for (const row of rows) {
       const total = methods.get(row.method) ?? {
         method: row.method, row_count: 0, paid_count: 0, disputed_count: 0, amount: 0,
+        paid_amount: 0, disputed_amount: 0,
       };
       total.row_count += 1;
-      total.amount += Number(row.amount);
-      if (row.status === "paid") total.paid_count += 1;
-      if (row.status === "disputed") total.disputed_count += 1;
+      const amount = Number(row.amount);
+      total.amount += amount;
+      if (row.status === "paid") {
+        total.paid_count += 1;
+        total.paid_amount += amount;
+      } else if (row.status === "disputed") {
+        total.disputed_count += 1;
+        total.disputed_amount += amount;
+      }
       methods.set(row.method, total);
     }
   }
   return [...methods.values()];
 }
 
-async function loadPaymentLedger(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[], filters: PaymentFilters) {
-  if (!hostelIds.length) return { ledger: [], total: 0 };
-  let query = admin.from("payments").select("tenant_id, paid_on, billing_end, amount")
-    .eq("status", "paid").in("hostel_id", hostelIds).order("id");
-  if (filters.to) query = query.lte("paid_on", filters.to);
-  const tenants = await loadPaymentTenants(admin, ctx, hostelIds);
-  const ledger = await buildPaymentLedger(tenants, readPages((from, to) => query.range(from, to)), filters.from, filters.to);
-  return { ledger: ledger.slice(filters.offset, filters.offset + filters.limit), total: ledger.length };
+async function loadPaymentLedger(admin: PaymentAdmin, ctx: OwnerContext, hostelIds: string[]) {
+  const { from, to } = getMonthRange();
+  if (!hostelIds.length) return { ledger: [], total: 0, monthStart: from };
+  // Match the payment-date basis used by History and Summary, regardless of billing coverage.
+  const query = admin.from("payments").select("tenant_id, hostel_id, paid_on, amount")
+    .eq("status", "paid").in("hostel_id", hostelIds)
+    .gte("paid_on", from).lte("paid_on", to)
+    .order("id");
+  const tenants = await loadPaymentTenants(admin, ctx, hostelIds, true);
+  const ledger = await buildPaymentLedger(tenants, readPages((start, end) => query.range(start, end)), from, to);
+  return { ledger, total: ledger.length, monthStart: from };
 }
 
 const databaseSorts = new Set(["month", "amount", "paid_on"]);
@@ -308,7 +328,7 @@ export async function GET(request: NextRequest) {
       const data = view === "summary"
         ? { methods: await loadPaymentSummary(admin, hostelIds, filters) }
         : view === "ledger"
-          ? await loadPaymentLedger(admin, ctx, hostelIds, filters)
+          ? await loadPaymentLedger(admin, ctx, hostelIds)
           : await loadPaymentPage(admin, ctx, hostelIds, filters);
       return NextResponse.json({
         ...data,

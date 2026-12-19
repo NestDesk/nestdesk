@@ -28,7 +28,7 @@ export function PropertyBanner({ hostel }: { hostel: PropertyBannerHostel }) {
         <p className="text-xs text-muted-foreground">
           {PROPERTY_TYPE_LABELS[hostel.property_type] ?? hostel.property_type}
         </p>
-        <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground/70">
+        <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground">
           <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
           <span className="break-words">{address}</span>
         </p>

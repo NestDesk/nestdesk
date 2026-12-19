@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { TrendingUp, RefreshCw, Building2, Users, Clock } from "lucide-react";
+import { TrendingUp, RefreshCw, Building2, Users, Clock, Phone } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 import {
@@ -124,14 +124,14 @@ export default function AdminLeadsPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10">
-            <TrendingUp className="h-6 w-6 text-emerald-500" />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+            <TrendingUp className="size-5 text-primary" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               Sales Pipeline
             </p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
               Leads
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -141,7 +141,7 @@ export default function AdminLeadsPage() {
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-11 w-full rounded-xl text-base sm:h-9 sm:w-36 sm:text-sm">
+            <SelectTrigger aria-label="Filter status" className="h-11 w-full rounded-xl text-base sm:h-9 sm:w-36 sm:text-sm">
               <SelectValue placeholder="Filter status" />
             </SelectTrigger>
             <SelectContent>
@@ -212,7 +212,7 @@ export default function AdminLeadsPage() {
             return (
               <Card
                 key={key}
-                className="rounded-2xl border border-border/60 shadow-sm transition-shadow hover:shadow-md"
+                className="rounded-2xl border-border bg-card transition-shadow hover:shadow-soft"
               >
                 <CardHeader className="pb-2 pt-4">
                   <div className="flex items-start justify-between gap-2">
@@ -258,7 +258,7 @@ export default function AdminLeadsPage() {
                     )}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    📞 {lead.contact_phone}
+                    <Phone className="mr-1 inline size-3" /> {lead.contact_phone}
                   </p>
                   <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2">
                     <span className="text-[10px] text-muted-foreground">
@@ -273,7 +273,7 @@ export default function AdminLeadsPage() {
                       onValueChange={(v) => updateStatus(lead, v as Lead["status"])}
                       disabled={updatingKey === key}
                     >
-                      <SelectTrigger className="h-7 w-28 rounded-lg text-[11px]">
+                      <SelectTrigger aria-label="Lead status" className="h-9 w-28 rounded-lg text-[11px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

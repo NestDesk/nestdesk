@@ -148,10 +148,10 @@ export default function RecoverPhonePage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
+    <div className="flex items-center justify-center text-foreground">
       <Card className="w-full max-w-xl rounded-3xl border border-border bg-card shadow-2xl shadow-black/10">
         <CardHeader className="space-y-4 px-6 py-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-primary/10 text-primary">
+          <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <MessageCircle className="h-6 w-6" />
           </div>
           <CardTitle className="text-2xl font-bold">Recover account</CardTitle>
@@ -303,7 +303,7 @@ export default function RecoverPhonePage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -326,7 +326,7 @@ export default function RecoverPhonePage() {
                   <button
                     type="button"
                     onClick={() => setShowConfirm((value) => !value)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground"
                   >
                     {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>

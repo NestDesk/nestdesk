@@ -9,11 +9,12 @@ export const METHOD_LABEL: Record<PaymentMethod, string> = {
 };
 
 export const SORT_OPTION_LABELS: Record<TenantSortOption, string> = {
-  none: "Sort by",
   room_number: "Room number",
-  join_date: "Joined date",
-  profile_completion: "Profile completion",
-  rent_amount: "Rent amount",
+  name: "Name (A–Z)",
+  join_date: "Latest move-in",
+  rent_amount: "Highest rent",
+  profile_completion: "Profile % (high first)",
+  none: "Unsorted",
 };
 
 export const STATUS_OPTIONS: Array<{

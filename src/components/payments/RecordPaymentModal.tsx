@@ -1,10 +1,11 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
-import { DatePicker } from "../ui/DatePicker";
+import { PaymentDialog } from "./PaymentDialog";
+import { paymentInputClass } from "./PaymentsFilters";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { calculateRent, type RentCalculation } from "../../lib/billing";
@@ -191,6 +192,7 @@ export function RecordPaymentModal({
   tenantLocked = false,
   onRecorded,
 }: RecordPaymentModalProps) {
+  const fieldId = useId();
   const [draft, setDraft] = useState<RecordPaymentDraft>({
     ...EMPTY_DRAFT,
     ...thisMonthRange(),
@@ -344,37 +346,23 @@ export function RecordPaymentModal({
     }
   }
 
-  if (!open) {
-    return null;
-  }
-
   const visibleTenants =
     tenantLocked && draft.tenant_id
       ? tenants.filter((tenant) => tenant.id === draft.tenant_id)
       : tenants;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 backdrop-blur-sm"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <PaymentDialog
+      open={open}
+      onClose={onClose}
+      busy={saving}
+      title="Record payment"
+      description="Choose a tenant and enter the payment and billing dates."
     >
-      <div className="min-h-[100dvh] w-full overflow-y-auto border border-border bg-background p-6 shadow-xl">
-        <div className="mb-5 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-foreground">Record Payment</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-<hr/>
-        <div className="space-y-3">
+      <form onSubmit={(event) => { event.preventDefault(); void handleRecord(); }}>
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium">
+            <Label htmlFor={`${fieldId}-tenant`} className="text-sm font-medium">
               Tenant <span className="text-rose-500">*</span>
             </Label>
             {tenantsLoading ? (
@@ -387,7 +375,8 @@ export function RecordPaymentModal({
               </p>
             ) : (
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-70"
+                id={`${fieldId}-tenant`}
+                className={paymentInputClass}
                 value={draft.tenant_id}
                 onChange={(event) => handleTenantChange(event.target.value)}
                 disabled={tenantLocked}
@@ -404,15 +393,16 @@ export function RecordPaymentModal({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Billing Start <span className="text-rose-500">*</span>
+              <Label htmlFor={`${fieldId}-start`} className="text-sm font-medium">
+                Billing start <span className="text-rose-500">*</span>
               </Label>
-              <DatePicker
-                id="start-date"
+              <input type="date" className={paymentInputClass}
+                id={`${fieldId}-start`}
                 value={draft.startDate}
-                onChange={(value) => {
+                onChange={(event) => {
+                  const value = event.target.value;
                   setAmountTouched(false);
                   setDraft((current) => ({
                     ...current,
@@ -420,21 +410,20 @@ export function RecordPaymentModal({
                     endDate: value ? getMonthEndDate(value) : current.endDate,
                   }));
                 }}
-                placeholder="Select start date"
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Billing End <span className="text-rose-500">*</span>
+              <Label htmlFor={`${fieldId}-end`} className="text-sm font-medium">
+                Billing end <span className="text-rose-500">*</span>
               </Label>
-              <DatePicker
-                id="end-date"
+              <input type="date" className={paymentInputClass}
+                id={`${fieldId}-end`}
                 value={draft.endDate}
-                onChange={(value) => {
+                onChange={(event) => {
+                  const value = event.target.value;
                   setAmountTouched(false);
                   setDraft((current) => ({ ...current, endDate: value }));
                 }}
-                placeholder="Select end date"
               />
             </div>
           </div>
@@ -485,12 +474,14 @@ export function RecordPaymentModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">
+              <Label htmlFor={`${fieldId}-amount`} className="text-sm font-medium">
                 Amount (₹) <span className="text-rose-500">*</span>
               </Label>
               <Input
+                id={`${fieldId}-amount`}
+                className="h-11 text-base sm:text-sm"
                 type="number"
                 min="0"
                 step="0.01"
@@ -506,25 +497,26 @@ export function RecordPaymentModal({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">
-                Paid On <span className="text-rose-500">*</span>
+              <Label htmlFor={`${fieldId}-paid`} className="text-sm font-medium">
+                Payment date <span className="text-rose-500">*</span>
               </Label>
-              <DatePicker
+              <input type="date" className={paymentInputClass}
+                id={`${fieldId}-paid`}
                 value={draft.paid_on}
-                onChange={(value) =>
-                  setDraft((current) => ({ ...current, paid_on: value }))
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, paid_on: event.target.value }))
                 }
-                placeholder="Select payment date"
                 max={todayISO()}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Payment Method</Label>
+              <Label htmlFor={`${fieldId}-method`} className="text-sm font-medium">Payment method</Label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                id={`${fieldId}-method`}
+                className={paymentInputClass}
                 value={draft.method}
                 onChange={(event) =>
                   setDraft((current) => ({
@@ -541,9 +533,10 @@ export function RecordPaymentModal({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Status</Label>
+              <Label htmlFor={`${fieldId}-status`} className="text-sm font-medium">Status</Label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                id={`${fieldId}-status`}
+                className={paymentInputClass}
                 value={draft.status}
                 onChange={(event) =>
                   setDraft((current) => ({
@@ -559,8 +552,10 @@ export function RecordPaymentModal({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium">Notes (optional)</Label>
+            <Label htmlFor={`${fieldId}-notes`} className="text-sm font-medium">Notes (optional)</Label>
             <Input
+              id={`${fieldId}-notes`}
+              className="h-11 text-base sm:text-sm"
               placeholder="e.g. Partial payment, UPI ref #123..."
               value={draft.notes}
               onChange={(event) =>
@@ -575,23 +570,18 @@ export function RecordPaymentModal({
               A receipt number will be auto-generated.
             </p>
           )}
-        </div>
+        </fieldset>
 
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
+        <div className="mt-5 flex flex-wrap justify-end gap-2 border-t pt-4">
+          <Button type="button" variant="outline" className="h-11" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            size="sm"
-            onClick={handleRecord}
-            disabled={saving}
-            className="gap-1.5"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Record Payment
+          <Button type="submit" className="h-11" disabled={saving || tenantsLoading}>
+            {saving && <Loader2 aria-hidden="true" className="animate-spin" />}
+            {saving ? "Recording…" : "Record payment"}
           </Button>
         </div>
-      </div>
-    </div>
+      </form>
+    </PaymentDialog>
   );
 }

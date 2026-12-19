@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
+import { AdminSidebar } from "../admin/AdminSidebar";
 import { Sidebar, type PortalType } from "./Sidebar";
 import type { OwnerPlan } from "../../lib/subscriptions";
 
@@ -15,25 +16,28 @@ const mobileDestinations = {
 
 interface MobileNavProps {
   isPhoneVerified?: boolean;
-  portal?: PortalType;
+  portal: PortalType | "admin";
   currentPlan?: OwnerPlan;
   propertyWarning?: string | null;
-  prefetchRoutes?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  indicator: ReactNode;
 }
 
 export function MobileNav({
   isPhoneVerified = true,
-  portal = "owner",
+  portal,
   currentPlan,
   propertyWarning,
-  prefetchRoutes = false,
+  open,
+  onOpenChange,
+  indicator,
 }: MobileNavProps) {
-  const [open, setOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
-    if (!prefetchRoutes || process.env.NODE_ENV !== "production") return;
-    if (window.matchMedia("(min-width: 768px)").matches) return;
+    if (portal === "admin" || process.env.NODE_ENV !== "production") return;
+    if (window.matchMedia("(min-width: 1024px)").matches) return;
 
     const connection = (navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
@@ -48,29 +52,41 @@ export function MobileNav({
     }, 1200);
 
     return () => window.clearTimeout(timeout);
-  }, [portal, prefetchRoutes, router]);
+  }, [portal, router]);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-xl md:hidden" aria-label="Open navigation">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="nd-more lg:hidden"
+          aria-label="Open navigation"
+          data-active={Boolean(indicator)}
+        >
+          {indicator}
           <Menu className="h-5 w-5" />
+          Menu
         </Button>
       </SheetTrigger>
       <SheetContent
         side="left"
         className="w-72 border-none bg-[hsl(var(--sidebar-background))] p-0 shadow-2xl"
-        sheetTitle="Main navigation"
+        sheetTitle={portal === "admin" ? "Admin navigation" : "Main navigation"}
         sheetDescription="Open the mobile navigation menu to access dashboard sections"
       >
-        <Sidebar
-          mobile
-          onNavigate={() => setOpen(false)}
-          isPhoneVerified={isPhoneVerified}
-          portal={portal}
-          currentPlan={currentPlan}
-          propertyWarning={propertyWarning}
-        />
+        {portal === "admin" ? (
+          <AdminSidebar mobile onNavigate={() => onOpenChange(false)} />
+        ) : (
+          <Sidebar
+            mobile
+            onNavigate={() => onOpenChange(false)}
+            isPhoneVerified={isPhoneVerified}
+            portal={portal}
+            currentPlan={currentPlan}
+            propertyWarning={propertyWarning}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );

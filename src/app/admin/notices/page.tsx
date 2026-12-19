@@ -47,14 +47,14 @@ export default async function AdminNoticesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/10">
-          <Megaphone className="h-6 w-6 text-blue-500" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
+          <Megaphone className="size-5 text-primary" />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Communications
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
             Notices
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -108,7 +108,7 @@ export default async function AdminNoticesPage() {
             return (
               <Card
                 key={notice.id}
-                className="rounded-2xl border border-border/60 shadow-sm transition-shadow hover:shadow-md"
+                className="rounded-2xl border-border bg-card transition-shadow hover:shadow-soft"
               >
                 <CardHeader className="pb-2 pt-4">
                   <div className="flex items-start justify-between gap-2">

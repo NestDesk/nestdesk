@@ -11,6 +11,10 @@ export type OwnerPlan = (typeof OWNER_PLANS)[number];
 export const BILLING_CYCLES = ["monthly", "yearly"] as const;
 export type BillingCycle = (typeof BILLING_CYCLES)[number];
 
+export function getOrderBillingCycle(notes?: { billing_cycle?: string } | null): BillingCycle {
+  return notes?.billing_cycle === "yearly" ? "yearly" : "monthly";
+}
+
 export type SubscriptionStatus = "active" | "cancelled" | "expired" | "grace_period";
 
 export interface PlanConfig {
@@ -41,6 +45,7 @@ export interface PlanDisplayConfig extends Pick<
   ctaHref: string;
   highlighted: boolean;
   customPlanId?: string;
+  yearlyAmountPaise?: number;
   maxProperties?: number;
   maxTenants?: number;
 }
@@ -220,7 +225,7 @@ export const PLAN_BADGE_CLASSES: Record<OwnerPlan, string> = {
   free: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
   micro: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
   starter: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  pro: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  pro: "bg-primary/10 text-primary",
   institution: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
 };
 
@@ -309,6 +314,23 @@ export function getPlanAmountPaiseForCycle(
   return billingCycle === "yearly"
     ? Math.round(monthlyAmount * 12 * 0.9)
     : monthlyAmount;
+}
+
+/** Use the same prices as create-order, including individually quoted annual rates. */
+export function getCheckoutPrice(plan: PlanDisplayConfig, cycle: BillingCycle) {
+  if (plan.customPlanId) {
+    return cycle === "yearly" ? plan.yearlyAmountPaise : plan.amountPaise;
+  }
+  return getPlanAmountPaiseForCycle(plan.id, cycle);
+}
+
+export function formatPlanAmount(paise: number) {
+  return (paise / 100).toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 export function inferBillingCycleFromSubscription(

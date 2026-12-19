@@ -1,5 +1,7 @@
 "use client";
 
+import { BrandMark } from "../layout/BrandMark";
+import { Indicator } from "../ui/motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -29,29 +31,29 @@ import {
 } from "../ui/tooltip";
 import { type OwnerPlan } from "../../lib/subscriptions";
 
-const ownerNavItems = [
+export const ownerNavItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "My Properties", href: "/hostels", icon: Building2 },
+  { label: "Occupancy", href: "/occupancy", icon: BedDouble },
   { label: "Tenants", href: "/tenants", icon: Users },
   { label: "Payments", href: "/payments", icon: CreditCard },
-  { label: "Expenses", href: "/expenses", icon: WalletCards },
-  { label: "Occupancy", href: "/occupancy", icon: BedDouble },
-  { label: "Notices", href: "/notices", icon: Megaphone },
   { label: "Rent Reminders", href: "/rent-reminders", icon: BellRing },
+  { label: "Expenses", href: "/expenses", icon: WalletCards },
+  { label: "Reports", href: "/reports", icon: BarChart2 },
+  { label: "Notices", href: "/notices", icon: Megaphone },
   { label: "Maintenance", href: "/maintenance", icon: Wrench },
   { label: "My Profile", href: "/profile", icon: UserCircle2 },
-  { label: "Reports", href: "/reports", icon: BarChart2 },
-  { label: "Subscriptions & Usage", href: "/subscriptions", icon: Rocket },
   { label: "Settings", href: "/settings", icon: Settings },
+  { label: "Subscriptions & Usage", href: "/subscriptions", icon: Rocket },
 ];
 
-const tenantNavItems = [
+export const tenantNavItems = [
   { label: "Dashboard", href: "/tenant/dashboard", icon: LayoutDashboard },
-  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
   { label: "Payments", href: "/tenant/payments", icon: CreditCard },
   { label: "Notices", href: "/tenant/notices", icon: Megaphone },
   { label: "Maintenance", href: "/tenant/maintenance", icon: Wrench },
   { label: "Support Staff", href: "/tenant/support-staff", icon: Users },
+  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
   { label: "Terms & Conditions", href: "/tenant/terms", icon: FileText },
 ];
 
@@ -99,7 +101,7 @@ export function Sidebar({
     <aside
       className={cn(
         "sidebar-surface relative z-30 flex h-full flex-col overflow-hidden border-r shadow-[inset_-1px_0_0_hsl(var(--sidebar-border)/0.65)] transition-[width,background-color,border-color] duration-200",
-        mobile ? "w-72" : "hidden md:flex",
+        mobile ? "nd-mobile-sidebar w-full" : "hidden lg:flex",
         !mobile && (collapsed ? "w-20" : "w-60"),
       )}
     >
@@ -110,23 +112,21 @@ export function Sidebar({
           collapsed && !mobile ? "justify-center px-2" : "gap-2.5 px-5",
         )}
       >
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary shadow-soft">
-            <Building2 className="h-4 w-4 text-primary-foreground" />
-          </div>
+        <Link href="/" aria-label="NestDesk" className="flex items-center gap-2.5">
+          <BrandMark className="size-7 text-foreground" />
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
-              <span className="text-sm font-bold leading-tight text-sidebar-foreground">
+              <span className="text-lg font-semibold leading-tight tracking-tight text-sidebar-foreground">
                 NestDesk
               </span>
-              <span className="text-[11px] leading-tight text-sidebar-foreground/60">
+              <span className="text-[11px] leading-tight text-muted-foreground">
                 {portal === "tenant" ? "Tenant Portal" : "Owner Portal"}
               </span>
             </span>
           )}
         </Link>
       </div>
-<hr />
+
       <TooltipProvider delayDuration={100}>
         <nav
           className={cn(
@@ -144,21 +144,25 @@ export function Sidebar({
             const isRestricted =
               currentPlan === "free" && !isFreePlanAllowedSidebarHref(href);
 
+            const isActive = pathname === href || pathname.startsWith(href + "/");
             const navLink = (
               <Link
                 key={href}
                 href={href}
+                data-break={["/payments", "/notices", "/profile", "/tenant/maintenance", "/tenant/profile"].includes(href) || undefined}
+                aria-label={label}
                 onClick={onNavigate}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
+                  "relative isolate flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   collapsed && !mobile && "mx-auto w-10 justify-center px-0",
-                  pathname === href
-                    ? "bg-primary text-primary-foreground shadow-soft"
+                  isActive
+                    ? "text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  isRestricted && "opacity-60",
+                  isRestricted && "text-muted-foreground",
                 )}
-                aria-current={pathname === href ? "page" : undefined}
+                aria-current={isActive ? "page" : undefined}
               >
+                {isActive && <Indicator id={mobile ? "sheet-nav" : "sidebar-nav"} className="absolute inset-0 -z-10 rounded-lg bg-sidebar-accent ring-1 ring-inset ring-primary/10" />}
                 <div
                   className={cn(
                     "relative flex h-4 w-4 items-center justify-center",
@@ -174,7 +178,7 @@ export function Sidebar({
                   ) : null}
                 </div>
                 {(!collapsed || mobile) && (
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     {label}
                     {showPropertyWarning ? (
                       <Tooltip>

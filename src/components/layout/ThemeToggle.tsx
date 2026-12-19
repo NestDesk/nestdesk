@@ -1,38 +1,62 @@
 "use client";
 
+import { useEffect, useId, useRef, useState } from "react";
 import { useTheme } from "next-themes";
-import { Sun, Moon, Monitor } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
 
 export function ThemeToggle() {
-  const { setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
+  const hint = useId();
+  const [mounted, setMounted] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  useEffect(() => {
+    setMounted(true);
+    return () => window.clearTimeout(timer.current);
+  }, []);
 
+  function followSystem() {
+    setTheme("system");
+    toast.success("Using system theme");
+  }
+
+  const dark = mounted && resolvedTheme === "dark";
+  const label = mounted ? `Switch to ${dark ? "light" : "dark"} theme` : "Toggle theme";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-xl">
-          <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-          <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-          <span className="sr-only">Toggle theme</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="rounded-xl">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          <Sun className="mr-2 h-4 w-4" /> Light
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          <Moon className="mr-2 h-4 w-4" /> Dark
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          <Monitor className="mr-2 h-4 w-4" /> System
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      aria-describedby={hint}
+      title={label + " · Hold or Shift-click for system theme"}
+      className="theme-toggle relative rounded-full text-muted-foreground"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        window.clearTimeout(timer.current);
+        held.current = false;
+        timer.current = window.setTimeout(() => {
+          held.current = true;
+          followSystem();
+        }, 600);
+      }}
+      onPointerLeave={() => window.clearTimeout(timer.current)}
+      onPointerCancel={() => window.clearTimeout(timer.current)}
+      onPointerUp={() => window.clearTimeout(timer.current)}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={(event) => {
+        if (held.current && event.detail !== 0) return;
+        if (event.shiftKey) followSystem();
+        else setTheme(resolvedTheme === "dark" ? "light" : "dark");
+      }}
+    >
+      <Sun className="hidden dark:block" />
+      <Moon className="dark:hidden" />
+      <span id={hint} className="sr-only">
+        Hold or Shift-click to follow the system theme
+      </span>
+    </Button>
   );
 }

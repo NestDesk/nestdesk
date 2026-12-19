@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
-import {
-  getCurrentReminderMonthKey,
-  REMINDER_COOLDOWN_HOURS,
-  sendRentReminderForTenant,
-} from "../../../../lib/messaging/rent-reminder";
-
-const REMINDER_LIMIT = 3;
+import { loadRentReminders, sendRentReminderForTenant } from "../../../../lib/messaging/rent-reminder";
+import { reminderMessage } from "../../../../lib/messaging/rent-reminder-details";
 
 async function getOwnerContext() {
   const supabase = await createClient();
@@ -42,156 +38,61 @@ async function getOwnerContext() {
 
 export async function GET() {
   const ctx = await getOwnerContext();
-  if ("error" in ctx) {
-    return ctx.error;
+  if ("error" in ctx) return ctx.error;
+  try {
+    const data = await loadRentReminders(createAdminClient(), { ownerId: ctx.ownerId });
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Could not load rent reminders." }, { status: 500 });
   }
-
-  const admin = createAdminClient();
-  const reminderMonth = getCurrentReminderMonthKey();
-
-  const { data: tenants, error: tenantsError } = await admin
-    .from("tenants")
-    .select("id")
-    .eq("owner_id", ctx.ownerId)
-    .is("deleted_at", null);
-
-  if (tenantsError) {
-    return NextResponse.json({ error: tenantsError.message }, { status: 500 });
-  }
-
-  if (!tenants?.length) {
-    return NextResponse.json({ reminderMonth, reminders: [] });
-  }
-
-  const tenantIds = tenants.map((tenant) => tenant.id);
-  const { data: reminderLogs, error: reminderLogsError } = await (async () => {
-    const baseQuery = admin
-      .from("rent_reminder_logs")
-      .select("tenant_id, attempt_count, sent_at")
-      .in("tenant_id", tenantIds)
-      .eq("reminder_month", reminderMonth)
-      .eq("template_name", "rent_reminder")
-      .eq("status", "sent");
-
-    const { data, error } = await baseQuery;
-    if (!error) {
-      return { data: (data ?? []).map((entry) => ({ ...entry, attempt_count: Number(entry.attempt_count ?? 1) })), error: null };
-    }
-
-    const fallbackMessage = error.message?.toLowerCase() ?? "";
-    if (fallbackMessage.includes("attempt_count") || fallbackMessage.includes("does not exist")) {
-      const fallback = await admin
-        .from("rent_reminder_logs")
-        .select("tenant_id, sent_at")
-        .in("tenant_id", tenantIds)
-        .eq("reminder_month", reminderMonth)
-        .eq("template_name", "rent_reminder")
-        .eq("status", "sent");
-
-      return {
-        data: (fallback.data ?? []).map((entry) => ({ tenant_id: entry.tenant_id, sent_at: entry.sent_at, attempt_count: 1 })),
-        error: fallback.error,
-      };
-    }
-
-    return { data: [], error };
-  })();
-
-  if (reminderLogsError) {
-    return NextResponse.json({ error: reminderLogsError.message }, { status: 500 });
-  }
-
-  const countByTenant = new Map<string, number>();
-  const cooldownUntilByTenant = new Map<string, string>();
-
-  for (const entry of reminderLogs ?? []) {
-    const tenantId = entry.tenant_id;
-    const attemptCount = Number(entry.attempt_count ?? 1);
-    countByTenant.set(tenantId, (countByTenant.get(tenantId) ?? 0) + attemptCount);
-
-    if (entry.sent_at) {
-      const sentAt = new Date(entry.sent_at);
-      const cooldownUntil = new Date(sentAt.getTime() + REMINDER_COOLDOWN_HOURS * 60 * 60 * 1000);
-      const existing = cooldownUntilByTenant.get(tenantId);
-      if (!existing || cooldownUntil > new Date(existing)) {
-        cooldownUntilByTenant.set(tenantId, cooldownUntil.toISOString());
-      }
-    }
-  }
-
-  return NextResponse.json({
-    reminderMonth,
-    limit: REMINDER_LIMIT,
-    reminders: tenants.map((tenant) => ({
-      tenant_id: tenant.id,
-      count: countByTenant.get(tenant.id) ?? 0,
-      limit: REMINDER_LIMIT,
-      cooldown_until: cooldownUntilByTenant.get(tenant.id) ?? null,
-    })),
-  });
 }
+
+const requestSchema = z.object({
+  tenantIds: z.array(z.uuid()).min(1).max(1000),
+  previews: z.record(z.uuid(), z.object({ phone: z.string(), message: z.string() })).optional(),
+});
 
 export async function POST(request: NextRequest) {
   const ctx = await getOwnerContext();
-  if ("error" in ctx) {
-    return ctx.error;
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  if (!body || typeof body !== "object") {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-  }
-
-  const tenantIds = Array.isArray((body as { tenantIds?: unknown }).tenantIds)
-    ? ((body as { tenantIds?: unknown }).tenantIds as unknown[]).filter(
-        (value): value is string => typeof value === "string" && value.length > 0,
-      )
-    : [];
-
-  if (tenantIds.length === 0) {
-    return NextResponse.json({ error: "Select at least one tenant." }, { status: 400 });
+  if ("error" in ctx) return ctx.error;
+  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid reminder selection." }, { status: 400 });
   }
 
   const admin = createAdminClient();
-  const { data: tenants, error } = await admin
-    .from("tenants")
-    .select("id, hostel_id, owner_id")
-    .eq("owner_id", ctx.ownerId)
-    .in("id", tenantIds)
-    .limit(1000);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  const tenantMap = new Map((tenants ?? []).map((tenant) => [tenant.id, tenant]));
-  const results = [] as Array<{ tenantId: string; sent: boolean; reason?: string }>;
-
-  for (const tenantId of tenantIds) {
-    const tenant = tenantMap.get(tenantId);
-    if (!tenant) {
-      results.push({ tenantId, sent: false, reason: "Tenant not allowed" });
-      continue;
+  const tenantIds = [...new Set(parsed.data.tenantIds)];
+  const { previews } = parsed.data;
+  const results = [];
+  for (let offset = 0; offset < tenantIds.length; offset += 100) {
+    const batch = tenantIds.slice(offset, offset + 100);
+    try {
+      const { today, reminders } = await loadRentReminders(admin, { ownerId: ctx.ownerId, tenantIds: batch });
+      const byId = new Map(reminders.map((row) => [row.tenantId, row]));
+      for (const tenantId of batch) {
+        const row = byId.get(tenantId);
+        const preview = previews?.[tenantId];
+        // A new payment may have advanced the cycle since the owner reviewed it.
+        if (!row) {
+          results.push({ tenantId, sent: false, reason: "This tenant is no longer eligible." });
+          continue;
+        }
+        const needsReview = previews !== undefined || row.start > today;
+        if (needsReview && (preview?.phone !== row.phone || preview?.message !== reminderMessage(row))) {
+          results.push({ tenantId, sent: false, reason: "Details changed. Review the updated reminder." });
+          continue;
+        }
+        results.push({ tenantId, ...await sendRentReminderForTenant(admin, row) });
+      }
+    } catch {
+      for (const tenantId of batch) {
+        if (!results.some((result) => result.tenantId === tenantId)) {
+          results.push({ tenantId, sent: false, reason: "Could not verify reminder status. Refresh before retrying." });
+        }
+      }
     }
-
-    const result = await sendRentReminderForTenant({
-      tenantId: tenant.id,
-      hostelId: tenant.hostel_id,
-      skipDueDateCheck: true,
-    });
-    results.push({ tenantId: tenant.id, ...result });
   }
-
   return NextResponse.json({
-    ok: true,
-    requested: tenantIds.length,
-    sent: results.filter((item) => item.sent).length,
-    results,
+    ok: true, requested: tenantIds.length, sent: results.filter((result) => result.sent).length, results,
   });
 }

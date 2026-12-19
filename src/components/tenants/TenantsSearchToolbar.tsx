@@ -1,82 +1,61 @@
-import { Funnel, Search } from "lucide-react";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { TenantsFilterPopover } from "./TenantsFilterPopover";
+import { ArrowUpDown, Building2 } from "lucide-react";
+import { DirectorySelect, DirectoryToolbar } from "../ui/DirectoryToolbar";
+import { STATUS_OPTIONS, SORT_OPTION_LABELS } from "./tenant-constants";
 import type { HostelSummary, TenantSortOption } from "./tenant-types";
+
+type RentFilter = "all" | "paid" | "pending";
 
 type TenantsSearchToolbarProps = {
   searchQuery: string;
+  changedSettings: number;
   statusFilter: string;
   hostelFilter: string;
-  paymentStatusFilter: "all" | "paid" | "pending";
+  paymentStatusFilter: RentFilter;
   sortOption: TenantSortOption;
   hostels: HostelSummary[];
   onSearchChange: (value: string) => void;
   onStatusChange: (value: string) => void;
   onHostelChange: (value: string) => void;
-  onPaymentStatusChange: (value: "all" | "paid" | "pending") => void;
+  onPaymentStatusChange: (value: RentFilter) => void;
   onSortChange: (value: TenantSortOption) => void;
-  onClear: () => void;
 };
 
 export function TenantsSearchToolbar({
-  searchQuery,
-  statusFilter,
-  hostelFilter,
-  paymentStatusFilter,
-  sortOption,
-  hostels,
-  onSearchChange,
-  onStatusChange,
-  onHostelChange,
-  onPaymentStatusChange,
-  onSortChange,
-  onClear,
+  searchQuery, changedSettings, statusFilter, hostelFilter, paymentStatusFilter, sortOption, hostels,
+  onSearchChange, onStatusChange, onHostelChange, onPaymentStatusChange, onSortChange,
 }: TenantsSearchToolbarProps) {
-  const hasActiveFilters =
-    statusFilter !== "active" ||
-    hostelFilter !== "all" ||
-    paymentStatusFilter !== "all" ||
-    sortOption !== "none";
-
   return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="relative min-w-0 max-w-md flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search"
-          aria-label="Search tenants"
-          className="h-10 border-border/80 bg-muted/30 pl-9 focus-visible:bg-background"
-        />
-      </div>
-      <div className="shrink-0">
-        <TenantsFilterPopover
-          statusFilter={statusFilter}
-          hostelFilter={hostelFilter}
-          paymentStatusFilter={paymentStatusFilter}
-          sortOption={sortOption}
-          hostels={hostels}
-          hasActiveFilters={hasActiveFilters}
-          onStatusChange={onStatusChange}
-          onHostelChange={onHostelChange}
-          onPaymentStatusChange={onPaymentStatusChange}
-          onSortChange={onSortChange}
-          onClear={onClear}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Open tenant filters"
-            title="Open tenant filters"
-            className="h-10 w-10 shrink-0 border-border/80 bg-muted/30 hover:bg-background"
-          >
-            <Funnel className="h-4 w-4" />
-          </Button>
-        </TenantsFilterPopover>
-      </div>
-    </div>
+    <DirectoryToolbar
+      id="tenant-search"
+      label="Tenant directory"
+      placeholder="Search tenants"
+      hint="Search by name, phone, email, property or room."
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      changedSettings={changedSettings}
+    >
+      <DirectorySelect label="Property" icon={Building2} value={hostelFilter} onChange={onHostelChange}>
+        <option value="all">All properties</option>
+        {hostels.map((hostel) => (
+          <option key={hostel.id} value={hostel.id}>{hostel.name}</option>
+        ))}
+      </DirectorySelect>
+      <DirectorySelect label="Tenant status" value={statusFilter} onChange={onStatusChange}>
+        <option value="all">All statuses</option>
+        {STATUS_OPTIONS.map(({ value, label }) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </DirectorySelect>
+      <DirectorySelect label="Rent status" value={paymentStatusFilter} onChange={onPaymentStatusChange}>
+        <option value="all">All statuses</option>
+        <option value="paid">Paid</option>
+        <option value="pending">Pending</option>
+      </DirectorySelect>
+      <DirectorySelect label="Sort by" icon={ArrowUpDown} value={sortOption} onChange={onSortChange}>
+        {Object.entries(SORT_OPTION_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </DirectorySelect>
+    </DirectoryToolbar>
   );
 }

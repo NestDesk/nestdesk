@@ -1,171 +1,118 @@
-import { useMemo } from "react";
-import { BookOpen, CalendarDays, Funnel } from "lucide-react";
-import { Button } from "../ui/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../ui/accordion";
-import { PaymentsFilterPopover } from "./PaymentsFilterPopover";
+import { Building2 } from "lucide-react";
+import type { PaymentLedgerRow } from "../../lib/payment-ledger";
 
-export type PaymentLedgerRow = {
-  id: string;
-  hostel_id: string;
-  hostel_name: string;
-  room_number: string | null;
-  full_name: string;
-  status: string;
-  billing_end: string | null;
-  received: number;
-  pending: number;
-  property_received: number;
-  property_pending: number;
+export const ledgerSorts = {
+  room: "Room number",
+  name: "Name (A–Z)",
+  due: "Highest due",
+  paid: "Highest paid",
 };
 
-type PaymentsLedgerProps = {
-  rows: PaymentLedgerRow[];
-  hostels: { id: string; name: string }[];
-  hostelFilter: string;
-  fromDate: string;
-  toDate: string;
-  hasActiveFilters: boolean;
-  onHostelChange: (value: string) => void;
-  onClear: () => void;
-  formatAmount: (amount: number) => string;
-  formatDate: (value: string) => string;
-};
+export type LedgerSort = keyof typeof ledgerSorts;
+export type LedgerStatus = "all" | "due" | "partial" | "paid";
 
-function formatTenantStatus(status: string | null | undefined) {
-  const normalized = (status ?? "").toLowerCase();
-  const labelMap: Record<string, string> = {
-    pending: "Pending",
-    active: "Active",
-    moved_out: "Moved Out",
-    rejected: "Rejected",
-  };
-
-  return labelMap[normalized] ?? "Profile Status";
+function sumRent(rows: PaymentLedgerRow[]) {
+  const sums = { rent: 0, received: 0, pending: 0 };
+  for (const row of rows) {
+    sums.rent += Math.round((row.rent ?? 0) * 100);
+    sums.received += Math.round(row.received * 100);
+    sums.pending += Math.round((row.pending ?? 0) * 100);
+  }
+  return { rent: sums.rent / 100, received: sums.received / 100, pending: sums.pending / 100 };
 }
 
-export function PaymentsLedger({
-  rows,
-  hostels,
-  hostelFilter,
-  fromDate,
-  toDate,
-  hasActiveFilters,
-  onHostelChange,
-  onClear,
-  formatAmount,
-  formatDate,
-}: PaymentsLedgerProps) {
-  const propertyGroups = useMemo(() => {
-    const groups = new Map<string, { id: string; name: string; rows: PaymentLedgerRow[] }>();
-    for (const row of rows) {
-      const current = groups.get(row.hostel_id) ?? { id: row.hostel_id, name: row.hostel_name, rows: [] };
-      current.rows.push(row);
-      groups.set(row.hostel_id, current);
-    }
-    return Array.from(groups.values());
-  }, [rows]);
+export function selectLedger(rows: PaymentLedgerRow[], search: string, status: LedgerStatus, sort: LedgerSort) {
+  const term = search.trim().toLowerCase();
+  const groups = new Map<string, PaymentLedgerRow[]>();
+  const matches = rows.filter((row) => {
+    if (status === "paid" && (row.pending !== 0 || !row.received)) return false;
+    if ((status === "due" || status === "partial") && !row.pending) return false;
+    if (status === "partial" && !row.received) return false;
+    return !term || row.full_name.toLowerCase().includes(term) ||
+      (row.room_number && ("room " + row.room_number).toLowerCase().includes(term));
+  });
+  for (const row of matches) {
+    const group = groups.get(row.hostel_id);
+    if (group) group.push(row);
+    else groups.set(row.hostel_id, [row]);
+  }
+  const properties = Array.from(groups, ([id, tenants]) => {
+    // The server's natural room order is also the tie-breaker for other sorts.
+    if (sort === "name") tenants.sort((a, b) => a.full_name.localeCompare(b.full_name));
+    if (sort === "due") tenants.sort((a, b) => (b.pending ?? -1) - (a.pending ?? -1));
+    if (sort === "paid") tenants.sort((a, b) => b.received - a.received);
+    return { id, name: tenants[0].hostel_name, tenants, totals: sumRent(tenants) };
+  });
+  return { properties, count: matches.length, totals: sumRent(matches) };
+}
 
-  function renderPropertySection(property: (typeof propertyGroups)[number]) {
-    const receivedTotal = property.rows[0].property_received;
-    const pendingTotal = property.rows[0].property_pending;
+type Ledger = ReturnType<typeof selectLedger>;
+type Amount = (amount: number) => string;
 
-    return (
-      <section key={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card">
-        <div className="border-b border-border/70 px-3 py-3">
-          <h3 className="text-sm font-semibold text-foreground">{property.name}</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border text-left text-[13px]">
-            <thead className="bg-muted text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              <tr className="border-b border-border">
-                <th className="px-3 py-2">Tenant / Room</th>
-                <th className="px-3 py-2">Billing Covered Until</th>
-                <th className="px-3 py-2 text-right">Amount Received</th>
-                <th className="px-3 py-2 text-right">Amount Pending</th>
+export function LedgerTotals({ totals, formatAmount }: { totals: Ledger["totals"]; formatAmount: Amount }) {
+  return (
+    <dl className="payment-metrics" aria-label="Rent totals for matching tenants">
+      <div><dt>Rent</dt><dd>{formatAmount(totals.rent)}</dd></div>
+      <div><dt>Paid</dt><dd className="text-success">{formatAmount(totals.received)}</dd></div>
+      <div><dt>Due</dt><dd className={totals.pending ? "text-warning" : undefined}>{formatAmount(totals.pending)}</dd></div>
+    </dl>
+  );
+}
+
+export function PaymentsLedger({ ledger, formatAmount }: { ledger: Ledger; formatAmount: Amount }) {
+  return (
+    <div className="rent-ledger">
+      {ledger.properties.map(({ id, name, totals, tenants }) => (
+        <section key={id} className="payment-sheet" aria-labelledby={`property-${id}`}>
+          <header className="sheet-heading">
+            <h3 id={`property-${id}`}><Building2 aria-hidden="true" />{name}</h3>
+            <span>{tenants.length} active {tenants.length === 1 ? "tenant" : "tenants"}</span>
+          </header>
+          <table>
+            <caption className="sr-only">Current month rent for {name}</caption>
+            <thead>
+              <tr>
+                <th scope="col" className="ledger-room">Room</th>
+                <th scope="col" className="ledger-person">Tenant</th>
+                <th scope="col" className="ledger-rate">Rent</th>
+                <th scope="col">Paid</th>
+                <th scope="col">Due</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border bg-background">
-              {property.rows.map((row) => (
-                <tr key={row.id} className="hover:bg-muted/50">
-                  <td className="px-3 py-2 text-foreground">
-                    <div>{row.full_name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {row.room_number ? `Room ${row.room_number}` : `Status: ${formatTenantStatus(row.status)}`}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                    {row.billing_end ? formatDate(row.billing_end) : "Not covered"}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right text-emerald-600">{formatAmount(row.received)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right text-amber-600">{formatAmount(row.pending)}</td>
-                </tr>
-              ))}
+            <tbody>
+              {tenants.map((row) => {
+                const room = row.room_number ? "Room " + row.room_number : "Unassigned";
+                const rent = row.rent === null ? "Not set" : formatAmount(row.rent);
+                return (
+                  <tr key={row.id}>
+                    <td className="ledger-room">{row.room_number || "—"}</td>
+                    <th className="ledger-person" scope="row">
+                      {row.full_name}
+                      <span className="ledger-subline">{room}</span>
+                    </th>
+                    <td className="ledger-rate">{rent}</td>
+                    <td className={row.received ? "text-success" : "text-muted-foreground"}>{formatAmount(row.received)}</td>
+                    <td className={row.pending ? "font-semibold text-warning" : "text-muted-foreground"}>
+                      {row.pending === null ? "—" : formatAmount(row.pending)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
-            <tfoot className="border-t-2 border-border bg-muted/50">
-              <tr>
-                <td className="px-3 py-3 font-semibold text-foreground" colSpan={2}>Total</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-emerald-600">{formatAmount(receivedTotal)}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-amber-600">{formatAmount(pendingTotal)}</td>
-              </tr>
-            </tfoot>
+            {ledger.properties.length > 1 && (
+              <tfoot>
+                <tr>
+                  <td className="ledger-room" />
+                  <th className="ledger-person" scope="row">Subtotal</th>
+                  <td className="ledger-rate">{formatAmount(totals.rent)}</td>
+                  <td>{formatAmount(totals.received)}</td>
+                  <td>{formatAmount(totals.pending)}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <div id="payment-ledger-panel" role="tabpanel" aria-labelledby="payment-ledger-tab" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
-          <p className="truncate text-xs font-semibold text-foreground">
-            {fromDate && toDate ? `${formatDate(fromDate)} - ${formatDate(toDate)}` : "All dates"}
-          </p>
-        </div>
-        <PaymentsFilterPopover
-          showStatus={false}
-          hostelFilter={hostelFilter}
-          statusFilter="all"
-          fromDate={fromDate}
-          toDate={toDate}
-          hostels={hostels}
-          hasActiveFilters={hasActiveFilters}
-          onHostelChange={onHostelChange}
-          onStatusChange={() => {}}
-          showDateRange={false}
-          onFromDateChange={() => {}}
-          onToDateChange={() => {}}
-          onClear={onClear}
-        >
-          <Button type="button" variant="outline" size="icon" aria-label="Open ledger filters" title="Open ledger filters" className="h-10 w-10 shrink-0">
-            <Funnel className="h-4 w-4" />
-          </Button>
-        </PaymentsFilterPopover>
-      </div>
-
-      {rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <BookOpen className="h-8 w-8 text-muted-foreground/40" />
-          <p className="text-sm font-medium text-muted-foreground">No passbook entries found</p>
-          <p className="text-xs text-muted-foreground/70">Try adjusting the property or date filters.</p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {hostelFilter === "all" && propertyGroups.length > 1 ? (
-            <Accordion type="multiple" className="space-y-2">
-              {propertyGroups.map((property) => (
-                <AccordionItem key={property.id} value={property.id} className="overflow-hidden rounded-xl border border-border/70 bg-card px-3">
-                  <AccordionTrigger className="py-3 text-sm hover:no-underline">{property.name}</AccordionTrigger>
-                  <AccordionContent className="pb-0">{renderPropertySection(property)}</AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          ) : (
-            propertyGroups.map(renderPropertySection)
-          )}
-        </div>
-      )}
+        </section>
+      ))}
     </div>
   );
 }

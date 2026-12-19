@@ -34,7 +34,7 @@ export default function LoginPage() {
       fallback={
         <div className="rounded-3xl border border-border/70 bg-card/70 p-8 shadow-sm">
           <div className="space-y-6">
-            <div className="mx-auto h-14 w-14 rounded-2xl bg-muted" />
+            <div className="mx-auto size-11 rounded-2xl bg-muted" />
             <div className="space-y-3">
               <Skeleton className="h-5 w-40 rounded-full" />
               <Skeleton className="h-4 w-56 rounded-full" />
@@ -113,8 +113,8 @@ function LoginPageContent() {
     <Card className="w-full rounded-3xl border bg-card shadow-sm">
       <CardHeader className="space-y-4 pb-4 pt-8">
         <div className="flex justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Building2 className="h-7 w-7" />
+          <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Building2 className="size-5" />
           </div>
         </div>
         <div className="text-center">
@@ -160,14 +160,16 @@ function LoginPageContent() {
               autoComplete="email"
               className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               {...register("email")}
+              aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? "email-error" : undefined}
             />
             {errors.email && (
-              <p className="field-error">{errors.email.message}</p>
+              <p role="alert" id="email-error" className="field-error">{errors.email.message}</p>
             )}
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Label htmlFor="password" className="text-foreground">
                 Password
               </Label>
@@ -189,11 +191,13 @@ function LoginPageContent() {
                 autoComplete="current-password"
                 className="rounded-xl border-border bg-background pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
                 {...register("password")}
+                aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? "password-error" : undefined}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? (
@@ -204,7 +208,7 @@ function LoginPageContent() {
               </button>
             </div>
             {errors.password && (
-              <p className="field-error">{errors.password.message}</p>
+              <p role="alert" id="password-error" className="field-error">{errors.password.message}</p>
             )}
           </div>
 

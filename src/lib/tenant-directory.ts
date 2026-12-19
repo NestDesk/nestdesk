@@ -2,6 +2,15 @@ import type { PendingBreakdownItem, TenantPaymentCoverage, TenantSortOption } fr
 import { calculateRent } from "./billing";
 import { formatDateInIndia } from "./date";
 
+export const DEFAULT_TENANT_SORT = "room_number";
+
+const naturalOrder = new Intl.Collator("en-IN", { numeric: true, sensitivity: "base" });
+
+export function compareRoomNumbers(left: string, right: string) {
+  // Numeric collation alone treats distinct labels like "02" and "2" as equal.
+  return naturalOrder.compare(left, right) || left.localeCompare(right, "en-IN");
+}
+
 export type DirectoryTenant = {
   id: string; hostel_id: string; hostel_name: string; room_number: string | null;
   full_name: string; email: string | null; phone: string | null; status: string;
@@ -70,7 +79,11 @@ function calculatePendingBreakdown(
   return rows;
 }
 
-export function calculateDirectoryCoverage(tenants: DirectoryTenant[], today: string) {
+type CoverageTenant = Pick<DirectoryTenant,
+  "id" | "status" | "rent_start_date" | "agreed_rent_amount" | "covered_till" | "move_out_date"
+>;
+
+export function calculateDirectoryCoverage(tenants: CoverageTenant[], today: string) {
   const coverage: Record<string, TenantPaymentCoverage> = {};
   for (const tenant of tenants) {
     const { status, rent_start_date, agreed_rent_amount, covered_till } = tenant;
@@ -111,21 +124,19 @@ export function filterDirectoryTenants<T extends DirectoryTenant>(
   sortOption: TenantSortOption,
 ) {
   const query = searchQuery.trim().toLowerCase();
+  const phoneDigits = /^[+\d()\s.-]+$/.test(query) ? query.replace(/\D/g, "") : "";
+  const roomQuery = query.replace(/^room\s+(?=\S)/, "");
   const matches = tenants.filter((tenant) =>
     !query ||
     tenant.full_name.toLowerCase().includes(query) ||
     (tenant.email ?? "").toLowerCase().includes(query) ||
-    (tenant.phone ?? "").includes(query) ||
-    (tenant.room_number ?? "").toLowerCase().includes(query) ||
+    (phoneDigits && tenant.phone?.replace(/\D/g, "").includes(phoneDigits)) ||
+    (tenant.room_number ?? "").toLowerCase().includes(roomQuery) ||
     tenant.hostel_name.toLowerCase().includes(query),
   );
   if (sortOption === "none") {
     return matches;
   }
-  const roomCollator = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
   const compareWithMissingLast = <T,>(
     a: T | null | undefined,
     b: T | null | undefined,
@@ -138,13 +149,14 @@ export function filterDirectoryTenants<T extends DirectoryTenant>(
     const result = compare(a, b);
     return descending ? -result : result;
   };
-  const sorted = [...matches].sort((a, b) => {
+  const sorted = matches.sort((a, b) => {
     if (sortOption === "room_number") {
+      // Keep each property's room contiguous before the API slices the page.
       const result = compareWithMissingLast(
         a.room_number?.trim() || null,
         b.room_number?.trim() || null,
-        (left, right) => roomCollator.compare(left, right),
-      );
+        compareRoomNumbers,
+      ) || naturalOrder.compare(a.hostel_name, b.hostel_name) || a.hostel_id.localeCompare(b.hostel_id);
       if (result !== 0) return result;
     }
     if (sortOption === "join_date") {
@@ -176,7 +188,19 @@ export function filterDirectoryTenants<T extends DirectoryTenant>(
       );
       if (result !== 0) return result;
     }
-    return roomCollator.compare(a.full_name, b.full_name) || a.id.localeCompare(b.id);
+    return naturalOrder.compare(a.full_name, b.full_name) || a.id.localeCompare(b.id);
   });
   return sorted;
+}
+
+/** Combine the loaded pages without reordering the server's search results. */
+export function groupTenantsByRoom<T extends Pick<DirectoryTenant, "hostel_id" | "room_number">>(tenants: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const tenant of tenants) {
+    const key = tenant.hostel_id + ":" + (tenant.room_number?.trim() || "");
+    const group = groups.get(key);
+    if (group) group.push(tenant);
+    else groups.set(key, [tenant]);
+  }
+  return Array.from(groups, ([key, members]) => ({ key, members }));
 }

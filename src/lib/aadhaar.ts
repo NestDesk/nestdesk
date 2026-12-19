@@ -1,4 +1,4 @@
-// @ts-expect-error - aadhaar-validator module lacks type definitions
+/// <reference path="../types/aadhaar-validator.d.ts" />
 import { isValidNumber } from "aadhaar-validator";
 
 export function normalizeAadhaarNumber(value: string): string {
