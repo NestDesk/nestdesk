@@ -86,6 +86,7 @@ export async function getActivePlanCatalog(
               activeAssignedPlan.description ||
               getPlanDisplayConfig("institution").description,
             amountPaise: activeAssignedPlan.monthly_price_paise,
+            yearlyAmountPaise: activeAssignedPlan.yearly_price_paise,
             isCustom: true,
             customPlanId: activeAssignedPlan.id,
             maxProperties: activeAssignedPlan.max_properties,
@@ -124,6 +125,8 @@ export async function getActivePlanCatalog(
       name: row.name?.trim() || fallback.name,
       description: row.description?.trim() || fallback.description,
       amountPaise: row.monthly_price_paise ?? fallback.amountPaise,
+      maxProperties: row.max_properties ?? fallback.maxProperties,
+      maxTenants: row.max_tenants ?? fallback.maxTenants,
       isCustom: row.is_custom ?? fallback.isCustom,
       customPlanId: undefined,
       features: fallback.features,
@@ -148,6 +151,7 @@ export async function getActivePlanCatalog(
       activeAssignedPlan.description ||
       getPlanDisplayConfig("institution").description,
     amountPaise: activeAssignedPlan.monthly_price_paise,
+    yearlyAmountPaise: activeAssignedPlan.yearly_price_paise,
     isCustom: true,
     customPlanId: activeAssignedPlan.id,
     maxProperties: activeAssignedPlan.max_properties,

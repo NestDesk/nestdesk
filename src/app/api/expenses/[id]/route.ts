@@ -7,30 +7,8 @@ import {
   EXPENSE_PAYMENT_MODES,
   EXPENSE_RECURRING_FREQUENCIES,
   EXPENSE_STATUSES,
+  nextRecurringDate,
 } from "../../../../lib/expenses";
-
-function addMonthsISO(dateStr: string, months: number) {
-  const source = new Date(`${dateStr}T00:00:00.000Z`);
-  if (Number.isNaN(source.getTime())) return dateStr;
-
-  const sourceDay = source.getUTCDate();
-  const target = new Date(
-    Date.UTC(source.getUTCFullYear(), source.getUTCMonth() + months, 1),
-  );
-  const lastDay = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  target.setUTCDate(Math.min(sourceDay, lastDay));
-  return target.toISOString().slice(0, 10);
-}
-
-function monthsForFrequency(
-  frequency: (typeof EXPENSE_RECURRING_FREQUENCIES)[number],
-) {
-  if (frequency === "monthly") return 1;
-  if (frequency === "quarterly") return 3;
-  return 12;
-}
 
 async function resolveOwnerAndExpense(expenseId: string) {
   const supabase = await createClient();
@@ -193,10 +171,7 @@ export async function PATCH(
       parsed.data.is_recurring !== undefined;
 
     if (shouldDeriveNextDue) {
-      updates.next_due_date = addMonthsISO(
-        nextExpenseDate,
-        monthsForFrequency(nextFrequency),
-      );
+      updates.next_due_date = nextRecurringDate(nextExpenseDate, nextFrequency);
     }
   }
 

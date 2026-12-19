@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { toIndianDateString } from "../../../lib/date";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
@@ -8,6 +9,11 @@ import {
   EXPENSE_PAYMENT_MODES,
   EXPENSE_RECURRING_FREQUENCIES,
   EXPENSE_STATUSES,
+  accumulateExpenses,
+  emptyExpenseTotals,
+  getExpenseCategoryLabel,
+  nextRecurringDate,
+  type ExpenseDay,
 } from "../../../lib/expenses";
 
 type OwnerContext = {
@@ -118,45 +124,6 @@ function parseDate(dateStr: string) {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
 
-function addMonthsISO(dateStr: string, months: number) {
-  const source = parseDate(dateStr);
-  if (Number.isNaN(source.getTime())) return dateStr;
-
-  const sourceDay = source.getUTCDate();
-  const target = new Date(
-    Date.UTC(source.getUTCFullYear(), source.getUTCMonth() + months, 1),
-  );
-  const lastDay = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  target.setUTCDate(Math.min(sourceDay, lastDay));
-  return toDateOnly(target);
-}
-
-function addDaysISO(dateStr: string, days: number) {
-  const source = parseDate(dateStr);
-  if (Number.isNaN(source.getTime())) return dateStr;
-
-  const target = new Date(
-    Date.UTC(
-      source.getUTCFullYear(),
-      source.getUTCMonth(),
-      source.getUTCDate() + days,
-    ),
-  );
-  return toDateOnly(target);
-}
-
-function nextRecurringDate(
-  dateStr: string,
-  frequency: (typeof EXPENSE_RECURRING_FREQUENCIES)[number],
-) {
-  if (frequency === "daily") return addDaysISO(dateStr, 1);
-  if (frequency === "monthly") return addMonthsISO(dateStr, 1);
-  if (frequency === "quarterly") return addMonthsISO(dateStr, 3);
-  return addMonthsISO(dateStr, 12);
-}
-
 function buildMonthOptions(fromDate: string, toDate: Date = new Date()) {
   const start = parseDate(fromDate);
   if (Number.isNaN(start.getTime())) return [] as string[];
@@ -199,7 +166,7 @@ async function materializeRecurringExpenses(
   if (ctx.hostelIds.length === 0) return null;
 
   const admin = createAdminClient();
-  const today = toDateOnly(new Date());
+  const today = toIndianDateString();
 
   const dueQuery = admin.from("expenses")
     .select(EXPENSE_SELECT).eq("owner_id", ctx.ownerId).in("hostel_id", ctx.hostelIds)
@@ -339,6 +306,9 @@ const expenseRead = z.object({
   start_date: z.iso.date().optional(),
   end_date: z.iso.date().optional(),
   category: z.enum(EXPENSE_CATEGORIES).optional(),
+  status: z.enum(EXPENSE_STATUSES).optional(),
+  recurring: z.literal("1").optional(),
+  metrics: z.literal("1").optional(),
   q: z.string().max(200).default(""),
   sort: z.array(z.object({ id: z.string().max(30), desc: z.boolean() })).max(5).default([]),
   offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
@@ -347,16 +317,26 @@ const expenseRead = z.object({
 
 type ExpenseFilters = z.infer<typeof expenseRead>;
 type ExpenseAdmin = ReturnType<typeof createAdminClient>;
-const expenseSortColumns = new Set(["title", "amount", "expense_date", "status", "notes"]);
+const expenseSortColumns = new Set(["title", "amount", "expense_date", "status", "notes", "next_due_date"]);
 
-async function loadExpensePage(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters) {
-  if (!hostelIds.length) return { expenses: [], total: 0 };
-  const search = filters.q.trim().toLowerCase();
-  let query = admin.from("expenses").select(EXPENSE_SELECT, search ? {} : { count: "exact" })
+function expenseQuery<Columns extends string>(
+  admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters,
+  columns: Columns, counted = false,
+) {
+  let query = admin.from("expenses").select(columns, counted ? { count: "exact" } : {})
     .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null);
   if (filters.start_date) query = query.gte("expense_date", filters.start_date);
   if (filters.end_date) query = query.lte("expense_date", filters.end_date);
   if (filters.category) query = query.eq("category", filters.category);
+  if (filters.recurring) query = query.eq("is_recurring", true);
+  return query;
+}
+
+async function loadExpensePage(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters) {
+  const metrics = filters.metrics ? emptyExpenseTotals() : undefined;
+  if (!hostelIds.length) return { expenses: [], total: 0, metrics };
+  const search = filters.q.trim().toLowerCase();
+  let query = expenseQuery(admin, ctx, hostelIds, filters, EXPENSE_SELECT, !search);
   for (const { id, desc } of filters.sort) {
     if (expenseSortColumns.has(id)) query = query.order(id, { ascending: !desc, nullsFirst: false });
   }
@@ -365,12 +345,29 @@ async function loadExpensePage(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds
   if (search) {
     const all = await readAllPages((from, to) => query.range(from, to));
     const matches = all.filter((row) => [row.title, row.vendor_name, row.bill_number, row.notes, row.category,
-      ctx.hostelMap.get(row.hostel_id)?.name].some((value) => value?.toLowerCase().includes(search)));
-    result = { rows: matches.slice(filters.offset, filters.offset + filters.limit), total: matches.length };
+      getExpenseCategoryLabel(row.category), ctx.hostelMap.get(row.hostel_id)?.name]
+      .some((value) => value?.toLowerCase().includes(search)));
+    if (metrics) accumulateExpenses(metrics, matches);
+    const filtered = filters.status ? matches.filter((row) => row.status === filters.status) : matches;
+    result = { rows: filtered.slice(filters.offset, filters.offset + filters.limit), total: filtered.length };
   } else {
-    result = await readCountedPage((from, to) => query.range(from, to), filters.offset, filters.limit);
+    // Status tiles are filters: count all statuses in scope, not just the visible page.
+    async function loadMetrics() {
+      if (!metrics) return;
+      const amounts = expenseQuery(admin, ctx, hostelIds, filters, "amount, status").order("id");
+      for await (const rows of readPages((from, to) => amounts.range(from, to))) {
+        accumulateExpenses(metrics, rows);
+      }
+    }
+
+    if (filters.status) query = query.eq("status", filters.status);
+    [result] = await Promise.all([
+      readCountedPage((from, to) => query.range(from, to), filters.offset, filters.limit),
+      loadMetrics(),
+    ]);
   }
   return {
+    metrics,
     total: result.total,
     expenses: result.rows.map((row) => {
       const hostel = ctx.hostelMap.get(row.hostel_id);
@@ -384,21 +381,19 @@ async function loadExpensePage(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds
 
 async function loadExpenseSummary(admin: ExpenseAdmin, ctx: OwnerContext, hostelIds: string[], filters: ExpenseFilters) {
   if (!hostelIds.length) return [];
-  let query = admin.from("expenses").select("hostel_id, expense_date, status, amount")
-    .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null).order("id");
-  if (filters.start_date) query = query.gte("expense_date", filters.start_date);
-  if (filters.end_date) query = query.lte("expense_date", filters.end_date);
-  if (filters.category) query = query.eq("category", filters.category);
-  const daily = new Map<string, { hostel_id: string; hostel_name: string; hostel_location: string | null; expense_date: string; status: string; amount: number }>();
+  const query = expenseQuery(admin, ctx, hostelIds, filters, "hostel_id, expense_date, category, status, amount")
+    .order("id");
+  const daily = new Map<string, ExpenseDay>();
   for await (const rows of readPages((from, to) => query.range(from, to))) {
     for (const row of rows) {
-      const key = [row.hostel_id, row.expense_date, row.status].join(":");
+      const key = [row.hostel_id, row.expense_date, row.category, row.status].join(":");
       const hostel = ctx.hostelMap.get(row.hostel_id);
       const entry = daily.get(key) ?? {
-        ...row, amount: 0, hostel_name: hostel?.name ?? "Property",
+        ...row, count: 0, amount: 0, hostel_name: hostel?.name ?? "Property",
         hostel_location: hostel ? hostel.city + ", " + hostel.state : null,
       };
-      entry.amount += Number(row.amount);
+      entry.amount = (Math.round(entry.amount * 100) + Math.round(row.amount * 100)) / 100;
+      entry.count++;
       daily.set(key, entry);
     }
   }

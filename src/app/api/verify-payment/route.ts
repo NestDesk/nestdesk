@@ -4,6 +4,7 @@ import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import {
   computeSubscriptionEndDate,
+  getOrderBillingCycle,
   getPlanConfig,
   getPlanRank,
   isPaidPlan,
@@ -315,8 +316,7 @@ export async function POST(request: NextRequest) {
 
   const startedAt = new Date();
   const startsAtIso = startedAt.toISOString();
-  const billingCycleFromOrder =
-    paymentOrder?.notes?.billing_cycle === "yearly" ? "yearly" : "monthly";
+  const billingCycleFromOrder = getOrderBillingCycle(paymentOrder.notes);
   const endsAtIso = computeSubscriptionEndDate(
     plan,
     startedAt,

@@ -156,8 +156,6 @@
   .data-records tbody > tr:has(td[data-label="Actions"]) { position: relative; }
   .data-records tbody > tr:has(td[data-label="Actions"]) > td:first-child { padding-right: 2.8rem; }
   .data-records tbody > tr > td[data-label="Actions"]:has(> button:only-child) { position: absolute; top: .7rem; right: .7rem; }
-  .expense-toolbar > div:first-child { flex: 1; }
-  .expense-toolbar > div:first-child > .relative { min-width: 0; flex: 1; }
   .workspace-main { scroll-padding-bottom: 5.75rem; }
   .workspace-page .admin-stats .nd-card-content p:first-child { font-size: .7rem; }
 }

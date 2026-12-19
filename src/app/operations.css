@@ -7,26 +7,14 @@
   min-width: 0;
   box-shadow: var(--shadow-soft);
 }
-.stay-header,.stay-heading,.stay-heading h2,.stay-action,.stay-alert,.reminder-bar {
+.stay-header,.stay-heading,.stay-heading h2,.stay-action,.stay-alert {
   display: flex; align-items: center; gap: .55rem;
 }
-.stay-header,.stay-heading,.reminder-bar { justify-content: space-between; }
+.stay-header,.stay-heading { justify-content: space-between; }
 .stay-heading h2,.stay-alert h2 { font-size: .95rem; font-weight: 600; letter-spacing: -.025em; }
 .stay-home h2 svg,.stay-action svg { width: 1rem; height: 1rem; flex-shrink: 0; color: hsl(var(--primary)); }
 .stay-amounts dd:nth-child(3) { font-size: .77rem; color: hsl(var(--muted-foreground)); line-height: 1.5; }
 .subscription-strip { box-shadow: none; background: transparent; }
-.reminder-bar {
-  position: sticky;
-  z-index: 12;
-  top: 0;
-  padding: .55rem .75rem;
-  background: hsl(var(--card) / .98);
-  border: 1px solid hsl(var(--border));
-  border-radius: .85rem;
-  box-shadow: var(--shadow-soft);
-  font-size: .825rem;
-  font-weight: 540;
-}
 
 .tenant-matrix :is(td,th) { padding-inline: 1rem; }
 .tenant-matrix tbody th { font-weight: 550; text-align: left; color: hsl(var(--foreground)); font-size: .875rem; }

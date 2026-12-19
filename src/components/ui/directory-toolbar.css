@@ -1,9 +1,9 @@
 .directory-toolbar h3 { align-self: stretch; }
-:is(#tenants-panel, .payments-workspace, .property-directory) .directory-toolbar :is(input, select, h3 button) { min-height: 2.25rem; }
-:is(#tenants-panel, .payments-workspace, .property-directory) .directory-toolbar :is(input, select) { font-size: .8125rem; }
+:is(#tenants-panel, .payments-workspace, .expenses-workspace, .property-directory) .directory-toolbar :is(input, select, h3 button) { min-height: 2.25rem; }
+:is(#tenants-panel, .payments-workspace, .expenses-workspace, .property-directory) .directory-toolbar :is(input, select) { font-size: .8125rem; }
 @media (pointer: coarse) {
   /* Keep focused fields at native text size to avoid mobile browser zoom. */
-  :is(#tenants-panel, .payments-workspace, .property-directory) .directory-toolbar :is(input, select):focus { font-size: 1rem; }
+  :is(#tenants-panel, .payments-workspace, .expenses-workspace, .property-directory) .directory-toolbar :is(input, select):focus { font-size: 1rem; }
   .directory-toolbar input::placeholder { font-size: .8125rem; }
 }
 .directory-controls {

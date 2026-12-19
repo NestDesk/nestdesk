@@ -1,84 +1,48 @@
+import { BarChart3, Receipt, Repeat } from "lucide-react";
 import { Indicator } from "../ui/motion";
-import { BarChart3, Receipt } from "lucide-react";
-import { cn } from "../../lib/utils";
 
-type ExpensesTabsProps = {
-  activeTab: "expense" | "summary";
-  onTabChange: (tab: "expense" | "summary") => void;
-};
+export const expenseViews = [
+  { id: "expenses", label: "Expenses", icon: Receipt },
+  { id: "recurring", label: "Recurring", icon: Repeat },
+  { id: "summary", label: "Summary", icon: BarChart3 },
+] as const;
 
-export function ExpensesTabs({ activeTab, onTabChange }: ExpensesTabsProps) {
+export type ExpenseView = (typeof expenseViews)[number]["id"];
+
+export function ExpensesTabs({ activeTab, onTabChange }: {
+  activeTab: ExpenseView;
+  onTabChange: (tab: ExpenseView) => void;
+}) {
   return (
-    <div className="border-b border-border/70">
-      <div
-        className="flex gap-5 sm:gap-7"
-        role="tablist"
-        aria-label="Expense views"
-        onKeyDown={(event) => {
-          const tabs = event.currentTarget.querySelectorAll("button");
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-          event.preventDefault();
-          const target =
-            event.key === "Home"
-              ? tabs[0]
-              : event.key === "End"
-                ? tabs[1]
-                : tabs[0] === event.target
-                  ? tabs[1]
-                  : tabs[0];
-          target.focus();
-          target.click();
-        }}
-      >
+    <div className="expense-tabs" role="tablist" aria-label="Expense views">
+      {expenseViews.map(({ id, icon: Icon, label }, index) => (
         <button
           type="button"
+          key={id}
           role="tab"
-          id="expense-tab"
-          aria-controls="expense-panel"
-          aria-selected={activeTab === "expense"}
-          tabIndex={activeTab === "expense" ? 0 : -1}
-          onClick={() => onTabChange("expense")}
-          className={cn(
-            "relative flex items-center gap-2 border-b-2 px-1 pb-3 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            activeTab === "expense"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-          )}
+          id={id + "-tab"}
+          aria-controls={id + "-panel"}
+          aria-selected={activeTab === id}
+          tabIndex={activeTab === id ? 0 : -1}
+          onClick={() => onTabChange(id)}
+          onKeyDown={(event) => {
+            const count = expenseViews.length;
+            const next = {
+              ArrowLeft: (index + count - 1) % count,
+              ArrowRight: (index + 1) % count,
+              Home: 0, End: count - 1,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            event.currentTarget.parentElement?.querySelectorAll("button")[next].focus();
+            onTabChange(expenseViews[next].id);
+          }}
         >
-          {activeTab === "expense" && (
-            <Indicator
-              id="expenses-selection"
-              className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-primary"
-            />
-          )}
-          <Receipt className="h-4 w-4" />
-          Expense
+          {activeTab === id && <Indicator id="expenses-selection" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />}
+          <Icon aria-hidden="true" />
+          {label}
         </button>
-        <button
-          type="button"
-          role="tab"
-          id="expense-summary-tab"
-          aria-controls="expense-summary-panel"
-          aria-selected={activeTab === "summary"}
-          tabIndex={activeTab === "summary" ? 0 : -1}
-          onClick={() => onTabChange("summary")}
-          className={cn(
-            "relative flex items-center gap-2 border-b-2 px-1 pb-3 pt-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            activeTab === "summary"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-          )}
-        >
-          {activeTab === "summary" && (
-            <Indicator
-              id="expenses-selection"
-              className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-primary"
-            />
-          )}
-          <BarChart3 className="h-4 w-4" />
-          Summary
-        </button>
-      </div>
+      ))}
     </div>
   );
 }

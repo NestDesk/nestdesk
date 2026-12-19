@@ -1,10 +1,10 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
-
 import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import type { ApexOptions } from "apexcharts";
+import { formatExpenseAmount } from "../../../lib/expenses";
+import { formatDateInIndia } from "../../../lib/date";
 import { useIsMobile } from "../../../hooks/use-mobile";
 
 const ApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
@@ -20,7 +20,15 @@ type DailyPropertyTotal = {
   totals: DailyTotal[];
 };
 
+type Interval = "Daily" | "Monthly" | "Yearly";
+
+export function formatTrendDate(date: string, interval: Interval) {
+  return formatDateInIndia(date, interval === "Yearly" ? { year: "numeric" }
+    : interval === "Monthly" ? { month: "short", year: "numeric" } : undefined);
+}
+
 type Props = {
+  interval: Interval;
   dailyTotals: DailyTotal[];
   dailyPropertyTotals: DailyPropertyTotal[];
   isDarkTheme: boolean;
@@ -29,11 +37,11 @@ type Props = {
 
 export default function ExpenseDailyTrend({
   dailyTotals,
+  interval,
   dailyPropertyTotals,
   isDarkTheme,
   className,
 }: Props) {
-  const reduce = useReducedMotion();
   const isMobile = useIsMobile();
   const [isMounted, setIsMounted] = useState(false);
 
@@ -84,7 +92,9 @@ export default function ExpenseDailyTrend({
           autoScaleYaxis: true,
           allowMouseWheelZoom: false,
         },
-        animations: { enabled: !reduce, speed: 260, animateGradually: { enabled: false }, dynamicAnimation: { enabled: !reduce, speed: 200 } },
+        // The chart can unmount immediately on a filter or tab change.
+        animations: { enabled: false },
+        stacked: true,
         fontFamily: "inherit",
       },
       theme: { mode: isDarkTheme ? "dark" : "light" },
@@ -97,7 +107,7 @@ export default function ExpenseDailyTrend({
         // categories hold full date strings so tooltip can show complete date
         categories: dailyTotals.map((row) => row.date),
         tickAmount,
-        tickPlacement: "on",
+        tickPlacement: "between",
         labels: {
           show: true,
           style: { colors: "hsl(var(--muted-foreground))", fontSize: "10px" },
@@ -106,6 +116,7 @@ export default function ExpenseDailyTrend({
           hideOverlappingLabels: false,
           showDuplicates: true,
           formatter: (val: string) => {
+            if (interval !== "Daily") return formatTrendDate(val, interval);
             const d = new Date(val + "T00:00:00");
             if (Number.isNaN(d.getTime())) return val;
             return d.toLocaleDateString("en-IN", {
@@ -139,29 +150,15 @@ export default function ExpenseDailyTrend({
         },
       },
       colors,
-      fill: {
-        colors,
-        type: "solid",
-        opacity: 0.14,
-      },
-      stroke: { curve: "smooth", width: 2 },
-      markers: {
-        size: 0,
-        hover: { size: 5, sizeOffset: 2 },
-      },
+      plotOptions: { bar: { columnWidth: len < 4 ? "18%" : "64%", borderRadius: 3, borderRadiusApplication: "end" } },
+      fill: { opacity: .92 },
+      stroke: { width: 0 },
       tooltip: {
         theme: isDarkTheme ? "dark" : "light",
         shared: true,
         intersect: false,
         marker: { show: true },
-        y: {
-          formatter: (value: number) =>
-            new Intl.NumberFormat("en-IN", {
-              style: "currency",
-              currency: "INR",
-              maximumFractionDigits: 0,
-            }).format(value),
-        },
+        y: { formatter: formatExpenseAmount },
       },
       legend: {
         show: dailyPropertyTotals.length > 1,
@@ -171,7 +168,7 @@ export default function ExpenseDailyTrend({
         markers: { size: 5 },
       },
     } as ApexOptions;
-  }, [dailyPropertyTotals.length, dailyTotals, isDarkTheme, isMobile, viewportWidth, reduce]);
+  }, [dailyPropertyTotals.length, dailyTotals, interval, isDarkTheme, isMobile, viewportWidth]);
 
   const series = useMemo(
     () =>
@@ -186,12 +183,12 @@ export default function ExpenseDailyTrend({
 
   return (
     <div
-      className={className ?? "h-72 w-full"}
+      className={className ?? "h-60 w-full"}
       style={{ width: "100%" }}
     >
       {isMounted ? (
         <ApexChart
-          type="area"
+          type="bar"
           options={chartOptions}
           series={series}
           width="100%"

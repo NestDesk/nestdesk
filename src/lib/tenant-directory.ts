@@ -79,7 +79,11 @@ function calculatePendingBreakdown(
   return rows;
 }
 
-export function calculateDirectoryCoverage(tenants: DirectoryTenant[], today: string) {
+type CoverageTenant = Pick<DirectoryTenant,
+  "id" | "status" | "rent_start_date" | "agreed_rent_amount" | "covered_till" | "move_out_date"
+>;
+
+export function calculateDirectoryCoverage(tenants: CoverageTenant[], today: string) {
   const coverage: Record<string, TenantPaymentCoverage> = {};
   for (const tenant of tenants) {
     const { status, rent_start_date, agreed_rent_amount, covered_till } = tenant;

@@ -1,113 +1,80 @@
-"use client";
+import { useMemo } from "react";
+import { useTheme } from "next-themes";
+import { Building2, ChartNoAxesCombined, ChevronRight, Tags } from "lucide-react";
+import { ProgressLine } from "../../../components/layout/OverviewMetrics";
+import { periodLabel, type ExpenseRange } from "../../../components/expenses/ExpensePeriod";
+import { buildExpenseReport } from "../../../lib/expense-report";
+import { formatExpenseAmount, getExpenseCategoryLabel, type ExpenseCategory, type ExpenseDay } from "../../../lib/expenses";
+import ExpenseDailyTrend, { formatTrendDate } from "./ExpenseDailyTrend";
 
-import { Building2 } from "lucide-react";
-import ExpenseDailyTrend from "./ExpenseDailyTrend";
-import { formatDateInIndia } from "../../../lib/date";
-
-type PropertyTotal = {
-  hostel_id: string;
-  hostel_name: string;
+function Breakdown<T extends string>({ items, total, onSelect }: {
+  items: { id: T; label: string; total: number }[];
   total: number;
-};
-
-type DailyTotal = {
-  date: string;
-  total: number;
-};
-
-type ExpenseReportProps = {
-  propertyTotals: PropertyTotal[];
-  dailyTotals: DailyTotal[];
-  dateRange: { start: string; end: string };
-  isDarkTheme: boolean;
-};
-
-function formatAmount(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatDate(dateStr: string) {
-  return formatDateInIndia(`${dateStr}T00:00:00`, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-export default function ExpenseReport({
-  propertyTotals,
-  dailyTotals,
-  dateRange,
-  isDarkTheme,
-}: ExpenseReportProps) {
+  onSelect: (id: T) => void;
+}) {
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">
-              Total expense by property
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Property operating costs for the selected period
-            </p>
-          </div>
-          <Building2 className="h-4 w-4 text-muted-foreground" />
-        </div>
-        {propertyTotals.length === 0 ? (
-          <p className="py-5 text-sm text-muted-foreground">
-            No expenses recorded for these filters.
-          </p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {propertyTotals.map((item) => (
-              <div
-                key={item.hostel_id}
-                className="rounded-lg border border-border/60 bg-muted/20 p-3"
-              >
-                <p className="truncate text-xs font-medium text-muted-foreground">
-                  {item.hostel_name}
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {formatAmount(item.total)}
-                </p>
+    <ul>
+      {items.map((item) => {
+        const share = total ? item.total / total * 100 : 0;
+        return (
+          <li key={item.id}>
+            <button type="button" onClick={() => onSelect(item.id)}>
+              <span className="sr-only">View expenses for </span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 break-words">{item.label}</span>
+                <span className="shrink-0 font-semibold">{formatExpenseAmount(item.total)}</span>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+              <div className="mt-1 flex items-center gap-3">
+                <ProgressLine value={share} />
+                <small>{share > 0 && share < 1 ? "<1" : Math.round(share)}%</small>
+              </div>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-      <div className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">
-              Expense trend
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Daily spend across the selected reporting period
-            </p>
-          </div>
-          <span className="text-right text-xs font-medium text-muted-foreground">
-            {formatDate(dateRange.start)} - {formatDate(dateRange.end)}
-          </span>
-        </div>
-        {dailyTotals.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No trend data for these filters.
-          </p>
-        ) : (
-          <ExpenseDailyTrend
-            dailyPropertyTotals={[]}
-            dailyTotals={dailyTotals}
-            isDarkTheme={isDarkTheme}
-            className="h-72 w-full"
-          />
-        )}
-      </div>
+export default function ExpenseReport({ rows, range, total, onProperty, onCategory }: {
+  rows: ExpenseDay[];
+  range: ExpenseRange;
+  total: number;
+  onProperty: (id: string) => void;
+  onCategory: (category: ExpenseCategory) => void;
+}) {
+  const { resolvedTheme } = useTheme();
+  const report = useMemo(() => buildExpenseReport(rows, range), [rows, range]);
+
+  return (
+    <div className="expense-report">
+      <section className="expense-sheet col-span-full">
+        <h3><ChartNoAxesCombined aria-hidden="true" />{report.interval} expenses<small>{periodLabel(range)}</small></h3>
+        <ExpenseDailyTrend dailyTotals={report.trend} dailyPropertyTotals={report.propertyTrends}
+          interval={report.interval} isDarkTheme={resolvedTheme === "dark"} />
+        <details className="border-t p-3 text-sm">
+          <summary className="cursor-pointer font-medium text-primary">View trend as a table</summary>
+          <table className="mt-2 w-full text-left">
+            <thead><tr><th scope="col">Period</th><th scope="col" className="text-right">Total</th></tr></thead>
+            <tbody>{report.trend.map(({ date, total }) => (
+              <tr key={date}>
+                <th scope="row">{formatTrendDate(date, report.interval)}</th>
+                <td className="text-right">{formatExpenseAmount(total)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </details>
+      </section>
+      <section className="expense-sheet">
+        <h3><Tags aria-hidden="true" />By category</h3>
+        <Breakdown total={total} onSelect={onCategory}
+          items={report.categories.map((item) => ({ ...item, label: getExpenseCategoryLabel(item.id) }))} />
+      </section>
+      <section className="expense-sheet">
+        <h3><Building2 aria-hidden="true" />By property</h3>
+        <Breakdown total={total} items={report.properties} onSelect={onProperty} />
+      </section>
     </div>
   );
 }
