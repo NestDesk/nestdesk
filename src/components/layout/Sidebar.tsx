@@ -49,11 +49,11 @@ export const ownerNavItems = [
 
 export const tenantNavItems = [
   { label: "Dashboard", href: "/tenant/dashboard", icon: LayoutDashboard },
-  { label: "Payments", href: "/tenant/payments", icon: CreditCard },
+  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
   { label: "Notices", href: "/tenant/notices", icon: Megaphone },
   { label: "Maintenance", href: "/tenant/maintenance", icon: Wrench },
   { label: "Support Staff", href: "/tenant/support-staff", icon: Users },
-  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
+  { label: "Payments", href: "/tenant/payments", icon: CreditCard },
   { label: "Terms & Conditions", href: "/tenant/terms", icon: FileText },
 ];
 
@@ -148,7 +148,7 @@ export function Sidebar({
               <Link
                 key={href}
                 href={href}
-                data-break={["/payments", "/notices", "/profile", "/tenant/maintenance", "/tenant/profile"].includes(href) || undefined}
+                data-break={["/payments", "/notices", "/profile", "/tenant/maintenance", "/tenant/payments"].includes(href) || undefined}
                 aria-label={label}
                 onClick={onNavigate}
                 className={cn(

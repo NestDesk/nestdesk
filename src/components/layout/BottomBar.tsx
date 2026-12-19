@@ -11,9 +11,7 @@ import type { OwnerPlan } from "../../lib/subscriptions";
 
 const destinations = {
   owner: ownerNavItems.filter((item) => ["/dashboard", "/tenants", "/payments"].includes(item.href)),
-  tenant: tenantNavItems.filter((item) =>
-    ["/tenant/dashboard", "/tenant/payments", "/tenant/notices"].includes(item.href),
-  ),
+  tenant: tenantNavItems.slice(0, 3),
   admin: adminNavItems.slice(0, 3),
 };
 
@@ -53,6 +51,7 @@ export function BottomBar({
       ))}
       <MobileNav
         portal={portal}
+        tabs={tabs}
         {...options}
         open={menuOpen}
         onOpenChange={setMenuOpen}

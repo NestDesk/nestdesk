@@ -43,8 +43,8 @@ const steps = [
   },
   {
     step: "02",
-    title: "Set up your property",
-    description: "Add floors and rooms, then set room capacity.",
+    title: "Invite tenants to your property",
+    description: "Tenants will be onboarded on your property.",
   },
   {
     step: "03",

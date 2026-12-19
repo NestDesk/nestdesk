@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BriefcaseBusiness, Building2, Camera, CheckCircle2, ChevronRight,
-  DoorOpen, Eye, FileText, GraduationCap, IdCard, Loader2, LockKeyhole, Mail,
-  MapPin, Phone, Save, Upload, UserRound, UsersRound,
+  BadgeCheck, BriefcaseBusiness, Building2, Camera, CheckCircle2, ChevronRight,
+  DoorOpen, FileText, GraduationCap, IdCard, ImageOff, Loader2, LockKeyhole, Mail,
+  MapPin, PencilLine, Phone, Save, ShieldCheck, Upload, UserRound, UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
-import { ProfileHeader, ProfileProgress } from "../../../../components/profile/ProfileOverview";
-import ProfileLoading from "../../../../components/profile/ProfileLoading";
+import { ProfilePortrait } from "../../../../components/profile/ProfileOverview";
 import { TenancyBadge } from "../../../../components/tenants/TenancyBadge";
 import { AlertBanner } from "../../../../components/ui/alert-banner";
 import { Badge } from "../../../../components/ui/badge";
@@ -20,10 +19,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "../../../../components/ui/input";
 import { Label } from "../../../../components/ui/label";
 import { OtpVerificationDialog } from "../../../../components/ui/otp-verification-dialog";
+import { ValueInfo } from "../../../../components/ui/value-info";
 import { formatDateInIndia } from "../../../../lib/date";
 import { processImageForUpload, type UploadDocType } from "../../../../lib/image-upload";
 import { normalizeIndianPhoneDigits } from "../../../../lib/phone";
 import { PROPERTY_TYPE_LABELS } from "../../../../lib/property-types";
+import ProfileLoading from "./loading";
 
 type TenantProfile = {
   full_name: string;
@@ -59,7 +60,8 @@ const OCCUPATIONS = [
 ];
 
 const GOVT_ID_OPTIONS = ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"];
-const DOCUMENTS = ["govt_id_front", "govt_id_back", "alternate_id"] as const;
+const ID_IMAGES = ["govt_id_front", "govt_id_back"] as const;
+const DOCUMENTS = [...ID_IMAGES, "alternate_id"] as const;
 const REQUIRED_UPLOAD_LABELS = {
   profile_photo: "Add photo",
   govt_id_front: "Add ID front",
@@ -91,6 +93,63 @@ async function fetchProfile(signal?: AbortSignal) {
   return tenant;
 }
 
+function hasUpload(profile: TenantProfile, type: UploadDocType) {
+  // A stored image may temporarily have no valid signed preview URL.
+  return Boolean(profile[`${type}_path`] || profile[`${type}_url`]);
+}
+
+function DocumentThumbnail({ url, label, onPreview }: {
+  url: string | null;
+  label: string;
+  onPreview: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <button type="button" className="resident-thumbnail" aria-label={`View ${label}`}
+      title={url && !failed ? `Enlarge ${label}` : "Preview unavailable. Open to retry."}
+      onClick={onPreview}>
+      {url && !failed ? (
+        // Load the private signed URL directly, just like the full-size preview.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt="" className="size-full object-contain" onError={() => setFailed(true)} />
+      ) : (
+        <ImageOff aria-hidden="true" className="size-5 text-muted-foreground" />
+      )}
+    </button>
+  );
+}
+
+function ProfileCompletion({ profile, children }: { profile: TenantProfile; children: ReactNode }) {
+  const { complete, total } = profile.profile_completion_counts;
+  const missing = profile.profile_completion_missing;
+  const detail = missing.length
+    ? `Missing: ${missing.join(", ")}.`
+    : "Your contact details, occupation, institution, photo and both sides of your ID are on file.";
+
+  return (
+    <Card className="resident-panel resident-completion">
+      <div className="flex items-center justify-between gap-2">
+        <h3>Profile completion</h3>
+        <ValueInfo label="Profile completion" detail={detail}>
+          {profile.profile_completion_percentage}%
+        </ValueInfo>
+      </div>
+      <div className="resident-progress" aria-hidden="true">
+        {Array.from({ length: total }, (_, index) => (
+          <span key={index} data-filled={index < complete} />
+        ))}
+      </div>
+      <div className="resident-next">
+        <p>
+          {!missing.length && <CheckCircle2 className="size-4 text-success" />}
+          {complete} of {total} details added
+        </p>
+        {children}
+      </div>
+    </Card>
+  );
+}
+
 function StayDetails({ profile }: { profile: TenantProfile }) {
   const address = [profile.hostel_address, profile.hostel_city, profile.hostel_state, profile.hostel_pincode]
     .filter(Boolean).join(", ");
@@ -102,16 +161,14 @@ function StayDetails({ profile }: { profile: TenantProfile }) {
   ];
 
   return (
-    <Card className="profile-panel resident-stay">
+    <Card className="resident-panel resident-stay">
       <h3><Building2 /> Stay details</h3>
       <div className="resident-location">
-        <MapPin aria-hidden="true" />
-        <div>
-          <h4>{profile.hostel_name || "No property assigned"}</h4>
-          {address && <p>{address}</p>}
-        </div>
+        <h4>{profile.hostel_name || "No property assigned"}</h4>
+        {address && <p><MapPin aria-hidden="true" />{address}</p>}
       </div>
       <dl>
+        {profile.room_number && <div><dt>Room number</dt><dd>{profile.room_number}</dd></div>}
         {propertyType && <div><dt>Property type</dt><dd>{propertyType}</dd></div>}
         {dates.map(([label, date]) => date && (
           <div key={label}>
@@ -120,10 +177,10 @@ function StayDetails({ profile }: { profile: TenantProfile }) {
           </div>
         ))}
       </dl>
-      <div className="resident-stay-links">
+      <nav className="resident-stay-links" aria-label="Property resources">
         <Link href="/tenant/support-staff"><UsersRound /> Support staff <ChevronRight /></Link>
-        <Link href="/tenant/terms"><FileText /> Terms <ChevronRight /></Link>
-      </div>
+        <Link href="/tenant/terms"><FileText /> Terms &amp; conditions <ChevronRight /></Link>
+      </nav>
     </Card>
   );
 }
@@ -185,8 +242,7 @@ export default function TenantProfilePage() {
   const last4 = profile.govt_id_last4 ?? profile.aadhar_last4;
   const idType = saved.govtIdType || "Government ID";
   const photoUrl = profile.profile_photo_url;
-  const hasPhoto = Boolean(profile.profile_photo_path || photoUrl);
-  const { complete, total } = profile.profile_completion_counts;
+  const hasPhoto = hasUpload(profile, "profile_photo");
   const missing = profile.profile_completion_missing;
   const documentLabels: Record<UploadDocType, string> = {
     profile_photo: "Profile picture",
@@ -195,11 +251,10 @@ export default function TenantProfilePage() {
     alternate_id: "Alternate or institution ID",
   };
   const documentsLocked = status === "active";
-  const requiredDocs: (keyof typeof REQUIRED_UPLOAD_LABELS)[] = documentsLocked
-    ? ["profile_photo"]
-    : ["profile_photo", "govt_id_front", "govt_id_back"];
-  const missingDocs = requiredDocs.filter((type) => !profile[`${type}_path`] && !profile[`${type}_url`]);
-  const missingIdImages = !profile.govt_id_front_path || !profile.govt_id_back_path;
+  const missingIdImages = ID_IMAGES.filter((type) => !hasUpload(profile, type));
+  const missingDocs: (keyof typeof REQUIRED_UPLOAD_LABELS)[] = [];
+  if (!hasPhoto) missingDocs.push("profile_photo");
+  if (!documentsLocked) missingDocs.push(...missingIdImages);
   const hasDetailChanges = draft && (
     draft.fullName.trim() !== saved.fullName.trim() ||
     draft.occupationType !== saved.occupationType ||
@@ -333,7 +388,9 @@ export default function TenantProfilePage() {
     const Icon = type === "profile_photo" ? Camera : Upload;
     return (
       <label
-        className={camera ? "resident-camera" : buttonVariants({ variant: "outline", size: "sm", className: "cursor-pointer" })}
+        className={camera ? "resident-camera" : buttonVariants({
+          variant: "outline", size: "sm", className: "cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+        })}
         aria-disabled={Boolean(busy)}
         title={label}
       >
@@ -359,8 +416,26 @@ export default function TenantProfilePage() {
     setDraft(saved);
   }
 
+  function nextProfileAction() {
+    if (!missing.length) return null;
+    if (!hasPhoto) return uploadControl("profile_photo", "Add photo");
+    if (missingIdImages.length) {
+      return documentsLocked
+        ? <p>Ask your property owner about missing ID images.</p>
+        : <a href="#identity-documents">Add documents <ChevronRight /></a>;
+    }
+    if (!profile?.email && missing.length === 1) {
+      return <p>Contact your property owner to add your email.</p>;
+    }
+    return (
+      <button type="button" disabled={Boolean(busy)} onClick={editProfile}>
+        Update details <ChevronRight />
+      </button>
+    );
+  }
+
   const verificationControl = verified ? (
-    <span className="profile-verified"><CheckCircle2 /> Verified</span>
+    <span className="resident-verified"><BadgeCheck /> Verified</span>
   ) : validPhone ? (
     <Button
       type="button"
@@ -375,131 +450,121 @@ export default function TenantProfilePage() {
   ) : null;
 
   return (
-    <div className="portal-profile">
-      <ProfileHeader
-        key={photoRevision}
-        name={profile.full_name}
-        photoUrl={photoUrl}
-        badge={<TenancyBadge status={status} />}
-        photoControl={uploadControl("profile_photo", hasPhoto ? "Change photo" : "Add photo", true)}
-        onPreview={hasPhoto ? () => setPreview("profile_photo") : undefined}
-        onEdit={editProfile}
-        disabled={Boolean(busy)}
-      >
-        {profile.hostel_name && <span><Building2 />{profile.hostel_name}</span>}
-        {profile.room_number && <span><DoorOpen />Room {profile.room_number}</span>}
-      </ProfileHeader>
+    <div className="resident-profile">
+      <header className="resident-summary rounded-2xl border bg-card shadow-soft">
+        <ProfilePortrait
+          key={photoRevision}
+          name={profile.full_name}
+          photoUrl={photoUrl}
+          photoControl={uploadControl("profile_photo", hasPhoto ? "Change photo" : "Add photo", true)}
+          onPreview={hasPhoto ? () => setPreview("profile_photo") : undefined}
+        />
+        <div className="resident-intro">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h2>{profile.full_name}</h2>
+            <TenancyBadge status={status} />
+          </div>
+          {(profile.hostel_name || profile.room_number) && (
+            <p>
+              {profile.hostel_name && <span><Building2 />{profile.hostel_name}</span>}
+              {profile.room_number && <span><DoorOpen />Room {profile.room_number}</span>}
+            </p>
+          )}
+        </div>
+        <Button disabled={Boolean(busy)} onClick={editProfile}>
+          <PencilLine /> Edit profile
+        </Button>
+      </header>
 
       {STATUS_NOTES[status] && (
-        <AlertBanner variant={status === "rejected" ? "error" : "warning"} className="col-span-full mb-0 text-sm">
+        <AlertBanner variant={status === "rejected" ? "error" : "warning"} className="mb-0 text-sm">
           {STATUS_NOTES[status]}
         </AlertBanner>
       )}
 
-      <Card className="profile-panel profile-personal">
-        <h3><UserRound /> Personal details</h3>
-        <dl>
-          <div>
-            <dt><Mail /> Email address</dt>
-            <dd>{profile.email || "Not added"}</dd>
-          </div>
-          <div>
-            <dt><Phone /> Phone number</dt>
-            <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {saved.phone ? `+91 ${saved.phone}` : "Not added"}
-              {!draft && verificationControl}
-            </dd>
-          </div>
-          <div>
-            <dt><BriefcaseBusiness /> Occupation</dt>
-            <dd>{OCCUPATIONS.find((item) => item.value === profile.occupation_type)?.label || "Not added"}</dd>
-          </div>
-          <div>
-            <dt><GraduationCap /> Institution</dt>
-            <dd>{profile.institution_name || "Not added"}</dd>
-          </div>
-        </dl>
-      </Card>
+      <div className="resident-body">
+        <div className="resident-column">
+          <Card className="resident-panel resident-personal">
+            <h3><UserRound /> Personal details</h3>
+            <dl>
+              <div>
+                <dt><Mail /> Email address</dt>
+                <dd>{profile.email || "Not added"}</dd>
+              </div>
+              <div>
+                <dt><Phone /> Phone number</dt>
+                <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {saved.phone ? `+91 ${saved.phone}` : "Not added"}
+                  {!draft && verificationControl}
+                </dd>
+              </div>
+              <div>
+                <dt><BriefcaseBusiness /> Occupation</dt>
+                <dd>{OCCUPATIONS.find((item) => item.value === profile.occupation_type)?.label || "Not added"}</dd>
+              </div>
+              <div>
+                <dt><GraduationCap /> Institution</dt>
+                <dd>{profile.institution_name || "Not added"}</dd>
+              </div>
+            </dl>
+          </Card>
 
-      <Card className="profile-panel profile-completion">
-        <h3>Profile completion</h3>
-        <ProfileProgress
-          percent={profile.profile_completion_percentage}
-          label="Profile completion"
-          detail={missing.length ? `Missing: ${missing.join(", ")}.` : "Your contact details, occupation, photo and both sides of your ID are on file."}
-        >
-          <p className="font-semibold">{complete} of {total} complete</p>
-          {!missing.length ? (
-            <p className="profile-verified"><CheckCircle2 /> All details on file</p>
-          ) : (
-            <>
-              <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                {missing.length === 1 ? `Missing: ${missing[0]}` : `${missing.length} items still needed`}
-              </p>
-              {!hasPhoto ? (
-                <div className="mt-2">{uploadControl("profile_photo", "Add photo")}</div>
-              ) : missingDocs.length ? (
-                <a href="#identity-documents" className="overview-link mt-1 text-sm font-medium text-primary">Add documents <ChevronRight /></a>
-              ) : documentsLocked && missingIdImages ? (
-                <p className="mt-1 text-xs text-muted-foreground">Ask your property owner about missing ID images.</p>
-              ) : !profile.email && missing.length === 1 ? (
-                <p className="mt-1 text-xs text-muted-foreground">Contact your property owner to add your email.</p>
-              ) : (
-                <button type="button" className="overview-link mt-1 text-sm font-medium text-primary" disabled={Boolean(busy)} onClick={editProfile}>
-                  Update details <ChevronRight />
-                </button>
+          <Card className="resident-panel resident-documents" id="identity-documents">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3><ShieldCheck /> Identity documents</h3>
+              {documentsLocked && (
+                <Badge variant="secondary" className="gap-1.5 font-medium text-muted-foreground">
+                  <LockKeyhole className="size-3" /> Images locked
+                </Badge>
               )}
-            </>
-          )}
-        </ProfileProgress>
-      </Card>
-
-      <Card className="profile-panel resident-documents" id="identity-documents">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3><IdCard /> Identity documents</h3>
-          {documentsLocked && <Badge variant="secondary" className="gap-1.5 font-medium"><LockKeyhole className="size-3" /> Images locked</Badge>}
+            </div>
+            <p className="resident-document-note">
+              {documentsLocked ? "Contact your property owner to change your ID images." : "Upload both sides of your ID. Each image is saved immediately."}
+            </p>
+            <ul role="list">
+              {DOCUMENTS.map((type) => {
+                const stored = hasUpload(profile, type);
+                const url = profile[`${type}_url`];
+                const label = documentLabels[type];
+                return (
+                  <li key={type}>
+                    <span className="resident-file" data-stored={stored} aria-hidden="true">
+                      {type === "alternate_id" ? <FileText /> : <IdCard />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h4>{label}</h4>
+                      {stored ? (
+                        <p className="resident-verified"><CheckCircle2 /> Uploaded</p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          {type === "alternate_id" ? "Optional" : documentsLocked ? "Not uploaded" : "Required"}
+                        </p>
+                      )}
+                    </div>
+                    {(stored || !documentsLocked) && (
+                      <div className="resident-file-actions">
+                        {stored && (
+                          <DocumentThumbnail key={url} url={url} label={label} onPreview={() => setPreview(type)} />
+                        )}
+                        {!documentsLocked && uploadControl(type, stored ? "Replace" : "Upload")}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="resident-id-number">
+              <span>Government ID number</span>
+              <strong>{last4 ? `•••• ${last4}` : "Not added"}</strong>
+            </div>
+          </Card>
         </div>
-        <p className="resident-document-note">
-          {documentsLocked ? "Contact your property owner to change uploaded documents." : "Upload both sides of your ID. Each image is saved immediately."}
-        </p>
-        <ul role="list">
-          {DOCUMENTS.map((type) => {
-            const stored = Boolean(profile[`${type}_path`] || profile[`${type}_url`]);
-            const label = documentLabels[type];
-            return (
-              <li key={type}>
-                <span className="resident-file" data-stored={stored} aria-hidden="true">
-                  {type === "alternate_id" ? <FileText /> : <IdCard />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h4>{label}</h4>
-                  {stored ? (
-                    <p className="profile-verified"><CheckCircle2 /> Uploaded</p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {type === "alternate_id" ? "Optional" : documentsLocked ? "Not uploaded" : "Required"}
-                    </p>
-                  )}
-                </div>
-                <div className="resident-file-actions">
-                  {stored && (
-                    <Button size="sm" variant="ghost" aria-label={`View ${label}`} onClick={() => setPreview(type)}>
-                      <Eye /> View
-                    </Button>
-                  )}
-                  {!documentsLocked && uploadControl(type, stored ? "Replace" : "Upload")}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="resident-id-number">
-          <span>Government ID number</span>
-          <strong>{last4 ? `•••• ${last4}` : "Not added"}</strong>
-        </div>
-      </Card>
 
-      <StayDetails profile={profile} />
+        <div className="resident-column">
+          <ProfileCompletion profile={profile}>{nextProfileAction()}</ProfileCompletion>
+          <StayDetails profile={profile} />
+        </div>
+      </div>
 
       <Dialog open={Boolean(draft)} onOpenChange={(open) => {
         if (!open && !busy && !otpDialogOpen) setDraft(null);
@@ -509,8 +574,9 @@ export default function TenantProfilePage() {
         }}>
           <DialogHeader>
             <DialogTitle>Edit profile</DialogTitle>
-            <DialogDescription className="break-words">
-              Email is read-only: {profile.email || "Not added"}
+            <DialogDescription className="flex items-start gap-1.5 text-[13px] [overflow-wrap:anywhere]">
+              <LockKeyhole className="mt-1 size-3.5 shrink-0" aria-hidden="true" />
+              {profile.email ? `${profile.email} (read-only)` : "Contact your property owner to add your email."}
             </DialogDescription>
           </DialogHeader>
           {draft && (
@@ -523,20 +589,24 @@ export default function TenantProfilePage() {
                     onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="profile-phone">Phone number (+91)</Label>
+                  <div className="flex min-h-6 flex-wrap items-center justify-between gap-1">
+                    <Label htmlFor="profile-phone">Phone number (+91)</Label>
+                    {verified && verificationControl}
+                  </div>
                   <Input id="profile-phone" type="tel" inputMode="numeric" autoComplete="tel-national"
                     required pattern="[0-9]{10}" placeholder="10-digit number" value={draft.phone}
                     aria-invalid={!validPhone}
+                    aria-describedby={!validPhone || changedPhone ? "phone-hint" : undefined}
                     onChange={(e) => {
                       const next = normalizeIndianPhoneDigits(e.target.value).slice(0, 10);
                       setDraft({ ...draft, phone: next });
                       setOtpRequest(null);
                       setOtpCode("");
                     }} />
-                  {!validPhone && <p className="field-error">Enter a 10-digit mobile number.</p>}
-                  {verificationControl}
+                  {!validPhone && <p className="field-error" id="phone-hint">Enter a 10-digit mobile number.</p>}
+                  {!verified && verificationControl}
                   {changedPhone && validPhone && (
-                    <p className="text-xs text-muted-foreground">Verifying saves this number immediately.</p>
+                    <p id="phone-hint" className="text-xs text-muted-foreground">Verify to save this number immediately.</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
@@ -554,7 +624,9 @@ export default function TenantProfilePage() {
                     placeholder="College, company or organisation" value={draft.institutionName}
                     onChange={(e) => setDraft({ ...draft, institutionName: e.target.value })} />
                 </div>
-                <h4 className="col-span-full border-t pt-4 text-sm font-semibold">Government ID</h4>
+                <h3 className="col-span-full flex items-center gap-2 border-t pt-4 font-semibold">
+                  <ShieldCheck className="size-[18px] text-primary" /> Government ID
+                </h3>
                 <div className="space-y-1.5">
                   <Label htmlFor="govt-id-type">Government ID type</Label>
                   <select id="govt-id-type" required value={draft.govtIdType}

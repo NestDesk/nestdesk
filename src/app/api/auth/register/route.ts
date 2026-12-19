@@ -140,8 +140,8 @@ export async function POST(request: NextRequest) {
 
   const response = NextResponse.json({
     success: true,
-    message:
-      "Verification OTP has been sent to your email id. Check your inbox.",
+    requiresEmailConfirmation: !data.session,
+    message: data.session ? "Account created." : "Check your inbox for the account confirmation link.",
   });
 
   applySupabaseCookies(response, cookiesToSet);

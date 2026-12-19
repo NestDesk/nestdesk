@@ -1,6 +1,6 @@
 import "./ResidenceScene.css";
 
-// Decorative streetscape shared by the account forms and both portal profiles.
+// Decorative streetscape shared by the account forms and owner profile.
 function Balcony({ x, y }: { x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>

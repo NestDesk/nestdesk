@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "../../lib/supabase/server";
 import { createAdminClient } from "../../lib/supabase/admin";
 import { TenantShell, TenantUnavailable } from "../../components/layout/TenantShell";
 import { getPortalAccount } from "../../lib/portal-account";
+import "./tenant/profile/tenant-profile.css";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },

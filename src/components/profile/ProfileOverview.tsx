@@ -9,17 +9,13 @@ import { ValueInfo } from "../ui/value-info";
 import { ResidenceScene } from "./ResidenceScene";
 import "./profile.css";
 
-export function ProfileHeader({
-  name, photoUrl, badge, children, photoControl, onPreview, onEdit, disabled,
+export function ProfilePortrait({
+  name, photoUrl, photoControl, onPreview,
 }: {
   name: string;
   photoUrl: string | null;
-  badge: ReactNode;
-  children: ReactNode;
   photoControl?: ReactNode;
   onPreview?: () => void;
-  onEdit: () => void;
-  disabled: boolean;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -34,17 +30,32 @@ export function ProfileHeader({
   );
 
   return (
+    <div className="profile-portrait">
+      {onPreview ? (
+        <button type="button" className="block cursor-zoom-in rounded-full"
+          aria-label="Preview profile picture" onClick={onPreview}>
+          {portrait}
+        </button>
+      ) : portrait}
+      {photoControl}
+    </div>
+  );
+}
+
+export function ProfileHeader({
+  name, photoUrl, badge, children, onEdit, disabled,
+}: {
+  name: string;
+  photoUrl: string | null;
+  badge: ReactNode;
+  children: ReactNode;
+  onEdit: () => void;
+  disabled: boolean;
+}) {
+  return (
     <header className="profile-banner">
       <ResidenceScene />
-      <div className="profile-portrait">
-        {onPreview ? (
-          <button type="button" className="block cursor-zoom-in rounded-full"
-            aria-label="Preview profile picture" onClick={onPreview}>
-            {portrait}
-          </button>
-        ) : portrait}
-        {photoControl}
-      </div>
+      <ProfilePortrait name={name} photoUrl={photoUrl} />
       <div className="profile-intro">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2>{name}</h2>

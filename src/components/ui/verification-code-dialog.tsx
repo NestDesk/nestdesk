@@ -40,24 +40,29 @@ export function VerificationCodeDialog({
   otpSent,
 }: VerificationCodeDialogProps) {
   const [secondsLeft, setSecondsLeft] = React.useState(180);
-  const otpDigits = React.useMemo(
-    () => otpCode.padEnd(6, "").slice(0, 6).split(""),
-    [otpCode],
-  );
+  const [resends, setResends] = React.useState(0);
 
   React.useEffect(() => {
-    if (!open) return;
-
+    // Reopening the same challenge must not restart the countdown.
     setSecondsLeft(180);
+    if (!otpSent) return;
+    const deadline = Date.now() + 180_000;
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (!remaining) window.clearInterval(timer);
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [open, otpSent]);
+  }, [otpSent, resends]);
 
   function updateDigit(index: number, value: string) {
-    const cleaned = value.replace(/\D/g, "").slice(0, 1);
+    const digits = value.replace(/\D/g, "");
+    if (digits.length >= 6) {
+      onOtpChange(digits.slice(-6));
+      return;
+    }
+    const cleaned = digits.slice(0, 1);
     const next = otpCode.slice(0, index) + cleaned + otpCode.slice(index + 1);
     onOtpChange(next.slice(0, 6));
 
@@ -76,8 +81,7 @@ export function VerificationCodeDialog({
       const hasValueAtCurrent = Boolean(otpCode[index]);
       const targetIndex = hasValueAtCurrent ? index : Math.max(0, index - 1);
       const next = otpCode.slice(0, targetIndex) + otpCode.slice(targetIndex + 1);
-      const nextCode = next.slice(0, 6).padEnd(6, "");
-      onOtpChange(nextCode.slice(0, 6));
+      onOtpChange(next);
 
       const input = document.getElementById(
         `otp-digit-${targetIndex}`,
@@ -117,14 +121,14 @@ export function VerificationCodeDialog({
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
-        <div className="p-6">
+        <div className="min-w-0 p-5 sm:p-6">
           <DialogHeader className="space-y-3 text-left">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <LockKeyhole className="h-5 w-5" />
             </div>
             <div className="space-y-1">
               <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">
+              <DialogDescription className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
                 {description}
               </DialogDescription>
             </div>
@@ -139,11 +143,11 @@ export function VerificationCodeDialog({
                   aria-label={`Verification code digit ${index + 1}`}
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  value={otpDigits[index] ?? ""}
+                  value={otpCode[index] ?? ""}
                   onChange={(event) => updateDigit(index, event.target.value)}
                   onKeyDown={(event) => handleKeyDown(index, event)}
                   onPaste={handlePaste}
-                  className="h-12 rounded-2xl border-border bg-muted/30 text-center text-lg font-semibold shadow-none focus-visible:border-primary focus-visible:ring-primary/20"
+                  className="h-12 rounded-xl border-input bg-muted/30 px-0 text-center text-lg font-semibold shadow-none focus-visible:border-primary focus-visible:ring-primary/20"
                 />
               ))}
             </div>
@@ -153,10 +157,10 @@ export function VerificationCodeDialog({
               <button
                 type="button"
                 onClick={() => {
-                  setSecondsLeft(180);
+                  setResends((count) => count + 1);
                   onResend();
                 }}
-                disabled={sendingOtp || secondsLeft > 0}
+                disabled={sendingOtp || verifyingOtp || secondsLeft > 0}
                 className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-foreground/80 transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -181,7 +185,7 @@ export function VerificationCodeDialog({
                 type="button"
                 className="rounded-xl"
                 onClick={onVerify}
-                disabled={verifyingOtp || otpCode.length !== 6}
+                disabled={sendingOtp || verifyingOtp || otpCode.length !== 6}
               >
                 {verifyingOtp ? "Verifying..." : "Verify OTP"}
               </Button>
