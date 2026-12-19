@@ -1,529 +1,382 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Eye, EyeOff, Home, InfoIcon, Loader2, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Loader2, MapPin } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { AccountFrame } from "../../../components/auth/AccountFrame";
+import { PasswordField, RegistrationPasswordRules, useEmailVerification } from "../../../components/auth/AccountFields";
+import { TenantConsentLink } from "../../../components/legal/TenantConsentLink";
+import { AlertBanner } from "../../../components/ui/alert-banner";
 import { Button } from "../../../components/ui/button";
+import { DocumentUploadCard } from "../../../components/ui/document-upload-card";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../components/ui/card";
-import { Navbar, NavbarLogo } from "../../../components/layout/Navbar";
-import { ThemeToggle } from "../../../components/layout/ThemeToggle";
-import { isValidAadhaarNumber, normalizeAadhaarNumber } from "../../../lib/aadhaar";
-import { TenantConsentLink } from "../../../components/legal/TenantConsentLink";
 import { OtpVerificationDialog } from "../../../components/ui/otp-verification-dialog";
-import { EmailOtpVerificationDialog } from "../../../components/ui/email-otp-verification-dialog";
-import { ValidationChecklist } from "../../../components/auth/ValidationChecklist";
-import { PropertyBanner } from "../../../components/auth/PropertyBanner";
-import { DocumentUploadCard } from "../../../components/ui/document-upload-card";
 import { VerifiedBadge } from "../../../components/ui/verified-badge";
+import { isValidAadhaarNumber, normalizeAadhaarNumber } from "../../../lib/aadhaar";
+import { processImageForUpload, type UploadDocType } from "../../../lib/image-upload";
+import { normalizeIndianPhoneDigits } from "../../../lib/phone";
 import { PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
-import { UploadDocType, processImageForUpload } from "../../../lib/image-upload";
-import { PasswordStrength, type StrengthRule } from "../../../components/auth/PasswordStrength";
+import "./register.css";
 
-// ── Validation ────────────────────────────────────────────────────────────────
+const OCCUPATIONS = {
+  student: "Student",
+  working_professional: "Working professional",
+  business: "Business",
+  other: "Other",
+};
+const GENDERS = { male: "Male", female: "Female", rather_not_say: "Rather not say" };
+const ID_TYPES = ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"] as const;
+const VERIFY_EMAIL_NOTICE = "Verify your email before creating your account.";
+const STEPS = ["Details", "Identity", "Account"];
 
-const tenantRegisterSchema = z
-  .object({
-    fullName: z
-      .string()
-      .min(2, "Enter your full name (at least 2 characters).")
-      .refine((value) => !/\d/.test(value), {
-        message: "Full name cannot contain numbers.",
-      }),
-    email: z.string().email("Enter a valid email address."),
-    phone: z.string().regex(/^\d{10}$/, "Enter a valid 10-digit phone number."),
-    password: z
-      .string()
-      .min(8, "Password must be at least 8 characters.")
-      .regex(/[A-Z]/, "Add at least one uppercase letter.")
-      .regex(/[a-z]/, "Add at least one lowercase letter.")
-      .regex(/[0-9]/, "Add at least one number."),
-    occupationType: z.enum(["student", "working_professional", "business", "other"], {
-      message: "Select your occupation type.",
-    }),
-    institutionName: z.string().min(2, "Enter your institution or company name.").max(120),
-    gender: z.enum(["male", "female", "rather_not_say"], {
-      message: "Select your gender option.",
-    }),
-    govtIdType: z
-      .enum(["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"], {
-        message: "Select your government ID type.",
-      })
-      .optional(),
-    govtIdNumber: z
-      .string()
-      .min(1, "Enter your government ID number.")
-      .max(80, "Government ID number is too long.")
-      .optional()
-      .or(z.literal("")),
-    aadharNumber: z
-      .string()
-      .optional()
-      .or(z.literal(""))
-      .refine((v) => !v || (/^\d{12}$/.test(v) && isValidAadhaarNumber(v)), {
-        message: "Enter a valid 12-digit Aadhaar number.",
-      }),
-    confirmPassword: z.string(),
-    consentGiven: z.boolean().refine((v) => v === true, {
-      message: "You must agree to the privacy policy to continue.",
-    }),
-  })
-  .refine((d) => d.password === d.confirmPassword, {
+const tenantRegisterSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name.").max(100)
+    .refine((value) => !/\d/.test(value), "Full name cannot contain numbers."),
+  phone: z.string().regex(/^\d{10}$/, "Enter a valid 10-digit phone number."),
+  occupationType: z.enum(["student", "working_professional", "business", "other"]),
+  institutionName: z.string().trim().min(2, "Enter your institution or company name.").max(120),
+  gender: z.enum(["male", "female", "rather_not_say"]),
+  govtIdType: z.enum(ID_TYPES, { message: "Select your government ID type." }),
+  govtIdNumber: z.string().trim().max(80, "Government ID number is too long."),
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string()
+    .min(8, "Password must be at least 8 characters.")
+    .regex(/[A-Z]/, "Add at least one uppercase letter.")
+    .regex(/[a-z]/, "Add at least one lowercase letter.")
+    .regex(/[0-9]/, "Add at least one number."),
+  confirmPassword: z.string(),
+  consentGiven: z.boolean().refine(Boolean, "Please accept the tenant consent policy."),
+}).refine(({ govtIdType, govtIdNumber }) => {
+  if (govtIdType !== "Aadhaar" || !govtIdNumber) return true;
+  const digits = govtIdNumber.replace(/[\s-]/g, "");
+  return /^\d{12}$/.test(digits) && isValidAadhaarNumber(digits);
+}, { path: ["govtIdNumber"], message: "Enter a valid 12-digit Aadhaar number." })
+  .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match.",
   });
 
 type TenantRegisterForm = z.infer<typeof tenantRegisterSchema>;
+type Hostel = { id: string; name: string; property_type: string; address: string; city: string; state: string };
+type DocumentType = Exclude<UploadDocType, "profile_photo">;
+type Documents = Partial<Record<DocumentType, File>>;
+const DOCUMENT_TYPES: DocumentType[] = ["govt_id_front", "govt_id_back", "alternate_id"];
 
-// ── Password strength ─────────────────────────────────────────────────────────
-
-const STRENGTH_RULES: StrengthRule[] = [
-  { label: "At least 8 characters", test: (v) => v.length >= 8 },
-  { label: "Uppercase letter (A–Z)", test: (v) => /[A-Z]/.test(v) },
-  { label: "Lowercase letter (a–z)", test: (v) => /[a-z]/.test(v) },
-  { label: "Number (0–9)", test: (v) => /[0-9]/.test(v) },
-];
-
-const STRENGTH_COLORS = ["", "bg-red-500", "bg-red-400", "bg-amber-400", "bg-emerald-400"];
-
-function normalizePhoneNumber(value: string) {
-  return String(value ?? "")
-    .replace(/\D/g, "")
-    .slice(0, 10);
+function CheckingInvite() {
+  return (
+    <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Loader2 className="size-5 animate-spin text-primary" /> Checking your invitation…
+    </div>
+  );
 }
-
-// ── Hostel info banner ────────────────────────────────────────────────────────
-
-type HostelInfo = {
-  id: string;
-  name: string;
-  property_type: string;
-  address: string;
-  city: string;
-  state: string;
-};
-
-const OCCUPATION_LABELS: Record<string, string> = {
-  student: "Student",
-  working_professional: "Working Professional",
-  business: "Business",
-  other: "Other",
-};
-
-const GENDER_LABELS: Record<string, string> = {
-  male: "Male",
-  female: "Female",
-  rather_not_say: "Rather not say",
-};
-
-const GOVT_ID_OPTIONS = ["Aadhaar", "PAN", "Voter ID card", "Passport", "Driving license"];
-
-// ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function TenantRegisterPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        </div>
-      }
-    >
-      <TenantRegisterPageContent />
+    <Suspense fallback={<AccountFrame mode="tenant"><CheckingInvite /></AccountFrame>}>
+      <TenantInvite />
     </Suspense>
   );
 }
 
-function TenantRegisterPageContent() {
+function TenantInvite() {
+  const params = useSearchParams();
+  const token = params.get("token") ?? "";
+  const hostelId = params.get("hostel") ?? "";
+  return <InviteCheck key={`${token}:${hostelId}`} token={token} hostelId={hostelId} />;
+}
+
+function InviteCheck({ token, hostelId }: { token: string; hostelId: string }) {
+  const [hostel, setHostel] = useState<Hostel | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const missingInvite = !token || !hostelId;
+
+  useEffect(() => {
+    if (missingInvite) return;
+    const controller = new AbortController();
+    async function check() {
+      try {
+        const response = await fetch(`/api/join/${encodeURIComponent(token)}`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        const data = await response.json() as { hostel?: Hostel; error?: string };
+        if (controller.signal.aborted) return;
+        if (response.ok && data.hostel?.id === hostelId) {
+          setHostel(data.hostel);
+        } else {
+          setError(data.error ?? "This link doesn’t match the property. Ask the owner for a new invitation.");
+        }
+      } catch {
+        if (!controller.signal.aborted) setError("Check your connection and try again.");
+      }
+    }
+    void check();
+    return () => controller.abort();
+  }, [attempt, hostelId, missingInvite, token]);
+
+  if (missingInvite || error) {
+    return (
+      <AccountFrame mode="tenant">
+        <div className="account-form">
+          <CircleAlert className="size-8 text-warning" />
+          <div className="account-heading">
+            <h1>We couldn’t verify your invitation</h1>
+            <p role="alert">{error || "Scan the property QR code or reopen the invitation from your property owner."}</p>
+          </div>
+          {!missingInvite && (
+            <Button variant="outline" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Try again</Button>
+          )}
+          <Button asChild className="account-submit"><Link href="/join">Enter property code</Link></Button>
+          <p className="account-footer">Already have an account? <Link href="/login">Sign in</Link></p>
+        </div>
+      </AccountFrame>
+    );
+  }
+
+  if (!hostel) return <AccountFrame mode="tenant"><CheckingInvite /></AccountFrame>;
+
+  return (
+    <AccountFrame mode="tenant" aside={
+      <div className="tenant-invite-aside">
+        <h2>Join <span>{hostel.name}</span></h2>
+        <p>Have both sides of your ID ready. Your property owner will review your registration.</p>
+      </div>
+    }>
+      <Registration hostel={hostel} token={token} />
+    </AccountFrame>
+  );
+}
+
+function DocumentField({ type, label, file, error, onChange }: {
+  type: DocumentType;
+  label: string;
+  file?: File;
+  error?: string;
+  onChange: (file?: File) => void;
+}) {
+  const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = file ? URL.createObjectURL(file) : null;
+    setPreview(url);
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [file]);
+
+  return (
+    <DocumentUploadCard
+      label={label}
+      required={type !== "alternate_id"}
+      value={file ?? null}
+      preview={preview}
+      error={error}
+      onChange={(event) => {
+        const image = event.target.files?.[0];
+        event.target.value = "";
+        if (image) onChange(image);
+      }}
+      onRemove={() => onChange()}
+    />
+  );
+}
+
+function Registration({ hostel, token }: { hostel: Hostel; token: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const token = searchParams.get("token") ?? "";
-  const hostelId = searchParams.get("hostel") ?? "";
-
-  const [hostel, setHostel] = useState<HostelInfo | null>(null);
-  const [hostelError, setHostelError] = useState<string | null>(null);
-  const [hostelLoading, setHostelLoading] = useState(true);
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [passwordValue, setPasswordValue] = useState("");
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [reqId, setReqId] = useState("");
+  const [step, setStep] = useState(0);
+  const progress = useRef<HTMLOListElement>(null);
+  const [notice, setNotice] = useState("");
+  const [verifiedPhone, setVerifiedPhone] = useState("");
+  const [otpRequest, setOtpRequest] = useState<{ phone: string; reqId?: string } | null>(null);
   const [otpDialogOpen, setOtpDialogOpen] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [phoneVerified, setPhoneVerified] = useState(false);
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
-  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
-  const [emailOtpSent, setEmailOtpSent] = useState(false);
-  const [emailOtpCode, setEmailOtpCode] = useState("");
-  const [emailOtpDialogOpen, setEmailOtpDialogOpen] = useState(false);
-  const [govtIdFrontFile, setGovtIdFrontFile] = useState<File | null>(null);
-  const [govtIdBackFile, setGovtIdBackFile] = useState<File | null>(null);
-  const [alternateIdFile, setAlternateIdFile] = useState<File | null>(null);
-  const [govtIdFrontPreview, setGovtIdFrontPreview] = useState<string | null>(null);
-  const [govtIdBackPreview, setGovtIdBackPreview] = useState<string | null>(null);
-  const [alternateIdPreview, setAlternateIdPreview] = useState<string | null>(null);
-  const [idFrontError, setIdFrontError] = useState<string | null>(null);
-  const [idBackError, setIdBackError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!govtIdFrontFile) {
-      setGovtIdFrontPreview(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(govtIdFrontFile);
-    setGovtIdFrontPreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [govtIdFrontFile]);
-
-  useEffect(() => {
-    if (!govtIdBackFile) {
-      setGovtIdBackPreview(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(govtIdBackFile);
-    setGovtIdBackPreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [govtIdBackFile]);
-
-  useEffect(() => {
-    if (!alternateIdFile) {
-      setAlternateIdPreview(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(alternateIdFile);
-    setAlternateIdPreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [alternateIdFile]);
-
-  // Validate token + fetch hostel info
-  useEffect(() => {
-    if (!token || !hostelId) {
-      setHostelError("Invalid invite link. Please scan the QR code or click your invite link again.");
-      setHostelLoading(false);
-      return;
-    }
-
-    fetch(`/api/join/${encodeURIComponent(token)}`)
-      .then((r) => r.json())
-      .then((json: { hostel?: HostelInfo; error?: string }) => {
-        if (json.hostel) {
-          setHostel(json.hostel);
-        } else {
-          setHostelError(json.error ?? "Property not found.");
-        }
-      })
-      .catch(() => setHostelError("Could not verify invite link. Check your connection."))
-      .finally(() => setHostelLoading(false));
-  }, [token, hostelId]);
+  const [phoneBusy, setPhoneBusy] = useState<"send" | "verify" | null>(null);
+  const [documents, setDocuments] = useState<Documents>({});
+  const [documentErrors, setDocumentErrors] = useState<Partial<Record<DocumentType, string>>>({});
+  const [preparing, setPreparing] = useState<DocumentType | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [redirectTo, setRedirectTo] = useState("");
+  const [failedUploads, setFailedUploads] = useState<DocumentType[]>([]);
 
   const {
-    register,
-    handleSubmit,
-    setValue,
-    watch,
+    control, register, handleSubmit, trigger, watch, setValue, clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<TenantRegisterForm>({
     resolver: zodResolver(tenantRegisterSchema),
+    // Clearing an error on blur can move Continue out from under a tap.
+    mode: "onChange",
+    delayError: 350,
     defaultValues: {
-      consentGiven: false,
-      occupationType: "student",
-      gender: "male",
+      fullName: "", phone: "", occupationType: "student", gender: "rather_not_say",
+      institutionName: "", govtIdNumber: "", email: "", password: "", confirmPassword: "", consentGiven: false,
     },
   });
 
-  const selectedGovtIdType = watch("govtIdType") || "";
-  const govtIdNumberLabel = selectedGovtIdType ? `${selectedGovtIdType} number` : "Government ID number";
-  const govtIdNumberPlaceholder = selectedGovtIdType
-    ? `Enter your ${selectedGovtIdType} number`
-    : "Enter your ID number";
-  const govtFrontLabel = selectedGovtIdType ? `${selectedGovtIdType} front photo` : "ID front photo";
-  const govtBackLabel = selectedGovtIdType ? `${selectedGovtIdType} back photo` : "ID back photo";
-  const alternateGovtLabel = selectedGovtIdType
-    ? `Alternate ${selectedGovtIdType} photo`
-    : "Alternate ID photo";
+  const phone = watch("phone");
+  const phoneVerified = Boolean(phone) && verifiedPhone === phone;
+  const emailVerification = useEmailVerification(watch("email"));
+  const busy = Boolean(phoneBusy || emailVerification.busy || preparing || isSubmitting || uploading);
+  const idType = watch("govtIdType");
+  const documentLabels: Record<DocumentType, string> = {
+    govt_id_front: `${idType || "ID"} front`,
+    govt_id_back: `${idType || "ID"} back`,
+    alternate_id: "Alternate ID (optional)",
+  };
 
-  useEffect(() => {
-    const sub = watch((v) => setPasswordValue(v.password ?? ""));
-    return () => sub.unsubscribe();
-  }, [watch]);
+  function changeStep(next: number, message = "") {
+    setNotice(message);
+    setStep(next);
+    requestAnimationFrame(() => {
+      progress.current?.focus({ preventScroll: true });
+      progress.current?.scrollIntoView({ block: "nearest" });
+    });
+  }
 
-  async function handleSendOtp() {
-    const phoneValue = normalizePhoneNumber(watch("phone") ?? "");
-    if (!/^\d{10}$/.test(phoneValue)) {
-      toast.error("Enter a valid 10-digit phone number before requesting OTP.");
-      return;
-    }
-
-    setSendingOtp(true);
+  async function sendOtp(retry = false) {
+    if (busy || !/^\d{10}$/.test(phone)) return;
+    setPhoneBusy("send");
+    const reqId = retry && otpRequest?.phone === phone ? otpRequest.reqId : undefined;
     try {
-      const response = await fetch("/api/tenant/phone-otp/request", {
+      const response = await fetch(`/api/tenant/phone-otp/${reqId ? "retry" : "request"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phoneValue }),
+        body: JSON.stringify(reqId ? { reqId, retryChannel: "12" } : { phone }),
       });
-      const json = await response.json();
-
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not send OTP.");
+      const result = await response.json();
+      if (!response.ok || result.success === false) {
+        toast.error(result.error ?? "Could not send OTP.");
         return;
       }
-
-      setOtpSent(true);
-      if (json.reqId) setReqId(json.reqId);
+      setOtpRequest({ phone, reqId: result.reqId ?? reqId });
       setOtpCode("");
-      setPhoneVerified(false);
       setOtpDialogOpen(true);
-      toast.success(json.message ?? "OTP sent to your WhatsApp number.");
-      if (json.devOtpHint) {
-        toast.success(`DEV OTP: ${json.devOtpHint}`);
-      }
+      setNotice("");
+      toast.success(result.devOtpHint ? `DEV OTP: ${result.devOtpHint}` : "Code sent to your WhatsApp number.");
     } catch {
-      toast.error("Network error while sending OTP.");
+      toast.error("Could not send the code. Check your connection and try again.");
     } finally {
-      setSendingOtp(false);
+      setPhoneBusy(null);
     }
   }
 
-  async function handleRetryOtp() {
-    if (!reqId) {
-      return handleSendOtp();
-    }
-    setSendingOtp(true);
-    try {
-      const response = await fetch("/api/tenant/phone-otp/retry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reqId, retryChannel: "12" }),
-      });
-      const json = await response.json();
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not retry OTP.");
-        return;
-      }
-      toast.success("OTP resent via WhatsApp successfully.");
-    } catch {
-      toast.error("Network error while retrying OTP.");
-    } finally {
-      setSendingOtp(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    const phoneValue = normalizePhoneNumber(watch("phone") ?? "");
-    if (!/^\d{10}$/.test(phoneValue)) {
-      toast.error("Enter a valid 10-digit phone number first.");
-      return;
-    }
-    if (!/^\d{6}$/.test(otpCode)) {
-      toast.error("Enter the 6-digit OTP code.");
-      return;
-    }
-
-    setVerifyingOtp(true);
+  async function verifyOtp() {
+    if (busy || otpRequest?.phone !== phone || !/^\d{6}$/.test(otpCode)) return;
+    setPhoneBusy("verify");
     try {
       const response = await fetch("/api/tenant/phone-otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phoneValue, otpCode, reqId }),
+        body: JSON.stringify({ phone, otpCode, reqId: otpRequest.reqId }),
       });
-      const json = await response.json();
-
-      if (!response.ok) {
-        toast.error(json.error ?? "OTP verification failed.");
+      const result = await response.json();
+      if (!response.ok || result.verified === false) {
+        toast.error(result.error ?? "Phone verification failed.");
         return;
       }
-
-      setPhoneVerified(true);
-      setOtpCode("");
+      setVerifiedPhone(phone);
+      setOtpRequest(null);
       setOtpDialogOpen(false);
-      toast.success("Phone number verified successfully.");
+      setOtpCode("");
+      setNotice("");
+      toast.success("Phone number verified.");
     } catch {
-      toast.error("Network error while verifying OTP.");
+      toast.error("Could not verify the code. Check your connection and try again.");
     } finally {
-      setVerifyingOtp(false);
+      setPhoneBusy(null);
     }
   }
 
-  // ── Email OTP verification (before submit) ────────────────────────────────
+  async function selectDocument(type: DocumentType, file?: File) {
+    if (busy) return;
+    setDocumentErrors((prev) => ({ ...prev, [type]: undefined }));
+    setDocuments((prev) => ({ ...prev, [type]: undefined }));
+    if (!file) return;
 
-  async function handleSendEmailOtp() {
-    const emailValue = watch("email") ?? "";
-    if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
-      toast.error("Enter a valid email address before requesting OTP.");
-      return;
-    }
-
-    setSendingEmailOtp(true);
+    // Validate and prepare the image before creating the account, not after redirect.
+    setPreparing(type);
     try {
-      const response = await fetch("/api/auth/email-otp/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailValue }),
-      });
-      const json = await response.json();
+      const image = await processImageForUpload(file, type);
+      if (image.size > 2 * 1024 * 1024) throw new Error("Image too large");
+      setDocuments((prev) => ({ ...prev, [type]: image }));
+    } catch {
+      setDocumentErrors((prev) => ({
+        ...prev, [type]: "Couldn’t prepare this image. Choose a smaller JPG or PNG.",
+      }));
+    } finally {
+      setPreparing(null);
+    }
+  }
 
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not send email OTP.");
+  async function continueRegistration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setNotice("");
+    if (step === 0) {
+      const valid = await trigger(["fullName", "phone", "occupationType", "gender", "institutionName"], { shouldFocus: true });
+      if (!valid) return;
+      if (!phoneVerified) {
+        setNotice("Verify your WhatsApp number before continuing.");
         return;
       }
-
-      setEmailOtpSent(true);
-      setEmailOtpCode("");
-      setEmailOtpDialogOpen(true);
-      toast.success(json.message ?? "OTP sent to your email.");
-      if (json.devOtpHint) {
-        toast.success(`DEV OTP: ${json.devOtpHint}`);
-      }
-    } catch {
-      toast.error("Network error while sending email OTP.");
-    } finally {
-      setSendingEmailOtp(false);
-    }
-  }
-
-  async function handleVerifyEmailOtp() {
-    const emailValue = watch("email") ?? "";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
-      toast.error("Enter a valid email address first.");
-      return;
-    }
-
-    // Validate email OTP code - must be exactly 6 digits
-    const cleanedEmailOtpCode = (emailOtpCode ?? "").trim().replace(/\D/g, "");
-    if (cleanedEmailOtpCode.length !== 6) {
-      toast.error("Enter the 6-digit email OTP code (received in your email).");
-      return;
-    }
-
-    setVerifyingEmailOtp(true);
-    try {
-      const response = await fetch("/api/auth/email-otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: emailValue,
-          otpCode: cleanedEmailOtpCode,
-        }),
-      });
-      const json = await response.json();
-
-      if (!response.ok) {
-        toast.error(json.error ?? "Email OTP verification failed.");
-        return;
-      }
-
-      setEmailVerified(true);
-      setEmailOtpCode("");
-      setEmailOtpDialogOpen(false);
-      toast.success("Email verified successfully.");
-    } catch {
-      toast.error("Network error while verifying email OTP.");
-    } finally {
-      setVerifyingEmailOtp(false);
-    }
-  }
-
-  async function handleResendEmailOtp() {
-    const emailValue = watch("email") ?? "";
-    if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
-      toast.error("Enter a valid email address first.");
-      return;
-    }
-
-    setSendingEmailOtp(true);
-    try {
-      const response = await fetch("/api/auth/email-otp/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailValue }),
-      });
-      const json = await response.json();
-
-      if (!response.ok) {
-        toast.error(json.error ?? "Could not resend email OTP.");
-        return;
-      }
-
-      setEmailOtpSent(true);
-      setEmailOtpCode("");
-      toast.success(json.message ?? "OTP resent to your email.");
-    } catch {
-      toast.error("Network error while resending email OTP.");
-    } finally {
-      setSendingEmailOtp(false);
-    }
-  }
-
-  const [registeringTenant, setRegisteringTenant] = useState(false);
-
-  async function uploadSignupDocument(docType: Exclude<UploadDocType, "profile_photo">, file: File) {
-    const processed = await processImageForUpload(file, docType);
-    const formData = new FormData();
-    formData.append("docType", docType);
-    formData.append("file", processed);
-
-    const response = await fetch("/api/tenant/profile/upload", {
-      method: "POST",
-      body: formData,
-    });
-    const json = await response.json();
-
-    if (!response.ok) {
-      throw new Error(json.error ?? "Could not upload document.");
-    }
-  }
-
-  async function onSubmit(data: TenantRegisterForm) {
-    if (!phoneVerified) {
-      toast.error("Verify your phone number before creating the tenant account.");
-      return;
-    }
-
-    if (!emailVerified) {
-      toast.error("Verify your email address before creating the tenant account.");
-      return;
-    }
-
-    let hasError = false;
-
-    if (!govtIdFrontFile) {
-      setIdFrontError("ID front photo is required.");
-      hasError = true;
     } else {
-      setIdFrontError(null);
+      const valid = await trigger(["govtIdType", "govtIdNumber"], { shouldFocus: true });
+      if (!documents.govt_id_front || !documents.govt_id_back) {
+        setDocumentErrors((prev) => ({
+          ...prev,
+          govt_id_front: documents.govt_id_front ? undefined : prev.govt_id_front || "Add the front photo.",
+          govt_id_back: documents.govt_id_back ? undefined : prev.govt_id_back || "Add the back photo.",
+        }));
+        return;
+      }
+      if (!valid) return;
     }
+    changeStep(step + 1);
+  }
 
-    if (!govtIdBackFile) {
-      setIdBackError("ID back photo is required.");
-      hasError = true;
-    } else {
-      setIdBackError(null);
+  // After registration the session is live. Retry only missing uploads, never registration.
+  async function uploadDocuments(types: DocumentType[], destination: string) {
+    setUploading(true);
+    const results = await Promise.allSettled(types.map(async (type) => {
+      const body = new FormData();
+      body.append("docType", type);
+      body.append("file", documents[type]!);
+      const response = await fetch("/api/tenant/profile/upload", { method: "POST", body });
+      if (!response.ok) throw new Error("Upload failed");
+    }));
+    const failed = types.filter((_, index) => results[index].status === "rejected");
+    setFailedUploads(failed);
+    setUploading(false);
+    if (!failed.length) {
+      toast.success("Your tenant account is ready.");
+      router.replace(destination);
     }
+  }
 
-    if (hasError) {
-      toast.error("Please upload your ID front and back photos to continue.");
+  async function createAccount(data: TenantRegisterForm) {
+    if (!phoneVerified || data.phone !== verifiedPhone) {
+      changeStep(0, "Verify your WhatsApp number before continuing.");
       return;
     }
-
-    setRegisteringTenant(true);
+    if (!documents.govt_id_front || !documents.govt_id_back) {
+      changeStep(1, "Add both sides of your ID to continue.");
+      return;
+    }
+    if (!emailVerification.verified) {
+      setNotice(VERIFY_EMAIL_NOTICE);
+      return;
+    }
+    setNotice("");
     try {
       const response = await fetch("/api/tenant/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token,
-          hostelId,
+          hostelId: hostel.id,
           fullName: data.fullName,
           email: data.email,
           phone: data.phone,
@@ -532,636 +385,266 @@ function TenantRegisterPageContent() {
           occupationType: data.occupationType,
           institutionName: data.institutionName,
           gender: data.gender,
-          govtIdType: data.govtIdType || (data.aadharNumber ? "Aadhaar" : ""),
-          govtIdNumber: data.govtIdNumber || data.aadharNumber || "",
-          aadharNumber: data.aadharNumber ? normalizeAadhaarNumber(data.aadharNumber) : "",
+          govtIdType: data.govtIdType,
+          govtIdNumber: data.govtIdNumber,
+          aadharNumber: data.govtIdType === "Aadhaar" ? normalizeAadhaarNumber(data.govtIdNumber) : "",
           consentGiven: data.consentGiven,
         }),
       });
-      const json = await response.json();
-
+      const result = await response.json();
       if (!response.ok) {
-        toast.error(json.error ?? "Failed to create tenant account.");
+        if (result.accountCreated) {
+          const destination = result.redirectTo ?? "/login?redirectTo=/tenant/profile";
+          setRedirectTo(destination);
+          toast.message("Account created. Sign in to finish uploading your ID photos.");
+          router.replace(destination);
+          return;
+        }
+        const message = result.error ?? "Could not create your account. Please try again.";
+        if (/verify your email/i.test(message)) {
+          emailVerification.reset();
+          setNotice(VERIFY_EMAIL_NOTICE);
+        } else if (/mobile number|phone number/i.test(message)) changeStep(0, message);
+        else if (/aadhaar|government id/i.test(message)) changeStep(1, message);
+        else setNotice(message);
         return;
       }
-
-      // Upload documents in background (don't wait for completion)
-      // This keeps the redirect instant while uploads continue in parallel
-      const documentUploads = [
-        uploadSignupDocument("govt_id_front", govtIdFrontFile!),
-        uploadSignupDocument("govt_id_back", govtIdBackFile!),
-      ];
-
-      if (alternateIdFile) {
-        documentUploads.push(uploadSignupDocument("alternate_id", alternateIdFile));
-      }
-
-      Promise.all(documentUploads).catch((err) => {
-        // Log silently; the account was already created successfully
-        console.error("Background document upload failed:", err);
-      });
-
-      toast.success(json.message ?? "Account created successfully. Uploading documents…");
-      router.replace(json.redirectTo ?? "/tenant/dashboard");
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Your account was created but one of the document uploads failed.",
-      );
-    } finally {
-      setRegisteringTenant(false);
+      const destination = result.redirectTo ?? "/tenant/dashboard";
+      setRedirectTo(destination);
+      await uploadDocuments(DOCUMENT_TYPES.filter((type) => documents[type]), destination);
+    } catch {
+      setNotice("Couldn’t confirm registration. Check your connection or try signing in.");
     }
   }
 
-  // ── Loading state ──────────────────────────────────────────────────────────
-  if (hostelLoading) {
+  if (redirectTo) {
     return (
-      <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
-        <div className="absolute right-4 top-4">
-          <ThemeToggle />
+      <div className="account-form">
+        <div className="account-heading">
+          <h1>Account created</h1>
+          {uploading || !failedUploads.length ? (
+            <p role="status" className="flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" />
+              {uploading ? "Uploading your ID photos…" : "Redirecting…"}
+            </p>
+          ) : (
+            <p role="alert">We couldn’t upload: {failedUploads.map((type) => documentLabels[type]).join(", ")}.</p>
+          )}
         </div>
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="mt-3 text-sm text-muted-foreground">Verifying invite…</p>
+        {!uploading && failedUploads.length > 0 && (
+          <>
+            <Button className="account-submit" onClick={() => uploadDocuments(failedUploads, redirectTo)}>Retry upload</Button>
+            <Button variant="outline" onClick={() => router.replace("/tenant/profile")}>Finish in my profile</Button>
+          </>
+        )}
       </div>
     );
   }
 
-  // ── Error state ────────────────────────────────────────────────────────────
-  if (hostelError || !hostel) {
-    return (
-      <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background text-foreground px-4">
-        <div className="absolute right-4 top-4">
-          <ThemeToggle />
-        </div>
-        <div className="w-full max-w-sm space-y-4 text-center">
-          <div className="flex size-11 mx-auto items-center justify-center rounded-2xl bg-destructive/20 text-destructive">
-            <XCircle className="size-5" />
+  function validation(name: keyof TenantRegisterForm) {
+    return { "aria-invalid": Boolean(errors[name]), "aria-describedby": errors[name] ? `${name}-error` : undefined };
+  }
+
+  function fieldError(name: keyof TenantRegisterForm) {
+    return errors[name] && <p className="field-error" role="alert" id={`${name}-error`}>{errors[name]?.message}</p>;
+  }
+
+  const address = [hostel.address, hostel.city, hostel.state].filter(Boolean).join(", ");
+
+  return (
+    <>
+      <div className="account-heading">
+        <h1>Create tenant account</h1>
+        <div className="tenant-invite-property">
+          <MapPin aria-hidden="true" />
+          <div>
+            <strong>{hostel.name}</strong>
+            <span>{[PROPERTY_TYPE_LABELS[hostel.property_type] ?? hostel.property_type, address].filter(Boolean).join(" · ")}</span>
           </div>
-          <h2 className="text-xl font-bold text-foreground">Invalid Invite Link</h2>
-          <p className="text-sm text-muted-foreground">{hostelError}</p>
-          <Button asChild variant="outline" className="rounded-xl">
-            <Link href="/join">Try entering your property code</Link>
+        </div>
+      </div>
+
+      <form className="account-form tenant-signup" noValidate
+        onSubmit={step < 2 ? continueRegistration : handleSubmit(createAccount, (issues) => {
+          if (issues.fullName || issues.phone || issues.gender || issues.occupationType || issues.institutionName) changeStep(0);
+          else if (issues.govtIdType || issues.govtIdNumber) changeStep(1);
+        })}>
+        <ol ref={progress} tabIndex={-1} aria-label={`Step ${step + 1} of 3: ${STEPS[step]}`} className="tenant-signup-steps">
+          {STEPS.map((label, index) => (
+            <li key={label} data-complete={index < step} aria-current={index === step ? "step" : undefined}>
+              <span>{index < step ? <Check aria-label="Completed" /> : index + 1}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+
+        {step === 0 && (
+          <>
+            <div className="account-field">
+              <Label htmlFor="fullName">Full name</Label>
+              <Input id="fullName" autoComplete="name" maxLength={100} placeholder="As shown on your ID"
+                {...register("fullName")} {...validation("fullName")} />
+              {fieldError("fullName")}
+            </div>
+            <div className="account-field">
+              <Label htmlFor="phone">WhatsApp number</Label>
+              <div className="account-verify-row">
+                <div className="relative min-w-0">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">+91</span>
+                  <Controller name="phone" control={control} render={({ field }) => (
+                    <Input {...field} id="phone" type="tel" inputMode="numeric" autoComplete="tel-national"
+                      className="pl-12" readOnly={Boolean(phoneBusy)} placeholder="10-digit number"
+                      {...validation("phone")}
+                      onChange={(event) => {
+                        field.onChange(normalizeIndianPhoneDigits(event.target.value));
+                        setOtpRequest(null);
+                        setOtpCode("");
+                        setNotice("");
+                      }} />
+                  )} />
+                </div>
+                {phoneVerified ? <VerifiedBadge label="Verified" /> : (
+                  <Button variant="outline" type="button" disabled={busy || !/^\d{10}$/.test(phone)}
+                    onClick={() => otpRequest?.phone === phone ? setOtpDialogOpen(true) : void sendOtp()}>
+                    {phoneBusy === "send" ? <Loader2 className="animate-spin" /> : null}
+                    {otpRequest?.phone === phone ? "Enter code" : "Verify"}
+                  </Button>
+                )}
+              </div>
+              {fieldError("phone")}
+            </div>
+            <div className="tenant-signup-pair">
+              <div className="account-field">
+                <Label htmlFor="occupationType">Occupation</Label>
+                <select id="occupationType" {...register("occupationType")} {...validation("occupationType")}>
+                  {Object.entries(OCCUPATIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {fieldError("occupationType")}
+              </div>
+              <div className="account-field">
+                <Label htmlFor="gender">Gender</Label>
+                <select id="gender" {...register("gender")} {...validation("gender")}>
+                  {Object.entries(GENDERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {fieldError("gender")}
+              </div>
+            </div>
+            <div className="account-field">
+              <Label htmlFor="institutionName">Institution or company</Label>
+              <Input id="institutionName" autoComplete="organization" maxLength={120} placeholder="College, company or organisation"
+                {...register("institutionName")} {...validation("institutionName")} />
+              {fieldError("institutionName")}
+            </div>
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <div className="account-field">
+              <Label htmlFor="govtIdType">Government ID type</Label>
+              <select id="govtIdType" {...validation("govtIdType")} {...register("govtIdType", {
+                onChange: () => {
+                  if (idType) setValue("govtIdNumber", "");
+                  clearErrors("govtIdNumber");
+                  setNotice("");
+                },
+              })}>
+                <option value="">Select ID type</option>
+                {ID_TYPES.map((type) => <option key={type}>{type}</option>)}
+              </select>
+              {fieldError("govtIdType")}
+            </div>
+            <div className="account-field">
+              <Label htmlFor="govtIdNumber">
+                {idType || "Government ID"} number <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Input id="govtIdNumber" autoComplete="off" maxLength={80}
+                inputMode={idType === "Aadhaar" ? "numeric" : "text"}
+                placeholder={`Enter your ${idType || "ID"} number`}
+                {...register("govtIdNumber", { onChange: () => setNotice("") })} {...validation("govtIdNumber")} />
+              {fieldError("govtIdNumber")}
+            </div>
+            <fieldset className="tenant-signup-photos" disabled={busy}>
+              <legend>Choose clear photos of both sides of your ID.</legend>
+              <div className="grid grid-cols-2 gap-3">
+                {DOCUMENT_TYPES.map((type) => (
+                  <DocumentField key={type} type={type} label={documentLabels[type]} file={documents[type]}
+                    error={documentErrors[type]} onChange={(file) => void selectDocument(type, file)} />
+                ))}
+              </div>
+              {preparing && <p className="mt-2 text-xs text-muted-foreground" role="status">Preparing {documentLabels[preparing]}…</p>}
+            </fieldset>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <div className="account-field">
+              <Label htmlFor="email">Email address</Label>
+              <div className="account-verify-row">
+                <Input id="email" type="email" autoComplete="email" readOnly={emailVerification.busy || isSubmitting}
+                  placeholder="you@example.com" {...register("email", { onChange: () => setNotice("") })} {...validation("email")} />
+                {emailVerification.control}
+              </div>
+              {fieldError("email")}
+            </div>
+            <div className="account-field">
+              <Label htmlFor="password">Password</Label>
+              <PasswordField id="password" autoComplete="new-password" placeholder="Create a password"
+                {...register("password")} {...validation("password")} />
+              <RegistrationPasswordRules password={watch("password")} />
+              {fieldError("password")}
+            </div>
+            <div className="account-field">
+              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <PasswordField id="confirmPassword" autoComplete="new-password" placeholder="Repeat your password"
+                {...register("confirmPassword")} {...validation("confirmPassword")} />
+              {fieldError("confirmPassword")}
+            </div>
+            <div className="account-field">
+              <div className="account-consent">
+                <input id="consentGiven" type="checkbox"
+                  {...register("consentGiven")} {...validation("consentGiven")} />
+                <div>
+                  <label htmlFor="consentGiven">I agree to NestDesk’s </label>
+                  <TenantConsentLink /> <label htmlFor="consentGiven">and consent to {hostel.name} and NestDesk using my personal data for rental management.</label>
+                </div>
+              </div>
+              {fieldError("consentGiven")}
+            </div>
+          </>
+        )}
+
+        {notice && !(notice === VERIFY_EMAIL_NOTICE && emailVerification.verified) && <AlertBanner variant="error" className="mb-0">{notice}</AlertBanner>}
+        <div className="mt-1 flex items-stretch gap-3">
+          {step > 0 && (
+            <Button type="button" variant="outline" className="h-auto" disabled={busy} onClick={() => changeStep(step - 1)}>
+              <ArrowLeft aria-hidden="true" /> Back
+            </Button>
+          )}
+          <Button type="submit" className="account-submit !mt-0 min-w-0 flex-1" disabled={busy}>
+            {isSubmitting ? <><Loader2 className="animate-spin" /> Creating account…</> : step === 2
+              ? "Create account" : <>Continue <ArrowRight aria-hidden="true" /></>}
           </Button>
         </div>
-      </div>
-    );
-  }
-
-  // ── Register form ──────────────────────────────────────────────────────────
-  return (
-    <div className="join-layout relative flex min-h-dvh flex-col text-foreground">
-      <Navbar
-        left={<NavbarLogo />}
-        right={
-          <>
-            <ThemeToggle />
-            <Button asChild variant="ghost" size="sm" className="hidden rounded-xl sm:inline-flex">
-              <Link href="/login">Sign in</Link>
-            </Button>
-          </>
-        }
-      />
-
-      <div className="registration-shell">
-        <Card className="registration-card">
-          <CardHeader className="space-y-4 pb-4 pt-8">
-            <div className="flex justify-center">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-primary shadow-soft">
-                <Home className="size-5 text-primary-foreground" />
-              </div>
-            </div>
-            <div className="text-center">
-              <CardTitle className="text-2xl font-bold text-foreground">Create Tenant Account</CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Register to live at this property
-              </CardDescription>
-            </div>
-          </CardHeader>
-
-          <CardContent className="px-6 pb-8">
-            <form onSubmit={handleSubmit(onSubmit)} className="registration-form">
-              {/* Property banner */}
-              <PropertyBanner hostel={hostel} />
-
-              <fieldset>
-                <legend>Personal details</legend>
-                {/* Full name */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="fullName" className="text-foreground/80">
-                    Full name
-                  </Label>
-                  <Input
-                    id="fullName"
-                    aria-invalid={!!errors.fullName}
-                    aria-describedby={errors.fullName ? "fullName-error" : undefined}
-                    type="text"
-                    placeholder="Your full name"
-                    autoComplete="name"
-                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                    {...register("fullName")}
-                  />
-                  {errors.fullName && (
-                    <p className="field-error" role="alert" id="fullName-error">
-                      {errors.fullName.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Phone */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="phone" className="text-foreground/80">
-                    Phone number
-                  </Label>
-                  <div className="flex overflow-hidden rounded-xl border border-border bg-popover/80 text-foreground focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
-                    <span className="flex items-center px-3 text-sm text-muted-foreground">+91</span>
-                    <Input
-                      id="phone"
-                      aria-invalid={!!errors.phone}
-                      aria-describedby={errors.phone ? "phone-error" : undefined}
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder="1234567890"
-                      autoComplete="tel-national"
-                      maxLength={10}
-                      disabled={phoneVerified}
-                      className="min-w-0 flex-1 rounded-none border-none bg-transparent px-2 text-foreground placeholder:text-muted-foreground focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-80"
-                      {...register("phone", {
-                        onChange: (event) => {
-                          const value = normalizePhoneNumber(event.target.value);
-                          event.target.value = value;
-                          setValue("phone", value, { shouldValidate: true });
-                        },
-                      })}
-                    />
-                  </div>
-                  {errors.phone && (
-                    <p className="field-error" role="alert" id="phone-error">
-                      {errors.phone.message}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {phoneVerified ? (
-                      <VerifiedBadge label="Phone verified" />
-                    ) : (
-                      <>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={handleSendOtp}
-                          disabled={
-                            sendingOtp ||
-                            !watch("phone") ||
-                            !/^\d{10}$/.test(normalizePhoneNumber(watch("phone") ?? ""))
-                          }
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <InfoIcon color="orange" />
-                            Verify phone number
-                          </span>
-                        </Button>
-                        <span className="text-xs text-muted-foreground">
-                          Use the OTP dialog to send and verify your code.
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Occupation */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="occupationType" className="text-foreground/80">
-                    Occupation type
-                  </Label>
-                  <select
-                    id="occupationType"
-                    aria-invalid={!!errors.occupationType}
-                    aria-describedby={errors.occupationType ? "occupationType-error" : undefined}
-                    className="block h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    {...register("occupationType")}
-                  >
-                    {Object.entries(OCCUPATION_LABELS).map(([value, label]) => (
-                      <option key={value} value={value} className="text-black">
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.occupationType && (
-                    <p className="field-error" role="alert" id="occupationType-error">
-                      {errors.occupationType.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Institution */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="institutionName" className="text-foreground/80">
-                    Institution name
-                  </Label>
-                  <Input
-                    id="institutionName"
-                    aria-invalid={!!errors.institutionName}
-                    aria-describedby={errors.institutionName ? "institutionName-error" : undefined}
-                    type="text"
-                    placeholder="College / company / organization"
-                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                    {...register("institutionName")}
-                  />
-                  {errors.institutionName && (
-                    <p className="field-error" role="alert" id="institutionName-error">
-                      {errors.institutionName.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Gender */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="gender" className="text-foreground/80">
-                    Gender
-                  </Label>
-                  <select
-                    id="gender"
-                    aria-invalid={!!errors.gender}
-                    aria-describedby={errors.gender ? "gender-error" : undefined}
-                    className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    {...register("gender")}
-                  >
-                    {Object.entries(GENDER_LABELS).map(([value, label]) => (
-                      <option key={value} value={value} className="text-black">
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.gender && (
-                    <p className="field-error" role="alert" id="gender-error">
-                      {errors.gender.message}
-                    </p>
-                  )}
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Government ID</legend>
-                {/* Government ID */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="govtIdType" className="text-foreground/80">
-                    Government ID type{" "}
-                  </Label>
-                  <select
-                    id="govtIdType"
-                    aria-invalid={!!errors.govtIdType}
-                    aria-describedby={errors.govtIdType ? "govtIdType-error" : undefined}
-                    className="h-10 w-full rounded-xl border border-border bg-popover/80 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    {...register("govtIdType")}
-                  >
-                    <option value="">Select ID type</option>
-                    {GOVT_ID_OPTIONS.map((option) => (
-                      <option key={option} value={option} className="text-black">
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.govtIdType && (
-                    <p className="field-error" role="alert" id="govtIdType-error">
-                      {errors.govtIdType.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="govtIdNumber" className="text-foreground/80">
-                    {govtIdNumberLabel}{" "}
-                    <span className="text-muted-foreground font-normal">(optional)</span>
-                  </Label>
-                  <Input
-                    id="govtIdNumber"
-                    aria-invalid={!!errors.govtIdNumber}
-                    aria-describedby={errors.govtIdNumber ? "govtIdNumber-error" : undefined}
-                    type="text"
-                    placeholder={govtIdNumberPlaceholder}
-                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                    {...register("govtIdNumber", {
-                      onChange: (e) => {
-                        const value = e.target.value;
-                        setValue("govtIdNumber", value, { shouldValidate: true });
-                        if (watch("govtIdType") === "Aadhaar") {
-                          setValue("aadharNumber", normalizeAadhaarNumber(value), {
-                            shouldValidate: true,
-                          });
-                        }
-                      },
-                    })}
-                  />
-                  {errors.govtIdNumber && (
-                    <p className="field-error" role="alert" id="govtIdNumber-error">
-                      {errors.govtIdNumber.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-3 rounded-xl border border-border bg-popover/80 p-3">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Upload ID documents</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Front and back photos are required
-                    </p>
-                  </div>
-                  <DocumentUploadCard
-                    label={govtFrontLabel}
-                    required
-                    value={govtIdFrontFile}
-                    preview={govtIdFrontPreview}
-                    error={idFrontError}
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                      setGovtIdFrontFile(event.target.files?.[0] ?? null);
-                      setIdFrontError(null);
-                    }}
-                    onRemove={() => {
-                      setGovtIdFrontFile(null);
-                      setGovtIdFrontPreview(null);
-                      setIdFrontError(null);
-                    }}
-                  />
-                  <DocumentUploadCard
-                    label={govtBackLabel}
-                    required
-                    value={govtIdBackFile}
-                    preview={govtIdBackPreview}
-                    error={idBackError}
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                      setGovtIdBackFile(event.target.files?.[0] ?? null);
-                      setIdBackError(null);
-                    }}
-                    onRemove={() => {
-                      setGovtIdBackFile(null);
-                      setGovtIdBackPreview(null);
-                      setIdBackError(null);
-                    }}
-                  />
-                  <DocumentUploadCard
-                    label={alternateGovtLabel}
-                    value={alternateIdFile}
-                    preview={alternateIdPreview}
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                      setAlternateIdFile(event.target.files?.[0] ?? null);
-                    }}
-                    onRemove={() => {
-                      setAlternateIdFile(null);
-                      setAlternateIdPreview(null);
-                    }}
-                  />
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Account access</legend>
-                {/* Email */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="email" className="text-foreground/80">
-                    Email
-                  </Label>
-                  <Input
-                    id="email"
-                    aria-invalid={!!errors.email}
-                    aria-describedby={errors.email ? "email-error" : undefined}
-                    type="email"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    disabled={emailVerified}
-                    className="rounded-xl border-border bg-popover/80 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-80"
-                    {...register("email")}
-                  />
-                  {errors.email && (
-                    <p className="field-error" role="alert" id="email-error">
-                      {errors.email.message}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {emailVerified ? (
-                      <VerifiedBadge label="Email verified" />
-                    ) : (
-                      <>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={handleSendEmailOtp}
-                          disabled={
-                            sendingEmailOtp ||
-                            !watch("email") ||
-                            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(watch("email") ?? "")
-                          }
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <InfoIcon color="orange" />
-                            Verify email
-                          </span>
-                        </Button>
-                        <span className="text-xs text-muted-foreground">
-                          Use the OTP dialog to send and verify your code.
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Password */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="password" className="text-foreground/80">
-                    Password
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      aria-invalid={!!errors.password}
-                      aria-describedby={errors.password ? "password-error" : undefined}
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Min 8 chars, mixed case + number"
-                      autoComplete="new-password"
-                      className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                      {...register("password")}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((p) => !p)}
-                      className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  {errors.password ? (
-                    <p className="field-error" role="alert" id="password-error">
-                      {errors.password.message}
-                    </p>
-                  ) : (
-                    <PasswordStrength
-                      password={passwordValue}
-                      rules={STRENGTH_RULES}
-                      filledClassByScore={STRENGTH_COLORS}
-                      emptyClassName="bg-muted-foreground/20"
-                      validIconClassName="text-emerald-400"
-                      invalidIconClassName="text-muted-foreground/40"
-                    />
-                  )}
-                </div>
-
-                {/* Confirm password */}
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirmPassword" className="text-foreground/80">
-                    Confirm password
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="confirmPassword"
-                      aria-invalid={!!errors.confirmPassword}
-                      aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
-                      type={showConfirm ? "text" : "password"}
-                      placeholder="••••••••"
-                      autoComplete="new-password"
-                      className="rounded-xl border-border bg-popover/80 pr-10 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                      {...register("confirmPassword")}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirm((p) => !p)}
-                      className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
-                      aria-label={showConfirm ? "Hide" : "Show"}
-                    >
-                      {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  {errors.confirmPassword && (
-                    <p className="field-error" role="alert" id="confirmPassword-error">
-                      {errors.confirmPassword.message}
-                    </p>
-                  )}
-                </div>
-              </fieldset>
-              {/* Consent */}
-              <div className="flex items-start gap-3 rounded-xl border border-border bg-popover/80 p-3">
-                <input
-                  id="consentGiven"
-                  aria-invalid={!!errors.consentGiven}
-                  aria-describedby={errors.consentGiven ? "consentGiven-error" : undefined}
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
-                  {...register("consentGiven")}
-                />
-                <Label
-                  htmlFor="consentGiven"
-                  className="text-xs text-muted-foreground leading-relaxed cursor-pointer"
-                >
-                  I agree to NestDesk&apos;s <TenantConsentLink className="text-foreground/80" /> and
-                  consent to my personal data being used for rental management purposes by {hostel.name}{" "}
-                  and NestDesk.
-                </Label>
-              </div>
-              {errors.consentGiven && (
-                <p className="field-error" role="alert" id="consentGiven-error">
-                  {errors.consentGiven.message}
-                </p>
-              )}
-
-              {/* Validation Checklist */}
-              {(!phoneVerified || !emailVerified || !govtIdFrontFile || !govtIdBackFile) && (
-                <ValidationChecklist
-                  items={[
-                    {
-                      id: "phone",
-                      label: "Verify your phone number",
-                      completed: phoneVerified,
-                    },
-                    {
-                      id: "email",
-                      label: "Verify your email address",
-                      completed: emailVerified,
-                    },
-                    {
-                      id: "idFront",
-                      label: "Upload ID front photo",
-                      completed: !!govtIdFrontFile,
-                    },
-                    {
-                      id: "idBack",
-                      label: "Upload ID back photo",
-                      completed: !!govtIdBackFile,
-                    },
-                  ]}
-                />
-              )}
-
-              {/* Submit */}
-              <Button
-                type="submit"
-                disabled={
-                  isSubmitting ||
-                  registeringTenant ||
-                  !phoneVerified ||
-                  !emailVerified ||
-                  !govtIdFrontFile ||
-                  !govtIdBackFile
-                }
-                className="w-full rounded-xl font-semibold shadow-soft"
-              >
-                {isSubmitting || registeringTenant ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating account…
-                  </>
-                ) : (
-                  "Create Tenant Account"
-                )}
-              </Button>
-
-              <p className="text-center text-xs text-muted-foreground">
-                Already have an account?{" "}
-                <Link
-                  href={`/login?token=${token}&hostel=${hostelId}`}
-                  className="underline underline-offset-4 hover:text-foreground"
-                >
-                  Sign in
-                </Link>
-              </p>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
+      </form>
+      <p className="account-footer">
+        Already have an account?{" "}
+        <Link href={{ pathname: "/login", query: { token, hostel: hostel.id } }}>Sign in</Link>
+      </p>
       <OtpVerificationDialog
-        open={otpDialogOpen}
-        onOpenChange={(open) => {
-          setOtpDialogOpen(open);
-          if (!open) {
-            setOtpCode("");
-          }
-        }}
-        phone={normalizePhoneNumber(watch("phone") ?? "")}
+        open={otpDialogOpen && otpRequest?.phone === phone}
+        onOpenChange={(open) => { if (!phoneBusy) setOtpDialogOpen(open); }}
+        phone={phone}
         otpCode={otpCode}
         onOtpChange={setOtpCode}
-        onVerify={handleVerifyOtp}
-        onResend={handleRetryOtp}
-        sendingOtp={sendingOtp}
-        verifyingOtp={verifyingOtp}
-        otpSent={otpSent}
+        onVerify={verifyOtp}
+        onResend={() => sendOtp(true)}
+        sendingOtp={phoneBusy === "send"}
+        verifyingOtp={phoneBusy === "verify"}
+        otpSent={otpRequest?.phone === phone}
       />
-
-      <EmailOtpVerificationDialog
-        open={emailOtpDialogOpen}
-        onOpenChange={(open) => {
-          setEmailOtpDialogOpen(open);
-          if (!open) {
-            setEmailOtpCode("");
-          }
-        }}
-        email={watch("email") ?? ""}
-        otpCode={emailOtpCode}
-        onOtpChange={setEmailOtpCode}
-        onVerify={handleVerifyEmailOtp}
-        onResend={handleResendEmailOtp}
-        sendingOtp={sendingEmailOtp}
-        verifyingOtp={verifyingEmailOtp}
-        otpSent={emailOtpSent}
-      />
-    </div>
+      {emailVerification.dialog}
+    </>
   );
 }

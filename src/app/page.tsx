@@ -5,6 +5,8 @@ import { NavbarLogo } from "../components/layout/Navbar";
 import { Badge } from "../components/ui/badge";
 import { LandingNavbar } from "../components/layout/LandingNavbar";
 import { ProductPreview } from "../components/layout/ProductPreview";
+import { BusinessValueSection } from "../components/layout/BusinessValueSection";
+import { createOwnerPreview } from "../lib/owner-preview";
 import { Card, CardContent } from "../components/ui/card";
 import { Separator } from "../components/ui/separator";
 import { getAuthenticatedUser } from "../lib/supabase/server";
@@ -16,16 +18,10 @@ import {
   Building2,
   Zap,
   Users,
-  CreditCard,
-  Bell,
-  FileText,
-  BarChart3,
   Star,
   Globe,
-  ClipboardList,
   MessageSquare,
   BadgeCheck,
-  User,
   Check,
   MessageCircle,
   Megaphone,
@@ -39,55 +35,6 @@ import {
    DATA
 ───────────────────────────────────────────── */
 
-const features = [
-  {
-    icon: Users,
-    title: "Tenant Lifecycle Management",
-    description: "Onboard tenants, check profiles, approve stays, assign rooms and handle move-outs.",
-  },
-  {
-    icon: Building2,
-    title: "Property Setup & Occupancy",
-    description: "Set up floors, rooms and bed capacity. Check occupancy by property and floor.",
-  },
-  {
-    icon: CreditCard,
-    title: "Rent Payments & Billing Periods",
-    description: "Record and edit payments, track billing periods and status, and manage receipts.",
-  },
-  {
-    icon: Bell,
-    title: "Notices for Tenants",
-    description: "Create, publish or withdraw notices in separate owner and tenant views.",
-  },
-  {
-    icon: ClipboardList,
-    title: "Owner Operations Console",
-    description:
-      "Manage rooms, tenants, payments, notices, maintenance and your profile from one dashboard.",
-  },
-  {
-    icon: BarChart3,
-    title: "Expense Tracking",
-    description: "Categorize expenses, track their status and compare property spending.",
-  },
-  {
-    icon: FileText,
-    title: "Tenant KYC Documents",
-    description: "Review tenant photos and ID documents through secure, signed links.",
-  },
-  {
-    icon: MessageSquare,
-    title: "Maintenance Requests",
-    description: "Tenants report issues. Owners update status and comment, with a full request history.",
-  },
-  {
-    icon: User,
-    title: "Owner Profile & Account",
-    description: "Edit and validate contact details directly on your profile.",
-  },
-];
-
 const steps = [
   {
     step: "01",
@@ -96,8 +43,8 @@ const steps = [
   },
   {
     step: "02",
-    title: "Set up your property",
-    description: "Add floors and rooms, then set room capacity.",
+    title: "Invite tenants to your property",
+    description: "Tenants will be onboarded on your property.",
   },
   {
     step: "03",
@@ -215,7 +162,7 @@ const jsonLd = {
 ───────────────────────────────────────────── */
 
 export default async function LandingPage() {
-  const user = await getAuthenticatedUser();
+  const [user, preview] = await Promise.all([getAuthenticatedUser(), createOwnerPreview()]);
 
   return (
     <>
@@ -272,7 +219,7 @@ export default async function LandingPage() {
                 </p>
               </div>
             </div>
-            <ProductPreview />
+            <ProductPreview preview={preview} />
           </section>
           <div className="home-trust">
             <ul tabIndex={0} className="mx-auto flex max-w-7xl">
@@ -317,35 +264,7 @@ export default async function LandingPage() {
           <PromoVideoSection videoUrl={getWalkthroughUrl()} />
 
           {/* ── Features ───────────────────────────── */}
-          <section id="features" className="py-4 sm:py-4">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6">
-              <div className="mb-9 max-w-2xl">
-                <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                  Manage daily operations
-                </h2>
-                <p className="mt-4 text-lg text-muted-foreground">
-                  For PGs, coliving spaces, hostels and rentals.
-                </p>
-              </div>
-
-              <div className="feature-index grid sm:grid-cols-2 lg:grid-cols-3">
-                {features.map(({ icon: Icon, title, description }) => (
-                  <Card
-                    key={title}
-                    className="group rounded-none border-0 border-t bg-transparent shadow-none"
-                  >
-                    <CardContent className="p-8">
-                      <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <h3 className="mb-2 text-lg font-medium text-foreground">{title}</h3>
-                      <p className="leading-relaxed text-muted-foreground">{description}</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          </section>
+          <BusinessValueSection preview={preview} />
 
           {/* ── Testimonials ───────────────────────── */}
           <section className="testimonials">
@@ -395,7 +314,7 @@ export default async function LandingPage() {
           </section>
 
           {/* ── Pricing ────────────────────────────── */}
-          <PricingSection isLoggedIn={Boolean(user)} />
+          <PricingSection userId={user?.id} />
         </main>
         {/* ── Footer ─────────────────────────────── */}
         <footer className="border-t border-border bg-background">

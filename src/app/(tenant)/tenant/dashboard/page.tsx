@@ -1,150 +1,85 @@
-import { ValueInfo } from "../../../../components/ui/value-info";
-import { redirect } from "next/navigation";
-import { Suspense } from "react";
-import { getAuthenticatedUser } from "../../../../lib/supabase/server";
-import { createAdminClient } from "../../../../lib/supabase/admin";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
-  AlertCircle,
-  ArrowRight,
-  CalendarClock,
-  CheckCircle2,
-  Clock,
-  CreditCard,
-  Home,
-  Megaphone,
-  User,
-  Wrench,
+  CalendarDays, ChevronRight, CreditCard, DoorOpen, FileText, Megaphone,
+  Phone, ShieldCheck, UserCircle2, WalletCards, Wrench,
 } from "lucide-react";
-import { Button } from "../../../../components/ui/button";
-import { ProgressLine } from "../../../../components/layout/OverviewMetrics";
-import { formatDateInIndia } from "../../../../lib/date";
-import { calculateRent } from "../../../../lib/billing";
+import { BuildingMark } from "../../../../components/hostels/setup/BuildingMark";
+import { ProgressLine, ProgressRing, rupees } from "../../../../components/layout/OverviewMetrics";
+import { TenantUnavailable } from "../../../../components/layout/TenantShell";
+import { TenancyBadge } from "../../../../components/tenants/TenancyBadge";
+import { AlertBanner } from "../../../../components/ui/alert-banner";
+import { Card } from "../../../../components/ui/card";
+import { ValueInfo } from "../../../../components/ui/value-info";
+import { formatDateInIndia, toIndianDateString } from "../../../../lib/date";
+import { PROPERTY_TYPE_LABELS } from "../../../../lib/property-types";
+import { getStatusLabel } from "../../../../lib/status-theme";
+import { createAdminClient } from "../../../../lib/supabase/admin";
+import { getAuthenticatedUser } from "../../../../lib/supabase/server";
+import { maintenanceMonth, stayBalances, TENANT_REQUEST_LIMIT, type Stay } from "../../../../lib/tenant-stay";
 import { getTenantProfileCompletion } from "../../../../lib/tenant-profile-completion";
+import "./dashboard.css";
 
-function parseISODate(dateStr: string) {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function toISODate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function addDays(dateStr: string, days: number) {
-  const date = parseISODate(dateStr);
-  date.setDate(date.getDate() + days);
-  return toISODate(date);
-}
-
-function getMonthEndDate(dateStr: string) {
-  const [year, month] = dateStr.split("-").map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
-  return toISODate(new Date(year, month - 1, lastDay));
-}
-
-function formatDateLabel(dateStr: string | null) {
-  if (!dateStr) return "-";
-  return formatDateInIndia(dateStr, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function calculatePendingCoverage(monthlyRent: number, pendingFrom: string, pendingTo: string) {
-  let cursor = parseISODate(pendingFrom);
-  const end = parseISODate(pendingTo);
-  let total = 0;
-
-  while (cursor <= end) {
-    const periodStart = new Date(cursor);
-    const monthEnd = new Date(periodStart.getFullYear(), periodStart.getMonth() + 1, 0);
-    const periodEnd = monthEnd < end ? monthEnd : end;
-    const calc = calculateRent(monthlyRent, toISODate(periodStart), toISODate(periodEnd));
-    total += calc.payableAmount;
-    cursor = new Date(periodEnd);
-    cursor.setDate(cursor.getDate() + 1);
+function RentBalance({ stay, paidThrough, today, failed }: {
+  stay: Stay;
+  paidThrough: string | null;
+  today: string;
+  failed: boolean;
+}) {
+  const start = stay.rent_start_date ?? stay.join_date;
+  const movedOut = stay.status === "moved_out";
+  const amounts = failed ? null : stayBalances(stay, paidThrough, today);
+  if (!amounts) {
+    return (
+      <p className="mt-3 text-sm text-muted-foreground">
+        {failed ? "Payment history is unavailable. Open Payments to try again."
+          : movedOut ? "Final rent details are unavailable."
+          : "Your balance will appear once the rent and start date are confirmed."}
+      </p>
+    );
   }
 
-  return Math.round(total * 100) / 100;
-}
-
-const STATUS_CONFIG = {
-  pending: {
-    label: "Pending Approval",
-    variant: "secondary" as const,
-    icon: Clock,
-    color: "text-orange-500",
-    badgeClassName:
-      "border-orange-500/25 bg-orange-500/10 text-orange-900 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300",
-    summary: "Pending approval",
-    description: "Your registration is awaiting review from the property owner.",
-  },
-  active: {
-    label: "Active",
-    variant: "default" as const,
-    icon: CheckCircle2,
-    color: "text-emerald-500",
-    badgeClassName:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-    summary: "Active live status",
-    description: "Your tenant account is currently active and live.",
-  },
-  moved_out: {
-    label: "Moved Out",
-    variant: "outline" as const,
-    icon: Home,
-    color: "text-muted-foreground",
-    badgeClassName:
-      "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
-    summary: "Moved out",
-    description: "Your stay has been marked as moved out for this property.",
-  },
-  rejected: {
-    label: "Rejected",
-    variant: "destructive" as const,
-    icon: AlertCircle,
-    color: "text-destructive",
-    badgeClassName:
-      "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-    summary: "Registration not approved",
-    description: "Your account was not approved by the property owner.",
-  },
-};
-
-async function MaintenanceUsage({
-  result,
-  limit,
-}: {
-  result: PromiseLike<{ count: number | null; error: unknown }>;
-  limit: number;
-}) {
-  const { count, error } = await result;
-  return error ? (
-    "Maintenance usage unavailable"
-  ) : (
-    <>
-      Maintenance Requests used: {count ?? 0}/{limit}
-    </>
-  );
-}
-
-async function LatestNotice({
-  result,
-}: {
-  result: PromiseLike<{ data: { title: string; body: string } | null; error: unknown }>;
-}) {
-  const { data: notice, error } = await result;
-  if (error) return <p className="text-sm text-muted-foreground">Could not load the latest notice.</p>;
+  const { balance, period } = amounts;
   return (
-    <div className="mt-2 space-y-2">
-      <p className="text-xs text-muted-foreground">Latest notice</p>
-      <h3 className="font-medium">{notice?.title ?? "No published notice yet"}</h3>
-      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-        {notice?.body ?? "Your property owner’s latest notice will appear here once it is published."}
-      </p>
-    </div>
+    <dl className="rent-balances">
+      <div>
+        <dt>{movedOut ? "Final balance" : "Pending today"}</dt>
+        <dd>
+          <ValueInfo
+            className="received-value"
+            label="Pending rent"
+            detail="Unpaid rent up to today or your move-out date, prorated by the number of days in each month. Contact your property owner if a payment is missing."
+          >
+            {rupees(balance.pendingAmount)}
+          </ValueInfo>
+        </dd>
+        <dd>
+          {balance.pendingFrom
+            ? `${formatDateInIndia(balance.pendingFrom)} – ${formatDateInIndia(balance.pendingTo)}`
+            : paidThrough ? `Paid through ${formatDateInIndia(paidThrough)}`
+            : start && start > today ? `Starts ${formatDateInIndia(start)}` : "Nothing due"}
+        </dd>
+      </div>
+      {!movedOut && (
+        <div>
+          <dt>Through month-end</dt>
+          <dd>
+            <ValueInfo
+              className="received-value"
+              label="Billing period amount"
+              detail="The full unpaid amount through the end of this month. It already includes any rent pending today."
+            >
+              {rupees(period.pendingAmount)}
+            </ValueInfo>
+          </dd>
+          <dd>
+            {period.pendingFrom
+              ? `${formatDateInIndia(period.pendingFrom)} – ${formatDateInIndia(period.pendingTo)}`
+              : "Nothing due this month"}
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }
 
@@ -153,334 +88,225 @@ export default async function TenantDashboardPage() {
   if (!user) redirect("/login");
 
   const admin = createAdminClient();
-  const { data: tenant } = await admin
+  const { data: tenant, error } = await admin
     .from("tenants")
     .select(
-      "id, full_name, email, phone, status, join_date, rent_start_date, move_out_date, agreed_rent_amount, room_id, hostel_id, occupation_type, institution_name, aadhar_last4, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path, security_deposit, hostels(name, address, city, state, pincode, property_type), rooms(room_number, capacity)",
+      "id, full_name, email, phone, phone_verified, status, join_date, rent_start_date, move_out_date, agreed_rent_amount, hostel_id, occupation_type, institution_name, profile_photo_path, govt_id_front_path, govt_id_back_path, security_deposit, hostels(name, address, city, state, pincode, property_type), rooms(room_number, capacity)",
     )
     .eq("auth_user_id", user.id)
     .maybeSingle();
 
-  if (!tenant) redirect("/login");
+  if (!tenant) return <TenantUnavailable missing={!error} />;
 
-  const status = tenant.status as keyof typeof STATUS_CONFIG;
-  const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
-  const StatusIcon = statusCfg.icon;
-
-  // @ts-expect-error supabase nested select
-  const room = tenant.rooms as { room_number: string; capacity: number } | null;
-  // @ts-expect-error supabase nested select
-  const hostel = tenant.hostels as {
-    name: string;
-    address: string | null;
-    city: string | null;
-    state: string | null;
-    pincode: string | null;
-    property_type: string | null;
-  } | null;
-
-  const firstName = tenant.full_name.split(" ")[0];
-  const memberSince = tenant.join_date
-    ? formatDateInIndia(tenant.join_date, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : "Not available";
-  const securityDeposit = tenant.security_deposit != null ? Number(tenant.security_deposit) : null;
+  const room = Array.isArray(tenant.rooms) ? tenant.rooms[0] : tenant.rooms;
+  const hostel = Array.isArray(tenant.hostels) ? tenant.hostels[0] : tenant.hostels;
+  const address = [hostel?.address, hostel?.city, hostel?.state, hostel?.pincode].filter(Boolean).join(", ");
   const completion = getTenantProfileCompletion(tenant);
-  const maintenanceLimit = 3;
-
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-  const maintenanceRequests = Promise.resolve(
-    admin
-      .from("maintenance_requests")
-      .select("id", { count: "exact", head: true })
+  const today = toIndianDateString();
+  const { monthStart, monthEnd } = maintenanceMonth(today);
+  const active = tenant.status === "active";
+  const hasStay = active || tenant.status === "moved_out";
+  const [payments, maintenance, notices] = await Promise.all([
+    hasStay ? admin.from("payments")
+      .select("billing_end")
+      .eq("tenant_id", tenant.id)
+      .eq("status", "paid")
+      .not("billing_end", "is", null)
+      .order("billing_end", { ascending: false })
+      .limit(1)
+      .maybeSingle() : null,
+    admin.from("maintenance_requests")
+      .select("id, title, status")
       .eq("tenant_id", tenant.id)
       .gte("created_at", monthStart)
       .lt("created_at", monthEnd)
-      .is("deleted_at", null),
-  );
-
-  const notice = Promise.resolve(
-    admin
-      .from("notices")
-      .select("id, title, body, published_at")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false }),
+    // Match /api/tenant/notices: announcements are for active residents only.
+    active ? admin.from("notices")
+      .select("title, body, published_at, created_at")
       .eq("hostel_id", tenant.hostel_id)
       .eq("is_published", true)
       .is("deleted_at", null)
-      .order("published_at", { ascending: false })
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
       .limit(1)
-      .maybeSingle(),
-  );
+      .maybeSingle() : null,
+  ]);
 
-  const { data: latestPaid } = await admin
-    .from("payments")
-    .select("billing_end")
-    .eq("tenant_id", tenant.id)
-    .eq("status", "paid")
-    .not("billing_end", "is", null)
-    .order("billing_end", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const today = new Date().toISOString().slice(0, 10);
-  const effectiveEnd =
-    tenant.status === "moved_out" && tenant.move_out_date ? tenant.move_out_date : today;
-  const rentStart = tenant.rent_start_date ?? tenant.join_date ?? null;
-  const latestPaidEnd = latestPaid?.billing_end ?? null;
-  const pendingFrom = latestPaidEnd ? addDays(latestPaidEnd, 1) : rentStart;
-  const pendingTo = pendingFrom && pendingFrom <= effectiveEnd ? effectiveEnd : null;
-  const pendingAmount =
-    pendingFrom && pendingTo && tenant.agreed_rent_amount && tenant.agreed_rent_amount > 0
-      ? calculatePendingCoverage(Number(tenant.agreed_rent_amount), pendingFrom, pendingTo)
-      : 0;
-  const currentMonthEnd = getMonthEndDate(today);
-  const billingPeriodEnd =
-    pendingFrom && pendingFrom <= currentMonthEnd
-      ? tenant.status === "moved_out" && tenant.move_out_date
-        ? tenant.move_out_date < currentMonthEnd
-          ? tenant.move_out_date
-          : currentMonthEnd
-        : currentMonthEnd
-      : null;
-  const billingAmount =
-    pendingFrom && billingPeriodEnd && tenant.agreed_rent_amount && tenant.agreed_rent_amount > 0
-      ? calculatePendingCoverage(Number(tenant.agreed_rent_amount), pendingFrom, billingPeriodEnd)
-      : 0;
-  const pendingPeriodLabel =
-    pendingFrom && pendingTo ? `${formatDateLabel(pendingFrom)} - ${formatDateLabel(pendingTo)}` : null;
-  const billingPeriodLabel =
-    pendingFrom && billingPeriodEnd
-      ? `${formatDateLabel(pendingFrom)} - ${formatDateLabel(billingPeriodEnd)}`
-      : null;
-
-  const hasPendingRent = pendingAmount > 0;
-
-  const account = (
-    <section className="stay-section stay-account" aria-labelledby="account-title">
-      <div className="stay-heading">
-        <h2 id="account-title">Profile completion</h2>
-        <Link href="/tenant/profile" className="stay-action">
-          <User />
-          My Profile <ArrowRight />
-        </Link>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>
-          {completion.completeCount}/{completion.totalCount} steps completed
-        </span>
-        <ValueInfo
-          className="font-semibold text-primary"
-          label="Profile completion"
-          detail="Manage your details and documents in My Profile."
-        >
-          {completion.percentage}%
-        </ValueInfo>
-      </div>
-      <ProgressLine value={completion.percentage} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1 text-xs text-muted-foreground">
-          {completion.completeCount !== completion.totalCount ? (
-            <p className="text-warning">
-              {completion.totalCount - completion.completeCount} step(s) still need attention.
-            </p>
-          ) : (
-            <p className="text-success">Completed</p>
-          )}
-        </div>
-        {completion.completeCount !== completion.totalCount && (
-          <Button asChild size="sm">
-            <Link href="/tenant/profile">Complete Profile</Link>
-          </Button>
-        )}
-      </div>
-    </section>
-  );
-
-  const rent = (
-    <section className="stay-section stay-rent" aria-labelledby="rent-title">
-      <div className="stay-heading">
-        <h2 id="rent-title">{hasPendingRent ? "Pending rent" : "Payments"}</h2>
-        <Link className="stay-action" href="/tenant/payments">
-          <CreditCard />
-          {hasPendingRent ? "View payment history" : "View history"} <ArrowRight />
-        </Link>
-      </div>
-      {hasPendingRent && (
-        <>
-          <dl className="stay-amounts">
-            <div>
-              <dt>Pending till today</dt>
-              <dd>
-                <ValueInfo
-                  label="Pending till today"
-                  detail="Rent not covered by payments through the end date shown, up to today or your move-out date."
-                >
-                  ₹{pendingAmount.toLocaleString("en-IN")}
-                </ValueInfo>
-              </dd>
-              <dd>{pendingPeriodLabel ?? "-"}</dd>
-            </div>
-            <div>
-              <dt>Billing period amount</dt>
-              <dd>
-                <ValueInfo
-                  label="Billing period amount"
-                  detail="Rent for the full period shown, including any remaining days through month-end or your move-out date."
-                >
-                  ₹{billingAmount.toLocaleString("en-IN")}
-                </ValueInfo>
-              </dd>
-              <dd>{billingPeriodLabel ?? "-"}</dd>
-            </div>
-          </dl>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Contact your property owner to update payment status.
-          </p>
-        </>
-      )}
-    </section>
-  );
+  const notice = notices?.data;
+  const requests = maintenance.data ?? [];
+  const firstName = tenant.full_name?.trim().split(/\s+/)[0];
+  const missing = completion.missingFields;
+  const month = formatDateInIndia(today, { month: "long" });
+  const needsProfile = missing.length > 0 || !tenant.phone_verified;
 
   return (
-    <div className="stay-home">
-      <header className="stay-header">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">Tenant Dashboard</p>
-          <h1 className="mt-1 text-2xl font-semibold">Welcome back, {firstName}</h1>
-        </div>
-        <ValueInfo
-          label="Account status"
-          detail={statusCfg.summary + " · " + statusCfg.description}
-          className={`rounded-full border px-2.5 text-xs font-medium ${statusCfg.badgeClassName}`}
-        >
-          <span className="flex items-center gap-1.5">
-            <StatusIcon className="size-4" />
-            {statusCfg.label}
-          </span>
-        </ValueInfo>
+    <div className="owner-overview resident-overview">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold tracking-tight">
+          Welcome back{firstName && `, ${firstName}`}
+        </h2>
+        <TenancyBadge status={tenant.status} />
       </header>
 
-      {status === "pending" && (
-        <div className="stay-alert border-warning/25 bg-warning/5">
-          <Clock className="text-warning" />
-          <div>
-            <h2>Registration pending approval</h2>
-            <p>
-              Your registration is waiting for the property owner to review it. You will be notified once
-              it is approved.
-            </p>
-          </div>
-        </div>
+      {tenant.status === "pending" && (
+        <AlertBanner variant="warning" className="mb-0 text-sm">
+          Your registration is waiting for the property owner’s approval.
+        </AlertBanner>
       )}
-      {status === "rejected" && (
-        <div className="stay-alert border-destructive/25 bg-destructive/5">
-          <AlertCircle className="text-destructive" />
-          <div>
-            <h2>Registration not approved</h2>
-            <p>Please contact the property owner for more information.</p>
-          </div>
-        </div>
+      {tenant.status === "rejected" && (
+        <AlertBanner variant="error" className="mb-0 text-sm">
+          Your registration wasn’t approved. Contact the property owner for details.
+        </AlertBanner>
       )}
 
-      <div className="stay-columns">
-        <div>
-          {status !== "active" && account}
-          {rent}
-          <section className="stay-section">
-            <div className="stay-heading">
-              <h2>
-                <Megaphone />
-                Notices
-              </h2>
-              <Link href="/tenant/notices" className="stay-action">
-                Stay updated <ArrowRight />
+      {hasStay && (
+        <section className="collection-statement" aria-label="Rent and deposit">
+          <div className="rent-reconciliation">
+            <div className="statement-period">
+              <h3><CreditCard /> Rent balance</h3>
+              <Link href="/tenant/payments" className="overview-link text-xs font-medium text-primary">
+                Payment history <ChevronRight />
               </Link>
             </div>
-            <Suspense
-              fallback={
-                <p role="status" className="text-sm text-muted-foreground">
-                  Loading latest notice...
-                </p>
-              }
-            >
-              <LatestNotice result={notice} />
-            </Suspense>
-          </section>
-        </div>
-        <div>
-          <section className="stay-section">
-            <div className="stay-heading">
-              <h2>
-                <Home />
-                Property details
-              </h2>
-              {hostel?.property_type && (
-                <span className="text-xs font-semibold uppercase text-muted-foreground">
-                  {hostel.property_type}
-                </span>
-              )}
+            <RentBalance stay={tenant} today={today} paidThrough={payments?.data?.billing_end ?? null} failed={Boolean(payments?.error)} />
+          </div>
+          <dl className="cash-flow">
+            <div>
+              <dt><WalletCards /> Monthly rent</dt>
+              <dd>{tenant.agreed_rent_amount != null ? rupees(Number(tenant.agreed_rent_amount)) : "—"}</dd>
+              <dd>{tenant.rent_start_date ? `From ${formatDateInIndia(tenant.rent_start_date)}` : "Agreed rent"}</dd>
             </div>
-            <h3 className="text-lg font-semibold tracking-tight">
-              {hostel?.name ?? "Property details"}
-            </h3>
-            {hostel?.address && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {[hostel.address, hostel.city, hostel.state, hostel.pincode].filter(Boolean).join(", ")}
-              </p>
-            )}
-            <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-              <CalendarClock className="size-4" />
-              Member since: {memberSince}
+            <div>
+              <dt><ShieldCheck /> Security deposit</dt>
+              <dd>
+                {tenant.security_deposit != null ? (
+                  <ValueInfo label="Security deposit" detail="The deposit recorded for this stay. It is separate from your rent balance.">
+                    {rupees(Number(tenant.security_deposit))}
+                  </ValueInfo>
+                ) : "—"}
+              </dd>
+              <dd>{tenant.security_deposit != null ? "On record" : "Not set"}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      <div className="occupancy-grid">
+        <section>
+          <div className="overview-heading">
+            <h3>My stay</h3>
+            {hostel?.property_type && <span>{PROPERTY_TYPE_LABELS[hostel.property_type] ?? hostel.property_type}</span>}
+          </div>
+          <div className="my-4 flex items-start gap-3">
+            <BuildingMark floors={3} />
+            <div>
+              <p className="font-semibold tracking-tight">{hostel?.name ?? "Property not assigned"}</p>
+              {address && <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{address}</p>}
+            </div>
+          </div>
+          <p className="stay-detail">
+            <DoorOpen />
+            {room ? `Room ${room.room_number} · ${room.capacity} ${room.capacity === 1 ? "bed" : "beds"}` : "Room not assigned"}
+          </p>
+          {tenant.join_date && (
+            <p className="stay-detail">
+              <CalendarDays /> {tenant.move_out_date
+                ? `${formatDateInIndia(tenant.join_date)} – ${formatDateInIndia(tenant.move_out_date)}`
+                : `Joined ${formatDateInIndia(tenant.join_date)}`}
             </p>
-            <dl className="stay-amounts">
-              <div>
-                <dt>Assigned room</dt>
-                <dd>{room ? `Room ${room.room_number}` : "Not assigned yet"}</dd>
-                <dd>
-                  {room
-                    ? `Capacity: ${room.capacity} occupants`
-                    : "Room details will appear here once assigned."}
-                </dd>
-              </div>
-              <div>
-                <dt>Security deposit</dt>
-                <dd>
-                  {securityDeposit != null ? (
-                    <ValueInfo
-                      label="Security deposit"
-                      detail="The security deposit amount on record for this stay."
-                    >
-                      ₹{securityDeposit.toLocaleString("en-IN")}
-                    </ValueInfo>
-                  ) : (
-                    "Not set yet"
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <div className="stay-heading border-t pt-3">
-              <h2>
-                <Wrench />
-                Maintenance
-              </h2>
-              <Link href="/tenant/maintenance" className="stay-action">
-                Raise requests <ArrowRight />
-              </Link>
+          )}
+          <div className="occupancy-foot">
+            <Link className="overview-link" href="/tenant/support-staff"><Phone /> Support staff <ChevronRight /></Link>
+            <Link className="overview-link" href="/tenant/terms"><FileText /> Terms <ChevronRight /></Link>
+          </div>
+        </section>
+
+        <section>
+          <h3>
+            <Link className="overview-link" href="/tenant/profile"><UserCircle2 /> My profile <ChevronRight /></Link>
+          </h3>
+          <div className="occupancy-chart">
+            <div className="occupancy-ring">
+              <ProgressRing rate={completion.percentage} />
+              <ValueInfo label="Profile completion" detail={missing.length ? `Missing: ${missing.join(", ")}.` : "All required details and documents are on file."}>
+                {completion.percentage}%
+              </ValueInfo>
             </div>
-            <div className="text-xs text-muted-foreground">
-              <Suspense fallback="Loading maintenance usage...">
-                <MaintenanceUsage result={maintenanceRequests} limit={maintenanceLimit} />
-              </Suspense>
+            <div className="space-y-1 text-[13px]">
+              <p className="font-semibold">{completion.completeCount} of {completion.totalCount} complete</p>
+              <p className="text-muted-foreground">
+                {missing.length ? `Missing: ${missing[0]}${missing.length > 1 ? ` +${missing.length - 1} more` : ""}` : "All details on file"}
+              </p>
             </div>
-          </section>
-          {status === "active" && account}
-        </div>
+          </div>
+          <div className="occupancy-foot">
+            <span className={tenant.phone_verified ? "text-success" : "text-warning"}>
+              {tenant.phone_verified ? "Phone verified" : "Phone not verified"}
+            </span>
+            <Link className="overview-action" href="/tenant/profile">
+              {needsProfile ? "Update profile" : "View profile"} <ChevronRight />
+            </Link>
+          </div>
+        </section>
+
+        <section>
+          <div className="overview-heading">
+            <h3>
+              <Link className="overview-link" href="/tenant/maintenance"><Wrench /> Maintenance <ChevronRight /></Link>
+            </h3>
+            <span>{month}</span>
+          </div>
+          {maintenance.error ? (
+            <p className="mt-4 text-sm text-muted-foreground">Could not load this month’s requests.</p>
+          ) : (
+            <>
+              <div className="mt-4 space-y-2">
+                <p className="text-[13px]">{requests.length} of {TENANT_REQUEST_LIMIT} requests used</p>
+                <ProgressLine value={100 * requests.length / TENANT_REQUEST_LIMIT} />
+              </div>
+              {requests.length ? (
+                <ul className="my-4 space-y-2">
+                  {requests.map((request) => (
+                    <li className="overview-heading text-[13px]" key={request.id}>
+                      <p className="truncate">{request.title}</p>
+                      <span className="shrink-0 first-letter:uppercase">{getStatusLabel(request.status)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="my-4 text-[13px] text-muted-foreground">No requests this month.</p>}
+            </>
+          )}
+          <div className="occupancy-foot">
+            <Link className="overview-action" href="/tenant/maintenance">
+              {requests.length || maintenance.error ? "View requests" : "Report an issue"} <ChevronRight />
+            </Link>
+          </div>
+        </section>
       </div>
+
+      {active && (
+        <Card className="rounded-[.9rem] p-4 sm:p-5">
+          <div className="overview-heading flex-wrap">
+            <h3 className="text-sm font-semibold">
+              <Link className="overview-link" href="/tenant/notices"><Megaphone /> Latest notice <ChevronRight /></Link>
+            </h3>
+            {notice && <span>{formatDateInIndia(notice.published_at ?? notice.created_at)}</span>}
+          </div>
+          {notice ? (
+            <div className="mt-3 space-y-1 text-sm">
+              <p className="font-medium">{notice.title}</p>
+              <p className="line-clamp-2 whitespace-pre-wrap leading-relaxed text-muted-foreground">{notice.body}</p>
+              <Link href="/tenant/notices" className="overview-link !mt-2 text-xs font-medium text-primary">Read all notices <ChevronRight /></Link>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {notices?.error ? "Could not load the latest notice." : "No notices from your property yet."}
+            </p>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

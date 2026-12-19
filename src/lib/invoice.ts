@@ -1,4 +1,4 @@
-import { formatDateInIndia } from "./date";
+import { formatDateInIndia, getMonthRange, toIndianDate } from "./date";
 import { formatPlanLabel, getOrderBillingCycle, type OwnerPlan } from "./subscriptions";
 
 type PaymentDetails = {
@@ -61,12 +61,11 @@ function escapeText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function formatCurrency(value: number, maximumFractionDigits = 0) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits,
-  }).format(value);
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const rupeesWithPaise = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+export function formatInvoiceAmount(value: number, alwaysShowPaise = false) {
+  return (alwaysShowPaise || !Number.isInteger(Number(value)) ? rupeesWithPaise : rupees).format(value);
 }
 
 export function formatDateShort(dateStr: string) {
@@ -77,39 +76,12 @@ export function formatDateShort(dateStr: string) {
   });
 }
 
-function parseDateValue(value?: string | null) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 export function formatBillingPeriod(payment: InvoicePayment) {
-  const monthDate = parseDateValue(payment.month);
-  const monthStart = monthDate
-    ? new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)
-    : null;
-  const monthEnd = monthDate
-    ? new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0)
-    : null;
-
-  const billingStart = parseDateValue(payment.billing_start) ?? monthStart;
-  const billingEnd = parseDateValue(payment.billing_end) ?? monthEnd;
-
-  if (billingStart && billingEnd) {
-    return `${formatDateShort(billingStart.toISOString())} - ${formatDateShort(
-      billingEnd.toISOString(),
-    )}`;
-  }
-
-  if (billingStart) {
-    return formatDateShort(billingStart.toISOString());
-  }
-
-  if (billingEnd) {
-    return formatDateShort(billingEnd.toISOString());
-  }
-
-  return payment.month;
+  const month = toIndianDate(payment.month);
+  const range = month ? getMonthRange(0, month.slice(0, 7)) : null;
+  const from = toIndianDate(payment.billing_start ?? null) ?? range?.from;
+  const to = toIndianDate(payment.billing_end ?? null) ?? range?.to;
+  return [from, to].filter((date): date is string => Boolean(date)).map(formatDateShort).join(" – ") || payment.month;
 }
 
 function formatAddress(address: string | null | undefined) {
@@ -119,7 +91,7 @@ function formatAddress(address: string | null | undefined) {
     .map((segment) => segment.trim())
     .filter(Boolean);
   if (segments.length >= 2) {
-    return segments.join("<br />");
+    return segments.map(escapeText).join("<br />");
   }
 
   const fallback = address.trim();
@@ -128,12 +100,12 @@ function formatAddress(address: string | null | undefined) {
     fallback.indexOf(" ", Math.floor(fallback.length / 3)),
   );
   if (splitPosition > 0) {
-    return `${fallback.slice(0, splitPosition).trim()}<br />${fallback
+    return `${escapeText(fallback.slice(0, splitPosition).trim())}<br />${escapeText(fallback
       .slice(splitPosition + 1)
-      .trim()}`;
+      .trim())}`;
   }
 
-  return fallback;
+  return escapeText(fallback);
 }
 
 function renderPropertyAddress(payment: InvoicePayment) {
@@ -170,19 +142,19 @@ function renderGstOrPan(payment: InvoicePayment) {
       : null;
 
   if (!gstOrPan) return "";
-  return `<div class="gst-row"><div class="meta-label">${gstOrPan.label}</div><div class="meta-value">${gstOrPan.value}</div></div>`;
+  return `<div class="gst-row"><div class="meta-label">${gstOrPan.label}</div><div class="meta-value">${escapeText(gstOrPan.value)}</div></div>`;
 }
 
 export function invoiceHtml(payment: InvoicePayment | SubscriptionInvoice) {
   const isSubscription = payment.kind === "subscription";
   const billingPeriod = isSubscription ? payment.cycle : formatBillingPeriod(payment);
-  const heading = isSubscription ? "NestDesk Subscription" : payment.hostel_name;
+  const heading = isSubscription ? "NestDesk Subscription" : escapeText(payment.hostel_name);
   const subheading = isSubscription ? escapeText(payment.planName) : renderPropertyAddress(payment);
   const gstHtml = isSubscription ? "" : renderGstOrPan(payment);
   const billedTo = isSubscription
     ? '<div class="tenant-name">NestDesk</div>'
-    : `<div class="tenant-name">${payment.tenant_name ?? "Tenant"}</div>
-       <div class="tenant-sub">${payment.room_number ? `Room ${payment.room_number} · ` : ""}${payment.hostel_name}</div>`;
+    : `<div class="tenant-name">${escapeText(payment.tenant_name ?? "Tenant")}</div>
+       <div class="tenant-sub">${payment.room_number ? `Room ${escapeText(payment.room_number)} · ` : ""}${heading}</div>`;
   const methodLabel = payment.method ? payment.method : "—";
   const statusLabel =
     payment.status.charAt(0).toUpperCase() + payment.status.slice(1);
@@ -248,7 +220,7 @@ export function invoiceHtml(payment: InvoicePayment | SubscriptionInvoice) {
   <div class="grid">
     <div>
       <div class="detail-label">${isSubscription ? "Billing Cycle" : "Billing Period"}</div>
-      <div class="detail-value">${billingPeriod}</div>
+      <div class="detail-value">${escapeText(billingPeriod)}</div>
     </div>
     <div>
       <div class="detail-label">Payment Date</div>
@@ -256,15 +228,15 @@ export function invoiceHtml(payment: InvoicePayment | SubscriptionInvoice) {
     </div>
     <div>
       <div class="detail-label">Payment Method</div>
-      <div class="detail-value">${methodLabel}</div>
+      <div class="detail-value">${escapeText(methodLabel)}</div>
     </div>
     <div>
       <div class="detail-label">Status</div>
-      <div class="detail-value">${statusLabel}</div>
+      <div class="detail-value">${escapeText(statusLabel)}</div>
     </div>
     <div>
-      <div class="detail-label">Amount Paid</div>
-      <div class="detail-value">${formatCurrency(payment.amount, isSubscription ? 2 : 0)}</div>
+      <div class="detail-label">${payment.status === "paid" ? "Amount Paid" : "Amount"}</div>
+      <div class="detail-value">${formatInvoiceAmount(payment.amount, isSubscription)}</div>
     </div>
   </div>
 

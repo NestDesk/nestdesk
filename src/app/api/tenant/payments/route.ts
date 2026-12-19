@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { readAllPages } from "../../../../lib/supabase/read-all-pages";
 
 // GET /api/tenant/payments — Tenant reads their own payment history
 export async function GET() {
@@ -47,16 +48,20 @@ export async function GET() {
     );
   }
 
-  const { data: payments, error } = await admin
+  const history = admin
     .from("payments")
     .select(
       "id, amount, month, billing_start, billing_end, status, method, receipt_number, notes, paid_on, created_at",
     )
     .eq("tenant_id", tenant.id)
-    .order("month", { ascending: false });
+    .order("month", { ascending: false })
+    .order("id");
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  let payments: TenantPaymentRow[];
+  try {
+    payments = await readAllPages((from, to) => history.range(from, to));
+  } catch {
+    return NextResponse.json({ error: "Could not load payment history." }, { status: 500 });
   }
 
   const [{ data: hostel }, { data: billing }, { data: roomData }] =
@@ -78,7 +83,7 @@ export async function GET() {
         .maybeSingle(),
     ]);
 
-  const rows = ((payments ?? []) as TenantPaymentRow[]).map((p) => ({
+  const rows = payments.map((p) => ({
     ...p,
     tenant_name: tenant.full_name ?? "Tenant",
     room_number: roomData?.room_number ?? null,
@@ -95,10 +100,10 @@ export async function GET() {
 
   const totalPaid = rows
     .filter((p) => p.status === "paid")
-    .reduce((s, p) => s + Number(p.amount), 0);
+    .reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0) / 100;
   const disputedAmount = rows
     .filter((p) => p.status === "disputed")
-    .reduce((s, p) => s + Number(p.amount), 0);
+    .reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0) / 100;
 
   return NextResponse.json({
     payments: rows,

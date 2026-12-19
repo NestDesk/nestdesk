@@ -22,11 +22,15 @@ export async function GET() {
   if (!tenant)
     return NextResponse.json({ error: "Tenant not found." }, { status: 403 });
 
-  const { data: terms } = await admin
+  const { data: terms, error: termsError } = await admin
     .from("property_terms")
     .select("content, is_default, updated_at")
     .eq("hostel_id", tenant.hostel_id)
     .maybeSingle();
+
+  if (termsError) {
+    return NextResponse.json({ error: "Could not load property terms." }, { status: 500 });
+  }
 
   const hostel =
     // @ts-expect-error supabase nested type

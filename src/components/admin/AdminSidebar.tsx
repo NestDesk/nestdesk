@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandMark } from "../layout/BrandMark";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { Indicator } from "../ui/motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -66,8 +66,7 @@ export function AdminSidebar({
           collapsed && !mobile ? "justify-center px-2" : "gap-2.5 px-5",
         )}
       >
-        <Link href="/admin" aria-label="NestDesk" className="flex items-center gap-2.5">
-          <BrandMark className="size-7 text-foreground" />
+        <BrandHomeLink className="flex items-center gap-2.5" markClassName="size-7" onNavigate={onNavigate}>
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
               <span className="text-lg font-semibold leading-tight tracking-tight text-sidebar-foreground">
@@ -78,7 +77,7 @@ export function AdminSidebar({
               </span>
             </span>
           )}
-        </Link>
+        </BrandHomeLink>
       </div>
 
       <TooltipProvider delayDuration={100}>

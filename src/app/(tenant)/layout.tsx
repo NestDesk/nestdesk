@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { resolveUserAccountRole } from "../../lib/auth";
 import { getAuthenticatedUser } from "../../lib/supabase/server";
 import { createAdminClient } from "../../lib/supabase/admin";
-import { TenantShell } from "../../components/layout/TenantShell";
+import { TenantShell, TenantUnavailable } from "../../components/layout/TenantShell";
 import { getPortalAccount } from "../../lib/portal-account";
+import "./tenant/profile/tenant-profile.css";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -31,15 +32,20 @@ export default async function TenantLayout({
   }
 
   const admin = createAdminClient();
-  const { data: tenant } = await admin
+  const { data: tenant, error } = await admin
     .from("tenants")
-    .select("full_name")
+    .select("full_name, phone_verified")
     .eq("auth_user_id", user.id)
     .maybeSingle();
 
-  if (!tenant) {
-    redirect("/onboarding");
-  }
-
-  return <TenantShell account={getPortalAccount(user, "Tenant", tenant.full_name)}>{children}</TenantShell>;
+  // The proxy sends known tenant accounts back here from owner onboarding.
+  // Keep retry and sign-out available even if the linked stay cannot be read.
+  return (
+    <TenantShell
+      account={getPortalAccount(user, "Tenant", tenant?.full_name)}
+      isPhoneVerified={tenant ? Boolean(tenant.phone_verified) : undefined}
+    >
+      {tenant ? children : <TenantUnavailable missing={!error} />}
+    </TenantShell>
+  );
 }

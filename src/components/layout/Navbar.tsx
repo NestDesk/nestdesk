@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { BrandMark } from "./BrandMark";
+import { BrandHomeLink } from "./BrandHomeLink";
 
 import { cn } from "../../lib/utils";
 
@@ -63,22 +62,19 @@ export function Navbar({
 // Shared NestDesk logo used in landing, auth, and tenant navbars.
 
 interface NavbarLogoProps {
-  /** Link target, defaults to "/" */
-  href?: string;
   /** Optional subtitle shown below "NestDesk", e.g. "Tenant Portal" */
   subtitle?: string;
 }
 
-export function NavbarLogo({ href = "/", subtitle }: NavbarLogoProps) {
+export function NavbarLogo({ subtitle }: NavbarLogoProps) {
   return (
-    <Link href={href} className="flex items-center gap-2">
-      <BrandMark />
+    <BrandHomeLink className="flex items-center gap-2">
       <div>
         <p className="text-[1.32rem] font-semibold tracking-[-.055em] leading-none text-foreground">NestDesk</p>
         {subtitle ? (
           <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
         ) : null}
       </div>
-    </Link>
+    </BrandHomeLink>
   );
 }

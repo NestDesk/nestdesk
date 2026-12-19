@@ -1,0 +1,39 @@
+/* Keep both rent periods in one statement, above the secondary figures on phones. */
+@container workspace (width > 45rem) {
+  .resident-overview .collection-statement { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
+}
+.rent-balances {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  width: 100%;
+  margin-top: .8rem;
+  font-size: .8rem;
+  font-weight: 500;
+}
+.rent-balances > div + div { padding-left: 1rem; border-left: 1px solid hsl(var(--border)); }
+.rent-balances > div:first-child { padding-right: .75rem; }
+.rent-balances .received-value { margin-block: .25rem; }
+.rent-balances dd:last-child { font-size: .75rem; color: hsl(var(--muted-foreground)); font-weight: 400; }
+.resident-overview .cash-flow dd:nth-child(2) { margin-block: auto .4rem; }
+.resident-overview .cash-flow dt { min-height: 1.5rem; }
+.resident-overview .occupancy-grid > section { display: flex; flex-direction: column; }
+.resident-overview .occupancy-foot { margin-top: auto; min-height: 3.25rem; }
+.resident-overview .occupancy-chart { margin-block: auto; padding-block: 1rem; }
+.stay-detail { display: flex; align-items: center; gap: .5rem; font-size: .8rem; margin-bottom: .5rem; }
+.stay-detail svg { flex: none; width: .9rem; height: .9rem; color: hsl(var(--muted-foreground)); }
+.stay-detail:last-of-type { margin-bottom: 1rem; }
+
+@container workspace (max-width: 33rem) {
+  .rent-balances { font-size: .75rem; }
+  .rent-balances > div + div { padding-left: .7rem; }
+  .rent-balances .received-value { font-size: clamp(1.1rem,5.6cqw,1.5rem); }
+  .rent-balances dd:last-child { font-size: .7rem; }
+}
+@container workspace (min-width: 45rem) and (max-width: 55rem) {
+  .resident-overview .cash-flow dt { font-size: .8rem; }
+  .resident-overview .cash-flow > div { padding-inline: .75rem; }
+}
+@container workspace (max-width: 21rem) {
+  .rent-balances { grid-template-columns: minmax(0,1fr); gap: .6rem; }
+  .rent-balances > div + div { padding: .6rem 0 0; border: 0; border-top: 1px solid hsl(var(--border)); }
+}

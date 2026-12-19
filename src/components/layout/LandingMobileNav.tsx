@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BrandMark } from "./BrandMark";
+import type { PortalAccount } from "../../lib/portal-account";
+import { BrandHomeLink } from "./BrandHomeLink";
 import { Menu, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
-import type { LandingAccountUser } from "./LandingAccountMenu";
 
 export function LandingMobileNav({ user, navLinks }: {
-  user: LandingAccountUser | null;
+  user: PortalAccount | null;
   navLinks: { label: string; href: string }[];
 }) {
   const [open, setOpen] = useState(false);
@@ -48,14 +48,12 @@ export function LandingMobileNav({ user, navLinks }: {
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <Link
-            href="/"
+          <BrandHomeLink
             className="flex items-center gap-2.5"
-            onClick={() => setOpen(false)}
+            onNavigate={() => setOpen(false)}
           >
-            <BrandMark />
             <span className="text-lg font-bold text-foreground">NestDesk</span>
-          </Link>
+          </BrandHomeLink>
           <Button
             variant="ghost"
             size="icon"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSubscriptionInvoice, invoiceHtml } from "../src/lib/invoice";
+import { buildSubscriptionInvoice, formatBillingPeriod, invoiceHtml } from "../src/lib/invoice";
 
 const order = {
   plan: "starter" as const,
@@ -60,4 +60,34 @@ test("rent invoices still bill the tenant at the property", () => {
   assert.match(html, /Room 202 · Example Hostel/);
   assert.match(html, /ABC123/);
   assert.match(html, /Billing Period/);
+});
+
+const rent = {
+  hostel_name: "A & B <Lodge>",
+  tenant_name: "Lee <Tenant>",
+  room_number: "4 <West>",
+  hostel_address: "12 <Road>, Main & Cross",
+  hostel_pan_number: "<PAN>",
+  month: "2024-02-01",
+  amount: 7500.25,
+  paid_on: "2024-02-12",
+  status: "disputed",
+};
+
+test("rent invoices preserve paise, distinguish disputes and render property and tenant data as text", () => {
+  const html = invoiceHtml(rent);
+  assert.match(html, /₹7,500\.25/);
+  assert.match(html, /Disputed/);
+  assert.doesNotMatch(html, /Amount Paid|<Lodge>|<Tenant>|<West>|<Road>|<PAN>/);
+  assert.match(html, /A &amp; B &lt;Lodge&gt;/);
+  assert.match(html, /12 &lt;Road&gt;<br \/>Main &amp; Cross/);
+  assert.match(html, /Lee &lt;Tenant&gt;/);
+  assert.match(html, /Room 4 &lt;West&gt;/);
+  assert.match(html, /&lt;PAN&gt;/);
+});
+
+test("a missing billing boundary falls back to the Indian billing month, not the browser time zone", () => {
+  assert.equal(formatBillingPeriod(rent), "1 Feb 2024 – 29 Feb 2024");
+  assert.equal(formatBillingPeriod({ ...rent, billing_start: "2024-02-11" }), "11 Feb 2024 – 29 Feb 2024");
+  assert.equal(formatBillingPeriod({ ...rent, billing_end: "2024-03-07" }), "1 Feb 2024 – 7 Mar 2024");
 });

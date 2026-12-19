@@ -1,34 +1,43 @@
 "use client";
 
-import { ValueInfo } from "../../../../components/ui/value-info";
-import { PortalLoading } from "../../../../components/ui/portal-loading";
-
-import { AnimatePresence, Expansion, ListCard } from "../../../../components/ui/motion";
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarDays,
-  CheckCircle2,
+  ChevronDown,
   Loader2,
+  LockKeyhole,
   MessageSquare,
   Pencil,
   Plus,
-  Save,
+  RefreshCw,
   Trash2,
   Wrench,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDateInIndia } from "../../../../lib/date";
+import { AlertBanner } from "../../../../components/ui/alert-banner";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
-import { Card, CardContent } from "../../../../components/ui/card";
+import { Card } from "../../../../components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../../components/ui/dialog";
 import { Input } from "../../../../components/ui/input";
 import { Label } from "../../../../components/ui/label";
+import { AnimatePresence, Expansion, ListCard } from "../../../../components/ui/motion";
+import { PortalLoading } from "../../../../components/ui/portal-loading";
+import { Textarea } from "../../../../components/ui/textarea";
+import { ValueInfo } from "../../../../components/ui/value-info";
+import { formatDateInIndia, formatDateTimeInIndia } from "../../../../lib/date";
+import { getStatusChipClass, getStatusLabel } from "../../../../lib/status-theme";
 import { cn } from "../../../../lib/utils";
 
-type Request = {
+type MaintenanceRequest = {
   id: string;
   title: string;
   description: string | null;
@@ -42,527 +51,384 @@ type Request = {
   }>;
 };
 
-const STATUS_CHIP_CLASS: Record<string, string> = {
-  open: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300",
-  in_progress:
-    "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300",
-  completed:
-    "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300",
-  rejected:
-    "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300",
-  resolved:
-    "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
-  closed:
-    "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-500/40 dark:bg-slate-500/15 dark:text-slate-300",
+type MonthlyRequests = {
+  requests: MaintenanceRequest[];
+  maintenanceLimit: number;
+  requestsRaised: number;
+  requestsRemaining: number;
 };
 
-export default function TenantMaintenancePage() {
-  const router = useRouter();
-  const [requests, setRequests] = useState<Request[]>([]);
-  const [maintenanceLimit, setMaintenanceLimit] = useState(3);
-  const [requestsRaised, setRequestsRaised] = useState(0);
-  const [requestsRemaining, setRequestsRemaining] = useState(3);
-  const [loading, setLoading] = useState(true);
+type RequestAction =
+  | { type: "create" }
+  | { type: "edit" | "delete"; request: MaintenanceRequest };
 
-  const [showForm, setShowForm] = useState(false);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState("");
-  const [editingDescription, setEditingDescription] = useState("");
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+const endpoint = "/api/tenant/maintenance";
 
-  async function loadRequests() {
-    const response = await fetch("/api/tenant/maintenance");
-    const json = (await response.json()) as {
-      requests?: Request[];
-      maintenanceLimit?: number;
-      requestsRaised?: number;
-      requestsRemaining?: number;
-      error?: string;
-    };
-    if (json.requests) {
-      setRequests(json.requests);
-    }
-    if (typeof json.maintenanceLimit === "number") {
-      setMaintenanceLimit(json.maintenanceLimit);
-    }
-    if (typeof json.requestsRaised === "number") {
-      setRequestsRaised(json.requestsRaised);
-    }
-    if (typeof json.requestsRemaining === "number") {
-      setRequestsRemaining(json.requestsRemaining);
-    }
-  }
+function statusLabel(status: string) {
+  const label = getStatusLabel(status);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
 
-  useEffect(() => {
-    loadRequests()
-      .catch(() => {
-        toast.error("Could not load maintenance requests.");
-      })
-      .finally(() => setLoading(false));
-  }, []);
+function RequestDialog({
+  action,
+  onClose,
+  onRefresh,
+}: {
+  action: RequestAction;
+  onClose: () => void;
+  onRefresh: (expandId?: string) => void;
+}) {
+  const creating = action.type === "create";
+  const deleting = action.type === "delete";
+  const target = creating ? null : action.request;
+  const [title, setTitle] = useState(target?.title ?? "");
+  const [description, setDescription] = useState(target?.description ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const titleTooShort = title.trim().length < 2;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-
-    setSubmitting(true);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || (!deleting && titleTooShort)) return;
+    setBusy(true);
+    setError("");
     try {
-      const res = await fetch("/api/tenant/maintenance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json.error ?? "Failed to submit request.");
-        return;
-      }
-      setRequestsRaised((prev) => prev + 1);
-      setRequestsRemaining((prev) => Math.max(0, prev - 1));
-      toast.success("Maintenance request submitted.");
-      setTitle("");
-      setDescription("");
-      setShowForm(false);
-      router.refresh();
-      await loadRequests();
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  function startEditing(request: Request) {
-    if (request.status !== "open") {
-      toast.error("Only open requests can be edited.");
-      return;
-    }
-    setEditingId(request.id);
-    setEditingTitle(request.title);
-    setEditingDescription(request.description ?? "");
-  }
-
-  function cancelEditing() {
-    setEditingId(null);
-    setEditingTitle("");
-    setEditingDescription("");
-  }
-
-  async function saveEdit(requestId: string) {
-    if (!editingTitle.trim()) {
-      return;
-    }
-
-    const target = requests.find((r) => r.id === requestId);
-    if (!target || target.status !== "open") {
-      toast.error("Only open requests can be edited.");
-      return;
-    }
-
-    setSavingId(requestId);
-    try {
-      const res = await fetch(`/api/tenant/maintenance/${requestId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: editingTitle.trim(),
-          description: editingDescription.trim(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json.error ?? "Could not update request.");
-        return;
-      }
-
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.id === requestId
-            ? {
-                ...r,
-                title: editingTitle.trim(),
-                description: editingDescription.trim() || null,
-                updated_at: json.request?.updated_at ?? r.updated_at,
-              }
-            : r,
-        ),
+      const res = await fetch(
+        target ? `${endpoint}/${target.id}` : endpoint,
+        deleting
+          ? { method: "DELETE" }
+          : {
+              method: creating ? "POST" : "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title: title.trim(), description: description.trim() }),
+            },
       );
-
-      toast.success("Request updated.");
-      cancelEditing();
-      router.refresh();
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setSavingId(null);
-    }
-  }
-
-  async function deleteRequest(requestId: string) {
-    const target = requests.find((r) => r.id === requestId);
-    if (!target || target.status !== "open") {
-      toast.error("Only open requests can be deleted.");
-      return;
-    }
-
-    const ok = window.confirm(
-      "Delete this maintenance request? This action cannot be undone.",
-    );
-    if (!ok) {
-      return;
-    }
-
-    setDeletingId(requestId);
-    try {
-      const res = await fetch(`/api/tenant/maintenance/${requestId}`, {
-        method: "DELETE",
-      });
-      const json = await res.json();
+      const result = await res.json();
       if (!res.ok) {
-        toast.error(json.error ?? "Could not delete request.");
+        const message = result.error ?? "Could not save the request. Please try again.";
+        if (res.status === 403 || res.status === 404) {
+          // The owner may have changed the status, or another tab used the remaining quota.
+          toast.error(message);
+          onRefresh();
+        } else {
+          setError(message);
+        }
         return;
       }
 
-      setRequests((prev) => prev.filter((r) => r.id !== requestId));
-      setRequestsRaised((prev) => Math.max(0, prev - 1));
-      setRequestsRemaining((prev) => Math.min(maintenanceLimit, prev + 1));
-      if (editingId === requestId) {
-        cancelEditing();
-      }
-      toast.success("Request deleted.");
-      router.refresh();
+      toast.success(deleting ? "Request deleted." : creating ? "Request submitted." : "Request updated.");
+      onRefresh(deleting ? undefined : target?.id ?? result.maintenanceRequestId);
     } catch {
-      toast.error("Network error. Please try again.");
+      setError("Could not connect. Check your connection and try again.");
     } finally {
-      setDeletingId(null);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">Room requests</h2>
-          <ValueInfo label="Requests raised" className="text-xs text-muted-foreground" detail="Raise and track maintenance requests for your room. The limit resets each month.">
-            {requestsRaised}/{maintenanceLimit} raised · {requestsRemaining} left
-          </ValueInfo>
-        </div>
-        <Button
-          size="sm"
-          variant={showForm ? "outline" : "default"}
-          className="shrink-0 rounded-full"
-          aria-expanded={showForm}
-          onClick={() => setShowForm((v) => !v)}
-        >
-          {showForm ? (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {deleting ? "Delete request?" : creating ? "New maintenance request" : "Edit request"}
+          </DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {deleting
+              ? `“${target?.title}” and its comments will be removed. This cannot be undone.`
+              : creating
+                ? "Describe the issue so your property manager can help."
+                : "You can change the details while this request is open."}
+          </DialogDescription>
+        </DialogHeader>
+        <form className="grid min-w-0 gap-4" onSubmit={submit}>
+          {!deleting && (
             <>
-              <X className="mr-1.5 h-3.5 w-3.5" />
-              Cancel
-            </>
-          ) : (
-            <>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              New Request
-            </>
-          )}
-        </Button>
-      </div>
-
-      {/* New request form */}
-      <Expansion open={showForm}>
-        <Card className="overflow-hidden rounded-2xl border-primary/30 shadow-md shadow-primary/5">
-          <CardContent className="p-0">
-            <div className="border-b border-border/60 bg-primary/5 px-3 py-2.5">
-              <p className="text-sm font-semibold text-foreground">
-                New Maintenance Request
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Describe the issue and we&apos;ll notify your property manager.
-              </p>
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                You have {requestsRemaining} of {maintenanceLimit} maintenance requests left this month.
-              </p>
-            </div>
-            <form onSubmit={handleSubmit} className="space-y-3 p-3">
               <div className="space-y-1.5">
-                <Label htmlFor="req-title" className="text-xs font-medium">
-                  Issue Title <span className="text-rose-500">*</span>
-                </Label>
+                <Label htmlFor="req-title">Issue title</Label>
                 <Input
                   id="req-title"
-                  placeholder="e.g. Leaking tap in bathroom"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="h-9 rounded-xl text-sm"
+                  placeholder="e.g. Leaking tap in the bathroom"
                   required
+                  minLength={2}
+                  maxLength={200}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  disabled={busy}
+                  aria-describedby="req-title-hint"
                 />
+                <p id="req-title-hint" className="text-xs text-muted-foreground">
+                  {title && titleTooShort ? "Enter at least 2 characters." : `${title.length}/200 characters`}
+                </p>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="req-desc" className="text-xs font-medium">
-                  Description{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
+                <Label htmlFor="req-desc">
+                  Description <span className="font-normal text-muted-foreground">(optional)</span>
                 </Label>
-                <textarea
+                <Textarea
                   id="req-desc"
-                  placeholder="Describe the issue in more detail…"
+                  placeholder="Where is the problem and when did it start?"
+                  rows={4}
+                  maxLength={1000}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={2}
-                  className="w-full resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onChange={(event) => setDescription(event.target.value)}
+                  disabled={busy}
+                  aria-describedby="req-desc-hint"
                 />
+                <p id="req-desc-hint" className="text-xs text-muted-foreground">
+                  {description.length}/1000 characters
+                </p>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={submitting || !title.trim() || requestsRemaining <= 0}
-                  className="h-8 rounded-lg px-3 text-xs font-medium"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      Submitting…
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                      Submit Request
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 rounded-lg px-3 text-xs"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </Expansion>
+            </>
+          )}
+          {error && <AlertBanner variant="error" className="mb-0">{error}</AlertBanner>}
+          <DialogFooter className="dialog-actions">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={deleting ? "destructive" : "default"}
+              disabled={busy || (!deleting && titleTooShort)}
+            >
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {deleting ? "Delete request" : creating ? "Submit request" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-      {/* List */}
-      {loading ? (
-        <PortalLoading layout="list" />
-      ) : requests.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-          <Wrench className="h-8 w-8 text-muted-foreground/40" />
-          <p className="text-sm font-medium text-muted-foreground">
-            No requests yet.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Use &ldquo;New Request&rdquo; above to report an issue.
+export default function TenantMaintenancePage() {
+  const router = useRouter();
+  const [data, setData] = useState<MonthlyRequests | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [filter, setFilter] = useState("all");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [action, setAction] = useState<RequestAction | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadRequests() {
+      try {
+        const res = await fetch(endpoint, { cache: "no-store", signal });
+        const result = await res.json();
+        if (signal.aborted) return;
+        if (!res.ok || !Array.isArray(result.requests)) {
+          setLoadError(result.error ?? "Could not load maintenance requests.");
+          return;
+        }
+        setData(result);
+      } catch {
+        if (!signal.aborted) setLoadError("Could not load maintenance requests. Check your connection.");
+      }
+    }
+    void loadRequests();
+    return () => controller.abort();
+  }, [revision]);
+
+  function reload() {
+    setData(null);
+    setLoadError("");
+    setFilter("all");
+    setRevision((value) => value + 1);
+  }
+
+  if (loadError) {
+    return (
+      <div>
+        <AlertBanner variant="error">{loadError}</AlertBanner>
+        <Button variant="outline" onClick={reload}>
+          <RefreshCw aria-hidden="true" /> Try again
+        </Button>
+      </div>
+    );
+  }
+  if (!data) return <PortalLoading layout="list" />;
+
+  const { requests, requestsRaised, maintenanceLimit, requestsRemaining } = data;
+  const statuses = Array.from(new Set(requests.map((request) => request.status)));
+  const visible = requests.filter((request) => filter === "all" || request.status === filter);
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="flex-1 basis-48 space-y-2 sm:max-w-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <CalendarDays className="size-4 text-primary" aria-hidden="true" />
+              This month
+            </h2>
+            <ValueInfo
+              label="Monthly maintenance limit"
+              detail="Only requests raised this month are shown. The limit resets at the start of each month."
+              className="text-xs text-muted-foreground"
+            >
+              {requestsRaised} of {maintenanceLimit} used
+            </ValueInfo>
+          </div>
+          <div className="progress-line" aria-hidden="true">
+            <span style={{ transform: `scaleX(${Math.min(1, requestsRaised / Math.max(1, maintenanceLimit))})` }} />
+          </div>
+          <p className={cn("text-xs", requestsRemaining ? "text-muted-foreground" : "text-warning")}>
+            {requestsRemaining
+              ? `${requestsRemaining} request${requestsRemaining === 1 ? "" : "s"} left this month`
+              : "Monthly limit reached. Your allowance resets next month."}
           </p>
         </div>
-      ) : (
-        <div className="space-y-2">
-          <AnimatePresence>
-          {requests.map((r, index) => {
-            const isEditing = editingId === r.id;
-            const canEdit = r.status === "open";
+        <Button
+          className="w-full sm:w-auto"
+          disabled={requestsRemaining <= 0}
+          onClick={() => setAction({ type: "create" })}
+        >
+          <Plus aria-hidden="true" /> New request
+        </Button>
+      </Card>
 
+      <section className="space-y-2" aria-labelledby="requests-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold" id="requests-heading">Room requests</h2>
+          <div className="flex items-center gap-2">
+            {statuses.length > 1 && (
+              <select
+                className="h-9 rounded-lg border border-input bg-card px-2 text-sm"
+                aria-label="Filter by request status"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+              >
+                <option value="all">All statuses</option>
+                {statuses.map((status) => (
+                  <option key={status} value={status}>{statusLabel(status)}</option>
+                ))}
+              </select>
+            )}
+            <Button variant="outline" size="icon" aria-label="Refresh requests" onClick={reload}>
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+
+        {requests.length === 0 && (
+          <div className="rounded-2xl border border-dashed bg-card px-4 py-12 text-center">
+            <Wrench className="mx-auto mb-3 size-6 text-primary" aria-hidden="true" />
+            <p className="text-sm font-semibold">No requests this month</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Use “New request” to report a problem in your room.
+            </p>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {visible.map((request, index) => {
+            const expanded = expandedId === request.id;
+            const comments = request.owner_comments;
             return (
               <ListCard
+                key={request.id}
                 index={index}
-                key={r.id}
-                className={cn(
-                  "overflow-hidden rounded-2xl border transition-shadow duration-150",
-                  isEditing
-                    ? "border-primary/30 shadow-md shadow-primary/5"
-                    : "border-border/70 hover:border-border hover:shadow-sm",
-                )}
+                className={cn("overflow-hidden", expanded && "border-primary/40")}
               >
-                <CardContent className="p-0">
-                  {/* ── Main row ── */}
-                  <div className="flex items-start gap-2.5 p-3">
-                    {/* Status dot indicator */}
-                    <div
-                      className={cn(
-                        "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                        r.status === "open"
-                          ? "bg-amber-50 dark:bg-amber-500/10"
-                          : r.status === "in_progress"
-                            ? "bg-blue-50 dark:bg-blue-500/10"
-                            : r.status === "completed" || r.status === "resolved"
-                              ? "bg-emerald-50 dark:bg-emerald-500/10"
-                              : "bg-rose-50 dark:bg-rose-500/10",
-                      )}
-                    >
-                      <Wrench
-                        className={cn(
-                          "h-3 w-3",
-                          r.status === "open"
-                            ? "text-amber-600"
-                            : r.status === "in_progress"
-                              ? "text-blue-600"
-                              : r.status === "completed" || r.status === "resolved"
-                                ? "text-emerald-600"
-                                : "text-rose-600",
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedId(expanded ? null : request.id)}
+                  className="request-summary w-full text-left hover:bg-muted/40 focus-visible:-outline-offset-2"
+                >
+                  <div className="flex items-center gap-3 p-4">
+                    <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10">
+                      <Wrench className="size-4 text-primary" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold leading-snug">{request.title}</p>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <time dateTime={request.created_at}>{formatDateInIndia(request.created_at)}</time>
+                        {comments.length > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <MessageSquare className="size-3" aria-hidden="true" />
+                            {comments.length} {comments.length === 1 ? "comment" : "comments"}
+                          </span>
                         )}
-                      />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      {isEditing ? (
-                        /* Edit form */
-                        <div className="space-y-2">
-                          <Input
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            className="h-9 rounded-xl text-sm"
-                            placeholder="Issue title"
-                          />
-                          <textarea
-                            value={editingDescription}
-                            onChange={(e) => setEditingDescription(e.target.value)}
-                            rows={2}
-                            className="w-full resize-none rounded-xl border border-input bg-background px-3 py-2 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            placeholder="Describe the issue…"
-                          />
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 rounded-xl px-3 text-xs"
-                              disabled={savingId === r.id || !editingTitle.trim()}
-                              onClick={() => saveEdit(r.id)}
-                            >
-                              {savingId === r.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <>
-                                  <Save className="mr-1 h-3 w-3" />
-                                  Save
-                                </>
-                              )}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-8 rounded-xl px-3 text-xs"
-                              onClick={cancelEditing}
-                            >
-                              <X className="mr-1 h-3 w-3" />
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <p className="text-sm font-semibold leading-snug text-foreground">
-                            {r.title}
-                          </p>
-                          {r.description ? (
-                            <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-                              {r.description}
-                            </p>
-                          ) : null}
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <CalendarDays className="h-3 w-3" />
-                              {formatDateInIndia(r.created_at, {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </span>
-                            {canEdit ? (
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-                                  onClick={() => startEditing(r)}
-                                >
-                                  <Pencil className="h-2.5 w-2.5" />
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
-                                  disabled={deletingId === r.id}
-                                  onClick={() => deleteRequest(r.id)}
-                                >
-                                  {deletingId === r.id ? (
-                                    <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                                  ) : (
-                                    <Trash2 className="h-2.5 w-2.5" />
-                                  )}
-                                  Delete
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground/60">
-                                Locked after owner action
-                              </span>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    <Badge
-                      className={cn(
-                        "ml-auto shrink-0 text-[11px]",
-                        STATUS_CHIP_CLASS[r.status],
-                      )}
-                    >
-                      {r.status.replace("_", " ")}
-                    </Badge>
-                  </div>
-
-                  {/* ── Owner comments ── */}
-                  {r.owner_comments.length > 0 ? (
-                    <div className="border-t border-border/60 bg-muted/20 px-3 pb-3 pt-2.5">
-                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/80">
-                        Owner Comments
-                      </p>
-                      <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
-                        {r.owner_comments.map((comment) => (
-                          <div
-                            key={comment.id}
-                            className="flex gap-2 rounded-lg border border-border/60 bg-background/80 px-2.5 py-2"
-                          >
-                            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                              <MessageSquare className="h-2.5 w-2.5 text-primary" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs leading-relaxed text-foreground/90">
-                                {comment.comment}
-                              </p>
-                              <p className="mt-1 text-[10px] text-muted-foreground">
-                                {formatDateInIndia(comment.created_at, {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </p>
-                            </div>
-                          </div>
-                        ))}
                       </div>
                     </div>
-                  ) : null}
-                </CardContent>
+                    <div className="ml-auto flex shrink-0 items-center gap-2">
+                      <Badge className={getStatusChipClass(request.status)}>
+                        {statusLabel(request.status)}
+                      </Badge>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn("size-4 text-muted-foreground transition-transform", expanded && "rotate-180")}
+                      />
+                    </div>
+                  </div>
+                </button>
+
+                <Expansion open={expanded}>
+                  <div className="space-y-4 border-t bg-muted/20 p-4 text-sm">
+                    <p className="whitespace-pre-wrap leading-relaxed">
+                      {request.description || "No description provided."}
+                    </p>
+                    {comments.length > 0 && (
+                      <div>
+                        <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Owner comments</h3>
+                        <ol className="space-y-3 border-l-2 border-primary/25 pl-3">
+                          {comments.map((comment) => (
+                            <li key={comment.id}>
+                              <p className="whitespace-pre-wrap leading-relaxed">{comment.comment}</p>
+                              <time dateTime={comment.created_at} className="text-xs text-muted-foreground">
+                                {formatDateTimeInIndia(comment.created_at)}
+                              </time>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                      <span className="text-xs text-muted-foreground">
+                        Updated {formatDateTimeInIndia(request.updated_at)}
+                      </span>
+                      {request.status === "open" ? (
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" onClick={() => setAction({ type: "edit", request })}>
+                            <Pencil aria-hidden="true" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => setAction({ type: "delete", request })}
+                          >
+                            <Trash2 aria-hidden="true" /> Delete
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <LockKeyhole className="size-3.5" aria-hidden="true" />
+                          Only open requests can be edited or deleted.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Expansion>
               </ListCard>
             );
           })}
-          </AnimatePresence>
-        </div>
+        </AnimatePresence>
+      </section>
+
+      {action && (
+        <RequestDialog
+          action={action}
+          onClose={() => setAction(null)}
+          onRefresh={(id) => {
+            setAction(null);
+            setExpandedId(id ?? null);
+            reload();
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );

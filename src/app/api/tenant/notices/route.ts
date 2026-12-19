@@ -39,7 +39,8 @@ export async function GET() {
     .eq("hostel_id", tenant.hostel_id)
     .eq("is_published", true)
     .is("deleted_at", null)
-    .order("published_at", { ascending: false });
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

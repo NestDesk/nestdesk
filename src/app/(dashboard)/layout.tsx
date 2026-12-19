@@ -41,7 +41,7 @@ export default async function DashboardLayout({
   }
 
   return (
-    <DashboardShell isPhoneVerified={owner.phone_verified} account={getPortalAccount(user, "Owner")}>
+    <DashboardShell isPhoneVerified={owner.phone_verified} account={getPortalAccount(user, "Owner", owner.full_name)}>
       {children}
     </DashboardShell>
   );

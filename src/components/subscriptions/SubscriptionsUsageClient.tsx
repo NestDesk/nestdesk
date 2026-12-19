@@ -12,6 +12,7 @@ export type PlanUsage = {
 };
 
 type SubscriptionsUsageClientProps = PlanUsage & {
+  showBillingHistory?: boolean;
   currentPlanDisplayName: string;
   unusedCreditPaise: number;
   displayExpiresOn: string | null;
@@ -34,7 +35,7 @@ function CardPattern() {
 
 export function SubscriptionsUsageClient({
   currentPlanDisplayName, propertyCount, tenantCount, maxProperties, maxTenants,
-  unusedCreditPaise, displayExpiresOn, downgradeNote, gracePeriod,
+  unusedCreditPaise, displayExpiresOn, downgradeNote, gracePeriod, showBillingHistory = true,
 }: SubscriptionsUsageClientProps) {
   const usage = [
     { label: "Properties", count: propertyCount, max: maxProperties, Icon: Building2 },
@@ -72,9 +73,11 @@ export function SubscriptionsUsageClient({
       <div className="usage-panel">
         <div className="flex flex-wrap items-center justify-between gap-1">
           <h2>Plan usage</h2>
-          <a href="#billing-history" className="billing-link">
-            <ReceiptText aria-hidden="true" /> Billing history <ArrowDown aria-hidden="true" />
-          </a>
+          {showBillingHistory && (
+            <a href="#billing-history" className="billing-link">
+              <ReceiptText aria-hidden="true" /> Billing history <ArrowDown aria-hidden="true" />
+            </a>
+          )}
         </div>
         <div className="usage-stats">
           {usage.map(({ label, count, max, Icon }) => (

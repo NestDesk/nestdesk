@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { createClient as createBrowserClient } from "../../lib/supabase/client";
-import { BrandMark } from "../layout/BrandMark";
+import { BrandHomeLink } from "../layout/BrandHomeLink";
 import { Badge } from "../ui/badge";
 
 interface AdminTopBarProps {
@@ -65,7 +65,7 @@ export function AdminTopBar({
       fullWidth
       left={
         <>
-          <BrandMark className="size-7 lg:hidden" />
+          <BrandHomeLink className="lg:hidden" markClassName="size-7" />
           {onToggleSidebar ? (
             <Button
               type="button"

@@ -1,5 +1,7 @@
 /* The content column, not the viewport, constrains the portal's collections. */
 .workspace { font-variant-numeric: tabular-nums; }
+.tenant-workspace .building-mark { flex: none; width: 3rem; color: hsl(var(--primary)); }
+.tenant-workspace .directory-controls:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .workspace .nd-navbar > div { padding-inline: var(--gutter); }
 .workspace-main {
   container: workspace / inline-size;

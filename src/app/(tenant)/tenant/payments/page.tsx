@@ -1,242 +1,254 @@
 "use client";
 
-import { ValueInfo } from "../../../../components/ui/value-info";
-import { PortalLoading } from "../../../../components/ui/portal-loading";
-
-import { useEffect, useState } from "react";
+import "../../../(dashboard)/payments/payments.css";
+import { useMemo, useState } from "react";
+import { TenantResource } from "../TenantResource";
+import { ArrowUpDown, CalendarDays, ChevronRight, FileDown, Receipt, RotateCcw } from "lucide-react";
+import { PaymentDialog } from "../../../../components/payments/PaymentDialog";
+import { PaymentStatusBadge, paymentSorts } from "../../../../components/payments/PaymentsHistory";
+import { PaymentsLedgerSkeleton } from "../../../../components/payments/PaymentsLedgerSkeleton";
+import { METHOD_LABEL as manualMethods } from "../../../../components/tenants/tenant-constants";
 import { Badge } from "../../../../components/ui/badge";
-import { Card, CardContent } from "../../../../components/ui/card";
-import { CreditCard, Download, IndianRupee, Receipt } from "lucide-react";
-import { toast } from "sonner";
+import { Button } from "../../../../components/ui/button";
+import { DirectorySelect, DirectoryToolbar } from "../../../../components/ui/DirectoryToolbar";
+import { ListPagination } from "../../../../components/ui/list-pagination";
+import { ValueInfo } from "../../../../components/ui/value-info";
 import { formatDateInIndia } from "../../../../lib/date";
-import { printInvoice } from "../../../../lib/invoice";
-import { getStatusChipClass } from "../../../../lib/status-theme";
-import { cn } from "../../../../lib/utils";
+import {
+  formatBillingPeriod, formatDateShort, formatInvoiceAmount, printInvoice, type InvoicePayment,
+} from "../../../../lib/invoice";
 
-type PaymentRow = {
-  hostel_name: string;
-  tenant_name: string | null;
-  room_number: string | null;
+type Payment = InvoicePayment & {
   id: string;
-  amount: number;
-  month: string;
-  billing_start?: string | null;
-  billing_end?: string | null;
-  status: "paid" | "disputed";
-  method: string | null;
-  receipt_number: string | null;
-  notes: string | null;
-  paid_on: string;
-  created_at: string;
-  hostel_billing_address?: string | null;
-  hostel_address?: string | null;
-  hostel_gst_number?: string | null;
-  hostel_pan_number?: string | null;
+  status: "paid" | "disputed" | "pending" | "overdue";
 };
 
-type Summary = {
-  totalPaid: number;
-  disputedAmount: number;
-  total: number;
+type PaymentHistory = {
+  payments: Payment[];
+  summary: { totalPaid: number; disputedAmount: number };
 };
 
-const METHOD_LABEL: Record<string, string> = {
-  cash: "Cash",
-  upi: "UPI",
-  bank_transfer: "Bank Transfer",
-  razorpay: "Razorpay",
-  other: "Other",
-};
+const methodLabels: Record<string, string> = { ...manualMethods, razorpay: "Razorpay" };
 
-function formatAmount(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(n);
+const sorts = paymentSorts.filter(({ column }) => column === "paid_on" || column === "amount" || column === "month");
+const initialFilters = { search: "", year: "all", method: "all", status: "all", sort: "newest" };
+const pageSize = 20;
+
+function methodLabel(method?: string | null) {
+  return method ? methodLabels[method] ?? method : "Not specified";
 }
 
-function formatMonth(dateStr: string) {
-  return formatDateInIndia(dateStr, {
-    month: "long",
-    year: "numeric",
-  });
+function printReceipt(payment: Payment) {
+  printInvoice({ ...payment, method: methodLabel(payment.method) });
 }
 
-function formatDate(dateStr: string) {
-  return formatDateInIndia(dateStr, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+function monthLabel(month: string) {
+  return formatDateInIndia(month, { month: "long", year: "numeric" });
 }
 
-function formatBillingPeriod(payment: PaymentRow) {
-  const parts: string[] = [];
-  if (payment.billing_start) parts.push(formatDate(payment.billing_start));
-  if (payment.billing_end) parts.push(formatDate(payment.billing_end));
-  if (parts.length > 0) return parts.join(" - ");
-  return formatMonth(payment.month);
+function Status({ status }: { status: Payment["status"] }) {
+  if (status === "paid" || status === "disputed") return <PaymentStatusBadge status={status} />;
+  return <Badge variant="warning" className="px-2 py-0.5 font-medium capitalize">{status}</Badge>;
 }
 
-export default function TenantPaymentsPage() {
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
-  const [summary, setSummary] = useState<Summary>({
-    totalPaid: 0,
-    disputedAmount: 0,
-    total: 0,
-  });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch("/api/tenant/payments", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) {
-          toast.error(json.error ?? "Could not load payments.");
-          return;
-        }
-        setPayments((json.payments ?? []) as PaymentRow[]);
-        setSummary(json.summary ?? { totalPaid: 0, disputedAmount: 0, total: 0 });
-      } catch {
-        toast.error("Network error. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    load().catch(() => {
-      // handled
-    });
-  }, []);
-
+function PaymentDetails({ payment, onClose }: { payment: Payment | null; onClose: () => void }) {
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-accent">
-          <CreditCard className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Payment History
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Rent payments and receipts.
-          </p>
-        </div>
-      </div>
-
-      {loading ? (
-        <PortalLoading layout="list" />
-      ) : (
+    <PaymentDialog open={!!payment} onClose={onClose} title="Payment details"
+      description={payment ? [payment.hostel_name, payment.room_number && `Room ${payment.room_number}`].filter(Boolean).join(" · ") : undefined}
+    >
+      {payment && (
         <>
-          {/* Summary */}
-          <dl className="grid grid-cols-2 divide-x rounded-2xl border bg-card shadow-soft">
-            <div className="min-w-0 p-4">
-              <dt className="text-xs text-muted-foreground">Total Paid</dt>
-              <dd className="mt-1 break-words text-xl font-semibold tracking-tight text-success"><ValueInfo label="Total paid" detail="The sum of your rent payments marked as paid.">{formatAmount(summary.totalPaid)}</ValueInfo></dd>
-            </div>
-            <div className="min-w-0 p-4">
-              <dt className="text-xs text-muted-foreground">Disputed</dt>
-              <dd className="mt-1 break-words text-xl font-semibold tracking-tight"><ValueInfo label="Disputed payments" detail="Payments marked as disputed are shown separately from your paid rent.">{formatAmount(summary.disputedAmount)}</ValueInfo></dd>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/40 p-4">
+            <p className="text-2xl font-semibold tracking-tight">{formatInvoiceAmount(payment.amount)}</p>
+            <Status status={payment.status} />
+          </div>
+          <dl className="my-5 grid grid-cols-2 gap-4 text-sm">
+            {[
+              ["Payment date", formatDateShort(payment.paid_on)],
+              ["Billing period", formatBillingPeriod(payment)],
+              ["Method", methodLabel(payment.method)],
+              ["Receipt", payment.receipt_number || "Not issued"],
+              ...(payment.notes ? [["Notes", payment.notes]] : []),
+            ].map(([label, value]) => (
+              <div key={label} className={label === "Notes" ? "col-span-2" : "min-w-0"}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="mt-1 whitespace-pre-wrap break-words font-medium">{value}</dd>
+              </div>
+            ))}
           </dl>
-
-          {payments.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
-              <IndianRupee className="h-8 w-8 text-muted-foreground/50" />
-              <p className="text-sm font-medium text-foreground">
-                No payments recorded yet
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Your rent payment history will appear here once recorded by your
-                owner.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {payments.map((p) => (
-                <Card
-                  key={p.id}
-                  className={cn(
-                    "rounded-2xl border transition-shadow hover:shadow-sm",
-                    p.status === "disputed"
-                      ? "border-teal-200/70 dark:border-teal-500/20"
-                      : "border-border/70",
-                  )}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex items-start gap-3">
-                        <div className="mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
-                          <IndianRupee className="h-4 w-4" />
-                        </div>
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-foreground">
-                              {formatMonth(p.month)}
-                            </span>
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "h-5 text-[11px]",
-                                getStatusChipClass(p.status),
-                              )}
-                            >
-                              {p.status.charAt(0).toUpperCase() + p.status.slice(1)}
-                            </Badge>
-                          </div>
-                          <p className="text-lg font-semibold tracking-tight text-foreground">
-                            {formatAmount(Number(p.amount))}
-                            {p.method && (
-                              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                via {METHOD_LABEL[p.method] ?? p.method}
-                              </span>
-                            )}
-                          </p>
-                          {p.paid_on && (
-                            <p className="text-xs text-muted-foreground">
-                              Paid on {formatDate(p.paid_on)}
-                            </p>
-                          )}
-                          <p className="text-xs text-muted-foreground">
-                            Billing period: {formatBillingPeriod(p)}
-                          </p>
-                          {p.notes && (
-                            <p className="text-xs text-muted-foreground">
-                              Note: {p.notes}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {p.receipt_number && (
-                        <div className="shrink-0 text-left sm:text-right">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 sm:justify-end sm:border-0 sm:pt-0">
-                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                              <Receipt className="h-3 w-3" />
-                              {p.receipt_number}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => printInvoice(p)}
-                              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-accent"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              Download
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+          {payment.receipt_number && (
+            <div className="flex justify-end border-t pt-4">
+              <Button type="button" className="h-11 w-full sm:w-auto" onClick={() => printReceipt(payment)}>
+                <FileDown aria-hidden="true" /> Print or save receipt
+              </Button>
             </div>
           )}
         </>
       )}
+    </PaymentDialog>
+  );
+}
+
+function RentHistory({ payments, summary }: PaymentHistory) {
+  const [filters, setFilters] = useState(initialFilters);
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Payment | null>(null);
+  const years = useMemo(() => Array.from(new Set(payments.map((p) => p.paid_on.slice(0, 4)))).sort().reverse(), [payments]);
+  const sort = sorts.find(({ value }) => value === filters.sort) ?? sorts[0];
+  const changedSettings = Number(filters.year !== "all") + Number(filters.method !== "all")
+    + Number(filters.status !== "all") + Number(filters.sort !== initialFilters.sort);
+
+  function changeFilters(update: Partial<typeof filters>) {
+    setFilters((previous) => ({ ...previous, ...update }));
+    setPage(1);
+  }
+
+  const matches = useMemo(() => {
+    const term = filters.search.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (filters.year !== "all" && !p.paid_on.startsWith(filters.year)) return false;
+      if (filters.status !== "all" && p.status !== filters.status) return false;
+      if (filters.method !== "all" && p.method !== filters.method) return false;
+      return !term || [p.receipt_number, monthLabel(p.month), p.month, formatDateShort(p.paid_on), p.paid_on, p.notes]
+        .some((value) => value?.toLowerCase().includes(term));
+    }).sort((a, b) => {
+      const order = sort.column === "amount" ? a.amount - b.amount
+        : sort.column === "month" ? a.month.localeCompare(b.month) : a.paid_on.localeCompare(b.paid_on);
+      return sort.desc ? -order : order;
+    });
+  }, [payments, filters, sort]);
+
+  const start = (page - 1) * pageSize;
+  const rows = matches.slice(start, start + pageSize);
+  const sortDirection = sort.desc ? "descending" : "ascending";
+  const hasFilters = changedSettings > 0 || !!filters.search;
+
+  return (
+    <section id="payment-payments-panel" className="payment-summary" aria-label="Rent payment history">
+      <dl className="payment-metrics" aria-label="All-time rent totals">
+        <div>
+          <dt>Paid · all time</dt>
+          <dd className="text-success">
+            <ValueInfo label="Total paid" detail="All rent payments marked as paid, excluding disputes. Filters only apply to the history below.">
+              {formatInvoiceAmount(summary.totalPaid)}
+            </ValueInfo>
+          </dd>
+        </div>
+        <div>
+          <dt>Disputed · all time</dt>
+          <dd className={summary.disputedAmount ? "text-destructive" : undefined}>
+            <ValueInfo label="Disputed payments" detail="Payments marked as disputed are not included in your paid rent.">
+              {formatInvoiceAmount(summary.disputedAmount)}
+            </ValueInfo>
+          </dd>
+        </div>
+      </dl>
+
+      {payments.length > 0 && (
+        <>
+          <DirectoryToolbar id="rent-search" label="Payment history" placeholder="Search payments"
+            hint="Search by receipt number, billing month, date or notes."
+            searchQuery={filters.search} onSearchChange={(search) => changeFilters({ search })}
+            changedSettings={changedSettings}
+          >
+            <DirectorySelect label="Payment year" icon={CalendarDays} value={filters.year} onChange={(year) => changeFilters({ year })}>
+              <option value="all">All years</option>
+              {years.map((year) => <option key={year} value={year}>{year}</option>)}
+            </DirectorySelect>
+            <DirectorySelect label="Method" value={filters.method} onChange={(method) => changeFilters({ method })}>
+              <option value="all">All methods</option>
+              {Object.entries(methodLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </DirectorySelect>
+            <DirectorySelect label="Status" value={filters.status} onChange={(status) => changeFilters({ status })}>
+              <option value="all">All statuses</option>
+              <option value="paid">Paid</option>
+              <option value="disputed">Disputed</option>
+              <option value="pending">Pending</option>
+              <option value="overdue">Overdue</option>
+            </DirectorySelect>
+            <DirectorySelect label="Sort by" icon={ArrowUpDown} value={filters.sort} onChange={(sort) => changeFilters({ sort })}>
+              {sorts.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </DirectorySelect>
+          </DirectoryToolbar>
+          <div className="payment-results min-h-8">
+            <span role="status">
+              {matches.length > pageSize && `${start + 1}–${start + rows.length} of `}
+              {matches.length} {matches.length === 1 ? "payment" : "payments"}
+            </span>
+            {hasFilters && (
+              <button type="button" onClick={() => changeFilters(initialFilters)} aria-label="Reset filters">
+                <RotateCcw aria-hidden="true" /> Reset
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {!rows.length ? (
+        <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
+          <Receipt aria-hidden="true" className="size-5 text-muted-foreground" />
+          <p className="text-sm font-medium">{payments.length ? "No matching payments" : "No payments recorded yet"}</p>
+          <p className="text-xs text-muted-foreground">
+            {payments.length ? "Try a different search or reset your filters." : "Rent payments will appear here once your property owner records them."}
+          </p>
+        </div>
+      ) : (
+        <div className="payment-sheet payment-history">
+          <table>
+            <caption className="sr-only">Rent payments, sorted by {sort.label}</caption>
+            <thead>
+              <tr>
+                <th scope="col" aria-sort={sort.column === "month" ? sortDirection : undefined}>Billing month</th>
+                <th scope="col" aria-sort={sort.column === "paid_on" ? sortDirection : undefined}>Payment date</th>
+                <th scope="col">Billing period</th>
+                <th scope="col">Status</th>
+                <th scope="col" className="text-right" aria-sort={sort.column === "amount" ? sortDirection : undefined}>Amount</th>
+                <th scope="col"><span className="sr-only">Details</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row">
+                    {monthLabel(p.month)}
+                    {p.receipt_number && (
+                      <small>
+                        <button type="button" className="relative z-[1] flex max-w-full items-center gap-1 text-left text-primary hover:underline"
+                          aria-label={`Print or save receipt ${p.receipt_number}`} onClick={() => printReceipt(p)}>
+                          <FileDown aria-hidden="true" className="size-3.5 shrink-0" />
+                          <span className="min-w-0">{p.receipt_number}</span>
+                        </button>
+                      </small>
+                    )}
+                  </th>
+                  <td>{formatDateShort(p.paid_on)}{p.method && <span className="text-xs text-muted-foreground"> · {methodLabel(p.method)}</span>}</td>
+                  <td>{formatBillingPeriod(p)}</td>
+                  <td><Status status={p.status} /></td>
+                  <td className="text-right font-semibold">{formatInvoiceAmount(p.amount)}</td>
+                  <td>
+                    <button type="button" className="history-details" onClick={() => setSelected(p)}
+                      aria-label={`View payment details for ${monthLabel(p.month)}, ${formatDateShort(p.paid_on)}, ${formatInvoiceAmount(p.amount)}`}>
+                      <ChevronRight aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ListPagination page={page} total={matches.length} pageSize={pageSize} onPageChange={setPage} label="Payment history pages" />
+      <PaymentDetails payment={selected} onClose={() => setSelected(null)} />
+    </section>
+  );
+}
+
+export default function TenantPaymentsPage() {
+  return (
+    <div className="payments-workspace">
+      <TenantResource<PaymentHistory> resource="payments" label="your payment history" loading={<PaymentsLedgerSkeleton />}>
+        {(history) => <RentHistory {...history} />}
+      </TenantResource>
     </div>
   );
 }

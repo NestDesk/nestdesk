@@ -10,11 +10,8 @@ import { Expansion, ListCard } from "../ui/motion";
 import { formatTenantAmount, formatTenantDate } from "./tenant-utils";
 import type { RoomSummary, TenantPaymentCoverage, TenantRow, TenantSortOption, TenantStatus } from "./tenant-types";
 
-type DirectoryProps = {
-  tenants: TenantRow[];
-  roomsByHostel: Record<string, RoomSummary[]>;
+type DirectoryActions = {
   profilePhotos: Record<string, string>;
-  sortOption: TenantSortOption;
   editingId: string | null;
   onReview: (tenant: TenantRow) => void;
   onManage: (tenant: TenantRow) => void;
@@ -23,6 +20,12 @@ type DirectoryProps = {
   onCoverage: (tenant: TenantRow, coverage: TenantPaymentCoverage) => void;
   renderEditor: (tenant: TenantRow) => ReactNode;
 };
+
+type DirectoryProps = {
+  tenants: TenantRow[];
+  roomsByHostel: Record<string, RoomSummary[]>;
+  sortOption: TenantSortOption;
+} & ({ readOnly: true } | ({ readOnly?: false } & DirectoryActions));
 
 const statusColor: Record<TenantStatus, string> = {
   active: "bg-success/10 text-success",
@@ -54,17 +57,17 @@ function RoomHeader({ id, tenant, room }: { id: string; tenant: TenantRow; room?
   );
 }
 
-type RowProps = Pick<DirectoryProps, "sortOption" | "onReview" | "onManage" | "onPayment" | "onHistory" | "onCoverage"> & {
+type RowProps = {
   tenant: TenantRow;
-  photoUrl?: string | null;
+  sortOption: TenantSortOption;
   coverage?: TenantPaymentCoverage;
-  editing: boolean;
+  actions?: DirectoryActions;
 };
 
-function TenantCard({
-  tenant, editing, photoUrl, coverage, sortOption, onReview, onManage, onHistory, onPayment, onCoverage,
-}: RowProps) {
+function TenantCard({ tenant, coverage, sortOption, actions }: RowProps) {
   const { full_name: name, status, agreed_rent_amount: rent } = tenant;
+  const Trigger = actions ? "button" : "span";
+  const photoUrl = actions && (tenant.profile_photo_url ?? actions.profilePhotos[tenant.id]);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   const active = status === "active";
   const showRoom = sortOption !== "room_number";
@@ -73,11 +76,11 @@ function TenantCard({
   return (
     <article className="tenant-card" aria-labelledby={`tenant-name-${tenant.id}`}>
       <div className="tenant-identity">
-        <button
-          type="button"
-          className="tenant-profile"
-          onClick={() => onReview(tenant)}
-          aria-label={`Review profile for ${name}`}
+        <Trigger
+          type={actions ? "button" : undefined}
+          className={cn("tenant-profile", !actions && "pointer-events-none")}
+          onClick={actions ? () => actions.onReview(tenant) : undefined}
+          aria-label={actions ? `Review profile for ${name}` : undefined}
         >
           {photoUrl ? (
             <Image src={photoUrl} alt="" width={40} height={40} className="tenant-avatar object-cover" />
@@ -85,8 +88,8 @@ function TenantCard({
             <span className="tenant-avatar bg-accent text-accent-foreground" aria-hidden="true">{initials}</span>
           )}
           <span id={`tenant-name-${tenant.id}`} className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-          <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-        </button>
+          {actions && <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />}
+        </Trigger>
         <div className="tenant-state">
           {active ? (
             <span className="tenant-kyc inline-flex items-center gap-1" title="KYC done">
@@ -100,12 +103,12 @@ function TenantCard({
           </span>
         </div>
         <div className="tenant-contacts">
-          {tenant.phone && (
+          {actions && tenant.phone && (
             <a href={`tel:${tenant.phone}`}>
               <Phone aria-hidden="true" /><span className="truncate">{tenant.phone}</span>
             </a>
           )}
-          {tenant.email && (
+          {actions && tenant.email && (
             <a href={`mailto:${tenant.email}`} title={tenant.email}>
               <Mail aria-hidden="true" /><span className="truncate">{tenant.email}</span>
             </a>
@@ -133,46 +136,46 @@ function TenantCard({
           </span>
         ) : active ? <span>Rent not set</span> : null}
         {coverage ? (
-          <button
-            type="button"
-            className={cn("tenant-balance", paid ? "text-success hover:bg-success/10" : "text-warning hover:bg-warning/10")}
-            onClick={() => onCoverage(tenant, coverage)}
+          <Trigger
+            type={actions ? "button" : undefined}
+            className={cn("tenant-balance", paid ? "text-success hover:bg-success/10" : "text-warning hover:bg-warning/10", !actions && "pointer-events-none")}
+            onClick={actions ? () => actions.onCoverage(tenant, coverage) : undefined}
           >
             {paid ? <CircleCheck aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
             {paid ? "Rent paid" : `${formatTenantAmount(coverage.pendingAmount)} pending`}
-            <span className="sr-only"> — view rent details for {name}</span>
-            <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
-          </button>
+            {actions && <span className="sr-only"> — view rent details for {name}</span>}
+            {actions && <ChevronRight aria-hidden="true" className="size-3 shrink-0" />}
+          </Trigger>
         ) : tenant.coverageUnavailable && active ? (
           <span>Status unavailable</span>
         ) : null}
       </div>
-      <div className="tenant-actions" role="group" aria-label={`Actions for ${name}`}>
-        <button type="button" onClick={() => onHistory(tenant)} aria-label={`Payment history for ${name}`}>
+      {actions && <div className="tenant-actions" role="group" aria-label={`Actions for ${name}`}>
+        <button type="button" onClick={() => actions.onHistory(tenant)} aria-label={`Payment history for ${name}`}>
           <History aria-hidden="true" />History
         </button>
-        <button type="button" onClick={() => onManage(tenant)} aria-label={`Manage ${name}`} aria-expanded={editing}>
+        <button type="button" onClick={() => actions.onManage(tenant)} aria-label={`Manage ${name}`} aria-expanded={actions.editingId === tenant.id}>
           <SquarePen aria-hidden="true" />Manage
         </button>
         {status === "pending" && (
-          <button type="button" className="tenant-action-main" onClick={() => onReview(tenant)} aria-label={`Review application for ${name}`}>
+          <button type="button" className="tenant-action-main" onClick={() => actions.onReview(tenant)} aria-label={`Review application for ${name}`}>
             Review <ChevronRight aria-hidden="true" />
           </button>
         )}
         {active && (
-          <button type="button" className="tenant-action-payment" onClick={() => onPayment(tenant)} aria-label={`Add payment for ${name}`}>
+          <button type="button" className="tenant-action-payment" onClick={() => actions.onPayment(tenant)} aria-label={`Add payment for ${name}`}>
             <Plus aria-hidden="true" />Add payment
           </button>
         )}
-      </div>
+      </div>}
     </article>
   );
 }
 
-export function TenantDirectory({
-  tenants, roomsByHostel, profilePhotos, editingId, renderEditor, ...rowProps
-}: DirectoryProps) {
-  const grouped = rowProps.sortOption === "room_number";
+export function TenantDirectory(props: DirectoryProps) {
+  const { tenants, roomsByHostel, sortOption } = props;
+  const actions = props.readOnly ? undefined : props;
+  const grouped = sortOption === "room_number";
   const groups = useMemo(() => grouped
     ? groupTenantsByRoom(tenants)
     : [{ key: "all", members: tenants }], [grouped, tenants]);
@@ -193,17 +196,16 @@ export function TenantDirectory({
             {headingId && <RoomHeader id={headingId} tenant={first} room={rooms.get(first.room_id ?? "")} />}
             <ul role="list" aria-labelledby={headingId} className="divide-y divide-border">
               {members.map((tenant) => {
-                const editing = editingId === tenant.id;
+                const editing = actions?.editingId === tenant.id;
                 return (
                   <li key={tenant.id}>
                     <TenantCard
-                      {...rowProps}
                       tenant={tenant}
-                      editing={editing}
-                      photoUrl={tenant.profile_photo_url ?? profilePhotos[tenant.id]}
+                      sortOption={sortOption}
+                      actions={actions}
                       coverage={coverage[tenant.id]}
                     />
-                    <Expansion open={editing}>{editing && renderEditor(tenant)}</Expansion>
+                    {actions && <Expansion open={editing}>{editing && actions.renderEditor(tenant)}</Expansion>}
                   </li>
                 );
               })}

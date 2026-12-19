@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandMark } from "../layout/BrandMark";
+import { BrandHomeLink } from "./BrandHomeLink";
 import { Indicator } from "../ui/motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -49,11 +49,11 @@ export const ownerNavItems = [
 
 export const tenantNavItems = [
   { label: "Dashboard", href: "/tenant/dashboard", icon: LayoutDashboard },
-  { label: "Payments", href: "/tenant/payments", icon: CreditCard },
+  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
   { label: "Notices", href: "/tenant/notices", icon: Megaphone },
   { label: "Maintenance", href: "/tenant/maintenance", icon: Wrench },
   { label: "Support Staff", href: "/tenant/support-staff", icon: Users },
-  { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
+  { label: "Payments", href: "/tenant/payments", icon: CreditCard },
   { label: "Terms & Conditions", href: "/tenant/terms", icon: FileText },
 ];
 
@@ -112,8 +112,7 @@ export function Sidebar({
           collapsed && !mobile ? "justify-center px-2" : "gap-2.5 px-5",
         )}
       >
-        <Link href="/" aria-label="NestDesk" className="flex items-center gap-2.5">
-          <BrandMark className="size-7 text-foreground" />
+        <BrandHomeLink className="flex items-center gap-2.5" markClassName="size-7" onNavigate={onNavigate}>
           {(!collapsed || mobile) && (
             <span className="flex flex-col">
               <span className="text-lg font-semibold leading-tight tracking-tight text-sidebar-foreground">
@@ -124,7 +123,7 @@ export function Sidebar({
               </span>
             </span>
           )}
-        </Link>
+        </BrandHomeLink>
       </div>
 
       <TooltipProvider delayDuration={100}>
@@ -149,7 +148,7 @@ export function Sidebar({
               <Link
                 key={href}
                 href={href}
-                data-break={["/payments", "/notices", "/profile", "/tenant/maintenance", "/tenant/profile"].includes(href) || undefined}
+                data-break={["/payments", "/notices", "/profile", "/tenant/maintenance", "/tenant/payments"].includes(href) || undefined}
                 aria-label={label}
                 onClick={onNavigate}
                 className={cn(

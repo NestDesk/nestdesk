@@ -9,14 +9,10 @@ import { AdminSidebar } from "../admin/AdminSidebar";
 import { Sidebar, type PortalType } from "./Sidebar";
 import type { OwnerPlan } from "../../lib/subscriptions";
 
-const mobileDestinations = {
-  owner: ["/dashboard", "/tenants", "/payments"],
-  tenant: ["/tenant/dashboard", "/tenant/payments", "/tenant/notices"],
-};
-
 interface MobileNavProps {
   isPhoneVerified?: boolean;
   portal: PortalType | "admin";
+  tabs: readonly { href: string }[];
   currentPlan?: OwnerPlan;
   propertyWarning?: string | null;
   open: boolean;
@@ -27,6 +23,7 @@ interface MobileNavProps {
 export function MobileNav({
   isPhoneVerified = true,
   portal,
+  tabs,
   currentPlan,
   propertyWarning,
   open,
@@ -46,13 +43,13 @@ export function MobileNav({
 
     const timeout = window.setTimeout(() => {
       const currentPath = window.location.pathname;
-      for (const href of mobileDestinations[portal]) {
+      for (const { href } of tabs) {
         if (href !== currentPath) router.prefetch(href);
       }
     }, 1200);
 
     return () => window.clearTimeout(timeout);
-  }, [portal, router]);
+  }, [portal, router, tabs]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

@@ -1,18 +1,21 @@
 import { ValueInfo } from "../ui/value-info";
 import Link from "next/link";
-import { CreditCard, CalendarDays, WalletCards, TrendingUp, ChevronRight, Users } from "lucide-react";
+import { Building2, CreditCard, CalendarDays, WalletCards, TrendingUp, ChevronRight, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import type { summarizeDashboardOccupancy } from "../../lib/dashboard-totals";
 import { formatDateInIndia } from "../../lib/date";
+import { formatPlanLabel } from "../../lib/subscriptions";
+import { Card } from "../ui/card";
 import { Metric } from "../ui/motion";
 
 const pages = {
   Payments: "/payments",
   Expenses: "/expenses",
-  "Cash Flow": "/reports",
+  Reports: "/reports",
   Occupancy: "/occupancy",
   "My Properties": "/hostels",
   Tenants: "/tenants",
+  "Subscriptions & Usage": "/subscriptions",
 } as const;
 
 type Navigate = (page: keyof typeof pages) => void;
@@ -38,6 +41,28 @@ export function ProgressLine({ value }: { value: number }) {
     <div aria-hidden="true" className="progress-line">
       <span style={{ transform: `scaleX(${Math.min(100, Math.max(0, value)) / 100})` }} />
     </div>
+  );
+}
+
+export function ProgressRing({ rate }: { rate: number }) {
+  return (
+    <svg viewBox="0 0 110 110" fill="none" aria-hidden="true">
+      <circle cx="55" cy="55" r="47" stroke="hsl(var(--border))" strokeWidth="10" />
+      {rate > 0 && (
+        <circle
+          className="occupancy-arc"
+          cx="55"
+          cy="55"
+          r="47"
+          stroke="hsl(var(--brand))"
+          strokeWidth="10"
+          pathLength="100"
+          strokeDasharray="100"
+          strokeDashoffset={100 - Math.min(rate, 100)}
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
   );
 }
 
@@ -136,7 +161,7 @@ export function CollectionStatement({
         </div>
         <div>
           <dt>
-            <OverviewLink page="Cash Flow" onNavigate={onNavigate}>
+            <OverviewLink page="Reports" onNavigate={onNavigate}>
               <TrendingUp aria-hidden="true" /> Net Cash Flow
             </OverviewLink>
           </dt>
@@ -156,6 +181,73 @@ export function CollectionStatement({
 }
 
 type Overview = ReturnType<typeof summarizeDashboardOccupancy>;
+
+export function DashboardOverview({ period, received, expected, expenses, overview, hasProperties,
+  currentPlan, status, expiresOn, expiredNote, onNavigate,
+}: {
+  period: string;
+  received: number;
+  expected: number;
+  expenses: number;
+  overview: Overview;
+  hasProperties: boolean;
+  currentPlan: string;
+  status: string;
+  expiresOn: string | null;
+  expiredNote?: string | null;
+  onNavigate?: Navigate;
+}) {
+  const { summary, properties, tenants } = overview;
+  const validTill = currentPlan === "free" || !expiresOn
+    ? "-"
+    : formatDateInIndia(expiresOn, { day: "2-digit", month: "short", year: "numeric" });
+  return (
+    <>
+      <CollectionStatement
+        period={period}
+        received={received}
+        expected={expected}
+        rate={expected > 0 ? Math.round(received / expected * 100) : 0}
+        outstanding={Math.max(expected - received, 0)}
+        expenses={expenses}
+        net={received - expenses}
+        onNavigate={onNavigate}
+      />
+      <OccupancyOverview
+        occupancy={summary}
+        properties={properties}
+        rate={summary.totalBeds > 0 ? Math.round(summary.occupiedBeds / summary.totalBeds * 100) : 0}
+        tenants={tenants}
+        hasProperties={hasProperties}
+        onNavigate={onNavigate}
+      />
+      <Card className="subscription-strip px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-primary/15">
+              <Building2 className="h-4 w-4 text-primary" />
+            </div>
+            <OverviewLink page="Subscriptions & Usage" onNavigate={onNavigate}>Subscription</OverviewLink>
+          </div>
+          <div className="plan-facts flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {[["Current Plan", formatPlanLabel(currentPlan)], ["Status", status.toUpperCase()], ["Valid Till", validTill]].map(([label, value]) => (
+              <div key={label} className="flex items-center gap-2 rounded-lg bg-muted/70 px-2.5 py-1.5">
+                <span>{label}</span>
+                <span className="font-semibold text-foreground">{value}</span>
+              </div>
+            ))}
+          </div>
+          <OverviewLink page="Subscriptions & Usage" onNavigate={onNavigate} action>Manage</OverviewLink>
+        </div>
+        {expiredNote && (
+          <div className="mt-3 rounded-2xl border border-amber-300/70 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/10 dark:text-amber-200">
+            {expiredNote}
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}
 
 function TenantOverview({ tenants, onNavigate }: { tenants: Overview["tenants"]; onNavigate?: Navigate }) {
   const statuses = [
@@ -252,23 +344,7 @@ export function OccupancyOverview({
         </div>
         <div className="occupancy-chart">
           <div className="occupancy-ring">
-            <svg viewBox="0 0 110 110" fill="none" aria-hidden="true">
-              <circle cx="55" cy="55" r="47" stroke="hsl(var(--border))" strokeWidth="10" />
-              {rate > 0 && (
-                <circle
-                  className="occupancy-arc"
-                  cx="55"
-                  cy="55"
-                  r="47"
-                  stroke="hsl(var(--brand))"
-                  strokeWidth="10"
-                  pathLength="100"
-                  strokeDasharray="100"
-                  strokeDashoffset={100 - Math.min(rate, 100)}
-                  strokeLinecap="round"
-                />
-              )}
-            </svg>
+            <ProgressRing rate={rate} />
             <ValueInfo
               label="Bed occupancy"
               detail={`${occupancy.occupiedBeds} of ${occupancy.totalBeds} beds occupied. Room counts are shown separately.`}

@@ -91,6 +91,9 @@ export async function PATCH(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
+    .eq("tenant_id", resolved.tenantId)
+    .eq("status", "open")
+    .is("deleted_at", null)
     .select("id, title, description, updated_at")
     .maybeSingle();
 
@@ -98,6 +101,9 @@ export async function PATCH(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  if (!updated) {
+    return NextResponse.json({ error: "This request is no longer open." }, { status: 403 });
+  }
   return NextResponse.json({ success: true, request: updated });
 }
 
@@ -134,17 +140,25 @@ export async function DELETE(
     );
   }
 
-  const { error } = await admin
+  const { data: deleted, error } = await admin
     .from("maintenance_requests")
     .update({
       deleted_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("tenant_id", resolved.tenantId)
+    .eq("status", "open")
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  if (!deleted) {
+    return NextResponse.json({ error: "This request is no longer open." }, { status: 403 });
+  }
   return NextResponse.json({ success: true });
 }

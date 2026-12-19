@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { PortalAccount } from "../../lib/portal-account";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
   DropdownMenu,
@@ -13,13 +14,7 @@ import {
 } from "../ui/dropdown-menu";
 import { LayoutDashboard, LogOut } from "lucide-react";
 
-export type LandingAccountUser = {
-  fullName: string;
-  email: string;
-  avatarUrl: string | null;
-};
-
-export function LandingAccountMenu({ user }: { user: LandingAccountUser }) {
+export function LandingAccountMenu({ user }: { user: PortalAccount }) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -48,7 +43,7 @@ export function LandingAccountMenu({ user }: { user: LandingAccountUser }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="inline-flex size-10 items-center justify-center rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label="Open account menu"
         >
           <Avatar className="h-8 w-8 border border-border/60">

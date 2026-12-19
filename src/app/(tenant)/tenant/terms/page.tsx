@@ -1,12 +1,13 @@
 "use client";
 
-import { PortalLoading } from "../../../../components/ui/portal-loading";
-
-import { useEffect, useState } from "react";
-import { AlertTriangle, FileText } from "lucide-react";
-import { Card, CardContent } from "../../../../components/ui/card";
-import { Separator } from "../../../../components/ui/separator";
+import Link from "next/link";
+import { CalendarDays, ChevronRight, Phone } from "lucide-react";
+import { BuildingMark } from "../../../../components/hostels/setup/BuildingMark";
+import { AlertBanner } from "../../../../components/ui/alert-banner";
+import { Card } from "../../../../components/ui/card";
 import { formatDateInIndia } from "../../../../lib/date";
+import { PROPERTY_TYPE_LABELS } from "../../../../lib/property-types";
+import { TenantResource } from "../TenantResource";
 
 type TermsData = {
   hostel_name: string;
@@ -18,102 +19,49 @@ type TermsData = {
   } | null;
 };
 
-const PROPERTY_TYPE_LABELS: Record<string, string> = {
-  pg: "PG",
-  hostel: "Hostel",
-  coliving: "Co-living",
-  rental: "Rental",
-};
-
-export default function TenantTermsPage() {
-  const [data, setData] = useState<TermsData | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([fetch("/api/tenant/terms").then((r) => r.json())])
-      .then(([termsData]) => {
-        setData(termsData);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
-    return (
-      <PortalLoading layout="list" />
-    );
-  }
-
-  const content = data?.terms?.content ?? null;
-  const isDefault = data?.terms?.is_default ?? true;
-  const updatedAt = data?.terms?.updated_at
-    ? formatDateInIndia(data.terms.updated_at, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : null;
-
-  const propertyTypeLabel = data?.property_type
-    ? (PROPERTY_TYPE_LABELS[data.property_type] ?? data.property_type)
-    : null;
+function PropertyTerms({ hostel_name, property_type, terms }: TermsData) {
+  const content = terms?.content?.trim();
+  const published = Boolean(content && !terms?.is_default);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500">
-          <FileText className="h-5 w-5" />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-foreground">
-            Terms & Conditions
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {data?.hostel_name ?? "Your Property"}
-            {propertyTypeLabel ? (
-              <>
-                {" "}
-                &nbsp;·&nbsp; <span>{propertyTypeLabel}</span>
-              </>
-            ) : null}
-          </p>
-        </div>
-      </div>
-
-      {/* Disclaimer if default */}
-      {(!content || isDefault) && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-          <div className="text-sm text-warning">
-            Your property owner has not yet
-            customized and published the terms and conditions. Please contact them
-            for the official version.
+    <Card className="mx-auto max-w-4xl overflow-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b p-5 sm:px-8">
+        <div className="flex items-center gap-3">
+          <BuildingMark floors={3} />
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">{hostel_name}</h2>
+            {property_type && <p className="text-sm text-muted-foreground">{PROPERTY_TYPE_LABELS[property_type] ?? property_type}</p>}
           </div>
         </div>
-      )}
+        {published && terms?.updated_at && (
+          <time className="flex items-center gap-1.5 text-xs text-muted-foreground" dateTime={terms.updated_at}>
+            <CalendarDays className="size-4" /> Updated {formatDateInIndia(terms.updated_at)}
+          </time>
+        )}
+      </header>
+      <article className="p-5 sm:p-8">
+        {!published && (
+          <AlertBanner variant="warning" className="mb-0 text-sm leading-relaxed">
+            {content ? "These are default terms, not custom rules from your property owner." : "Your property owner hasn’t published any terms yet."}
+            {" "}Contact the owner for the official terms.
+          </AlertBanner>
+        )}
+        {content && (
+          <p className="whitespace-pre-wrap text-sm leading-7 [&:not(:first-child)]:mt-5">{content}</p>
+        )}
+      </article>
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-sm sm:px-8">
+        <span className="text-muted-foreground">Questions about your stay?</span>
+        <Link className="overview-action" href="/tenant/support-staff"><Phone /> Support staff <ChevronRight /></Link>
+      </footer>
+    </Card>
+  );
+}
 
-      {/* Terms content */}
-      <Card className="rounded-2xl border-border/70 bg-card/80">
-        <CardContent className="p-5">
-          {content ? (
-            <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-foreground">
-              {content}
-            </pre>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Terms and conditions have not been set for this property yet.
-            </p>
-          )}
-          {updatedAt && !isDefault && (
-            <>
-              <Separator className="my-4" />
-              <p className="text-xs text-muted-foreground">
-                Last updated: {updatedAt}
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+export default function TenantTermsPage() {
+  return (
+    <TenantResource<TermsData> resource="terms" label="property terms">
+      {(data) => <PropertyTerms {...data} />}
+    </TenantResource>
   );
 }
