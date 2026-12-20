@@ -25,6 +25,15 @@
 .product-example .figure-lines > div { min-height: 2.85rem; }
 .product-example dd .bed-map { grid-template-columns: repeat(2, 1.5rem); }
 .product-example dd .bed-map + span { min-width: 3rem; text-align: right; }
+.mess-example-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .25rem;
+  margin-top: .5rem;
+}
+.mess-example-counts > div { display: flex; flex-direction: column-reverse; }
+.mess-example-counts dt { font-size: .75rem; color: hsl(var(--muted-foreground)); }
+.mess-example-counts dd { font-size: 1.2rem; font-weight: 610; letter-spacing: -.04em; }
 .product-property {
   display: grid;
   grid-template-columns: auto 1fr;

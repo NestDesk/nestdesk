@@ -185,7 +185,7 @@ export const tenantTopics: HelpTopic[] = [
           "In **My meal plan**, select today or one of the next six dates.",
           "Choose **Attending** or **Skipping** for each meal. Select **Clear** to remove a response.",
         ],
-        tip: "The menu repeats every week, but each response applies to one date only. The menu is available during an active stay.",
+          tip: "The menu repeats weekly, but each response applies to one date. You need an active stay and a published menu at a property with a paid plan. You don’t need your own subscription.",
         keywords: "food breakfast lunch dinner snacks timings skip",
         action: { label: "Open Food/Mess", href: "/tenant/food-mess" },
       },

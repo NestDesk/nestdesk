@@ -23,6 +23,7 @@ import {
   Check,
   MessageCircle,
   Megaphone,
+  Utensils,
   ArrowRight,
   ArrowUpRight,
 } from "lucide-react";
@@ -45,7 +46,7 @@ const steps = [
   {
     step: "03",
     title: "Manage daily operations",
-    description: "Track payments, expenses, notices and maintenance.",
+    description: "Track payments and expenses, plan meals and manage maintenance requests.",
   },
 ];
 
@@ -79,6 +80,7 @@ const trustBadges = [
   { icon: Building2, label: "Live occupancy visibility" },
   { icon: MessageSquare, label: "Maintenance requests" },
   { icon: MessageCircle, label: "WhatsApp rent reminders" },
+  { icon: Utensils, label: "Food & mess management" },
   { icon: Megaphone, label: "Broadcast tenant notices" },
   { icon: Users, label: "Owner and tenant dashboards" },
 ];

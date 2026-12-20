@@ -43,6 +43,14 @@ const questions = [
     ),
   },
   {
+    question: "Can I plan meals and track kitchen costs?",
+    answer: (
+      <>Yes. Every paid plan includes <Link href="/features/food-mess-management">Food/Mess</Link>.
+        Share a weekly menu, see who plans to eat and check which ingredients need restocking.
+        Record food bills and portions served to see your cost per meal.</>
+    ),
+  },
+  {
     question: "Can I manage a hostel and a co-living property together?",
     answer: (
       <>Yes. Choose a plan that covers both properties and your total active tenants.

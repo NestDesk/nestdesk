@@ -3,7 +3,7 @@ import {
   ArrowLeft, BedDouble, Clock3, DoorOpen, HandCoins, Layers3, PanelsTopLeft, ReceiptText, TrendingUp,
 } from "lucide-react";
 import { formatDateInIndia } from "../../lib/date";
-import { EXPENSE_PAYMENT_MODE_LABEL, type ExpenseRow } from "../../lib/expenses";
+import { EXPENSE_PAYMENT_MODE_LABEL, expenseGroups, type ExpenseRow } from "../../lib/expenses";
 import type { OwnerPreview } from "../../lib/owner-preview";
 import { getPlanConfig } from "../../lib/subscriptions";
 import { ExpenseLedger, ExpenseMetrics, expenseSorts, type StatusFilter } from "../expenses/ExpenseLedger";
@@ -13,6 +13,7 @@ import { Metrics } from "../reports/ReportParts";
 import { SubscriptionsUsageClient } from "../subscriptions/SubscriptionsUsageClient";
 import { Card } from "../ui/card";
 import { rupees } from "./OverviewMetrics";
+import { PreviewMess } from "./PreviewMess";
 import { PreviewPayments } from "./PreviewPayments";
 import { PreviewTenants } from "./PreviewTenants";
 import type { PreviewView } from "./ProductPreview";
@@ -80,11 +81,13 @@ function PreviewProperties({ preview, occupancy }: { preview: OwnerPreview; occu
 function PreviewExpenses({ preview }: { preview: OwnerPreview }) {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [detail, setDetail] = useState<ExpenseRow | null>(null);
-  const rows = preview.expenses.filter((row) => status === "all" || row.status === status);
+  const rows = preview.expenses.filter((row) =>
+    expenseGroups.property.all.includes(row.category) && (status === "all" || row.status === status),
+  );
   return (
     <div className="expenses-workspace space-y-3 text-sm">
-      <p className="font-medium">{preview.dashboard.period}</p>
-      <ExpenseMetrics totals={preview.expenseTotals} status={status} onChange={(next) => {
+      <p className="font-medium">Property bills · {preview.dashboard.period}</p>
+      <ExpenseMetrics totals={preview.propertyExpenseTotals} status={status} onChange={(next) => {
         setStatus(next);
         setDetail(null);
       }} />
@@ -119,6 +122,8 @@ export default function PreviewScreens({ active, preview }: {
       return <PreviewProperties preview={preview} occupancy={active === "Occupancy"} />;
     case "Expenses":
       return <PreviewExpenses preview={preview} />;
+    case "Food/Mess":
+      return <PreviewMess mess={preview.mess} />;
     case "Reports":
       return (
         <div className="owner-reports">

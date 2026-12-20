@@ -5,7 +5,8 @@ import { reportRequest, type ReportScope } from "../../../../lib/reports/scope";
 import { readAllPages, readPages } from "../../../../lib/supabase/read-all-pages";
 
 export function GET(req: NextRequest) {
-  return reportRequest(req, (scope) => loadReport(scope, req.nextUrl.searchParams.get("view")));
+  const view = req.nextUrl.searchParams.get("view");
+  return reportRequest(req, (scope) => loadReport(scope, view), { includesExpenseDetails: view !== "summary" });
 }
 
 async function loadReport(

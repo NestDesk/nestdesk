@@ -5,6 +5,7 @@ import { toIndianDateString } from "../date";
 import { createAdminClient } from "../supabase/admin";
 import { readAllPages } from "../supabase/read-all-pages";
 import { getAuthenticatedUser } from "../supabase/server";
+import { requirePaidPlan } from "../subscription-plans";
 import { reportRange, validReportRange, type ReportRange } from "./period";
 
 export type Property = {
@@ -27,7 +28,11 @@ export type ReportScope = ReportRange & {
 
 const dates = z.object({ startDate: z.iso.date().optional(), endDate: z.iso.date().optional() });
 
-export async function reportRequest(req: NextRequest, load: (scope: ReportScope) => Promise<unknown>) {
+export async function reportRequest(
+  req: NextRequest,
+  load: (scope: ReportScope) => Promise<unknown>,
+  options?: { includesExpenseDetails: boolean },
+) {
   try {
     const user = await getAuthenticatedUser();
     const owner = user && await getOwnerAccount(user.id);
@@ -43,6 +48,11 @@ export async function reportRequest(req: NextRequest, load: (scope: ReportScope)
     }
 
     const admin = createAdminClient();
+    // Itemized reports include private Food/Mess bills as well as property costs.
+    if (options?.includesExpenseDetails) {
+      const denied = await requirePaidPlan(admin, owner.id, "This report");
+      if (denied) return denied;
+    }
     const query = admin.from("hostels").select("id, name, city, property_code, is_active")
       .eq("owner_id", owner.id).order("name").order("id");
     const properties: Property[] = await readAllPages((from, to) => query.range(from, to));

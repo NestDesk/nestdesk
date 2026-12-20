@@ -26,8 +26,8 @@ export default async function PricingPage() {
               Pricing for <span className="text-primary">PGs and hostels</span>
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-balance leading-relaxed text-muted-foreground sm:text-lg">
-              Start free with tenant records and rent receipts. Add occupancy tracking,
-              expenses and reports when you need them.
+              Start free with tenant records, KYC and rent receipts. Every paid plan
+              adds occupancy tracking, expenses, Food/Mess and reports.
             </p>
           </div>
         </header>
@@ -52,7 +52,8 @@ export default async function PricingPage() {
                   Free covers <Link href="/features/tenant-management">tenant profiles</Link>,
                   KYC and <Link href="/features/rent-tracking">rent receipts</Link> within its
                   limits. Choose a paid plan if you need more capacity,{" "}
-                  <Link href="/features/room-occupancy">bed availability</Link> or{" "}
+                  <Link href="/features/room-occupancy">bed availability</Link>,{" "}
+                  <Link href="/features/food-mess-management">mess management</Link> or{" "}
                   <Link href="/features/whatsapp-rent-reminders">WhatsApp rent reminders</Link>.
                 </dd>
               </div>

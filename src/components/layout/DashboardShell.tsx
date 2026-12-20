@@ -94,6 +94,8 @@ export function DashboardShell({
   const showUpgradeOverlay =
     subscriptionLoaded &&
     currentPlan === "free" &&
+    // Food/Mess renders its own upgrade prompt from the API's plan check.
+    pathname !== "/food-mess" &&
     !freePlanAllowedPrefixes.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
@@ -140,9 +142,8 @@ export function DashboardShell({
                     This page is included in paid plans only.
                   </h2>
                   <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    Free users can access Dashboard, Tenants, Payments, and
-                    Subscriptions. Upgrade your plan to unlock all owner portal pages
-                    and full property management workflows.
+                    Upgrade to manage occupancy, expenses, Food/Mess, notices and
+                    maintenance, send rent reminders and view reports.
                   </p>
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
                     <Button

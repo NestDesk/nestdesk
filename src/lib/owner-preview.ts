@@ -3,7 +3,8 @@ import type { PaymentRow } from "../components/payments/PaymentsHistory";
 import type { RoomSummary, TenantRow } from "../components/tenants/tenant-types";
 import { summarizeDashboardBilling, summarizeDashboardOccupancy } from "./dashboard-totals";
 import { formatDateInIndia, getMonthRange, toIndianDateString } from "./date";
-import { accumulateExpenses, emptyExpenseTotals, type ExpenseRow } from "./expenses";
+import { accumulateExpenses, emptyExpenseTotals, expenseGroups, type ExpenseRow } from "./expenses";
+import { costPerServing } from "./mess-service";
 import { buildPaymentLedger } from "./payment-ledger";
 import { calculateDirectoryCoverage } from "./tenant-directory";
 
@@ -68,7 +69,11 @@ export async function createOwnerPreview(today = toIndianDateString()) {
   const coverage = calculateDirectoryCoverage(tenants, today);
   const duesToday = Object.values(coverage).reduce((sum, row) => sum + row.pendingAmount, 0);
 
+  // Supplier bills are part of overall cash flow but have their own directory.
+  const days = Number(today.slice(-2));
   const expenses: ExpenseRow[] = ([
+    { property: properties[0], title: "Kitchen groceries", category: "mess_groceries", amount: days * 620, date: today },
+    { property: properties[1], title: "Kitchen groceries", category: "mess_groceries", amount: days * 406, date: today },
     { property: properties[0], title: "Electricity bill", category: "electricity_bills", amount: 4200, date: day(7) },
     { property: properties[1], title: "Water bill", category: "water", amount: 1800, date: day(5) },
     { property: properties[0], title: "Internet bill", category: "internet", amount: 900, date: day(2) },
@@ -78,15 +83,32 @@ export async function createOwnerPreview(today = toIndianDateString()) {
     is_recurring: false, recurring_frequency: null, next_due_date: null,
     vendor_name: null, bill_number: null, notes: null,
   }));
-  const expenseTotals = accumulateExpenses(emptyExpenseTotals(), expenses);
+  const propertyExpenseTotals = accumulateExpenses(emptyExpenseTotals(),
+    expenses.filter((row) => expenseGroups.property.all.includes(row.category)));
+  const mess = properties.map(({ id, name }) => {
+    const residents = tenants.filter((tenant) => tenant.hostel_id === id).length;
+    const response = (attending: number, skipping: number) => ({
+      attending, skipping, unanswered: residents - attending - skipping,
+    });
+    const totals = accumulateExpenses(emptyExpenseTotals(),
+      expenses.filter((row) => row.hostel_id === id && expenseGroups.mess.all.includes(row.category)));
+    const served = days * (id === "A" ? 20 : 14);
+    return {
+      today, hostelId: id, property: name, residents,
+      responses: id === "A"
+        ? { Breakfast: response(6, 1), Lunch: response(5, 1), Snacks: response(4, 2), Dinner: response(7, 0) }
+        : { Breakfast: response(4, 1), Lunch: response(3, 2), Snacks: response(3, 1), Dinner: response(4, 0) },
+      prepared: served + days * 2, served, paid: totals.paid.amount, cost: costPerServing(totals, served),
+    };
+  });
   return {
     dashboard: {
       ...billing, period: shortDate(from) + " – " + shortDate(to),
-      expenses: expenseTotals.all.amount,
+      expenses: accumulateExpenses(emptyExpenseTotals(), expenses).paid.amount,
       overview: summarizeDashboardOccupancy(properties, tenants, rooms),
       currentPlan: "micro" as const, status: "Active", expiresOn: next.to,
     },
-    roomsByHostel, tenants, ledger, payments, expenses, expenseTotals, duesToday,
+    roomsByHostel, tenants, ledger, payments, expenses, propertyExpenseTotals, duesToday, mess,
   };
 }
 

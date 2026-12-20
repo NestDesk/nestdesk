@@ -1,12 +1,37 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { NextResponse } from "next/server";
 import {
+  getEffectivePlan,
   getPlanConfig,
   getPlanDisplayConfig,
+  isPaidPlan,
   type OwnerPlan,
   type PlanDisplayConfig,
+  type SubscriptionRecord,
 } from "./subscriptions";
 import { getOwnerActiveCustomInstitutionPlan } from "./custom-institution-plans";
 import type { CustomInstitutionPlanRecord } from "./custom-institution-plans";
+
+// Use the same subscription for the portal badge and paid API access. A cached
+// owner plan or an assigned (but not yet purchased) offer isn't proof of access.
+export function getCurrentOwnerSubscription(admin: SupabaseClient, ownerId: string) {
+  return admin.from("subscriptions")
+    .select("id, status, starts_at, ends_at, razorpay_sub_id, plan")
+    .eq("owner_id", ownerId)
+    .in("status", ["active", "grace_period"])
+    .order("starts_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<SubscriptionRecord>();
+}
+
+export async function requirePaidPlan(admin: SupabaseClient, ownerId: string, feature: "Food/Mess" | "This report") {
+  const { data, error } = await getCurrentOwnerSubscription(admin, ownerId);
+  if (error) return NextResponse.json({ error: "Could not verify subscription." }, { status: 500 });
+  if (!isPaidPlan(getEffectivePlan(data))) {
+    return NextResponse.json({ error: feature + " requires a paid plan.", code: "PLAN_REQUIRED" }, { status: 403 });
+  }
+  return null;
+}
 
 type SubscriptionPlanRow = {
   code: string;

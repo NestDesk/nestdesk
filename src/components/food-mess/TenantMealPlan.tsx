@@ -76,7 +76,7 @@ export function TenantMealPlan({ menu, dates, date, onDateChange }: {
             <CalendarCheck className="size-[18px] text-primary" aria-hidden="true" /> My meal plan
           </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Tell the kitchen which meals you’ll have. Choices apply only to the selected date.
+            Your property owner can see your name and choices. Each choice applies only to the selected date.
           </p>
         </div>
         <Select value={date} onValueChange={onDateChange} disabled={!!saving}>

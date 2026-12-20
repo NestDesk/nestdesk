@@ -30,5 +30,5 @@ export function GET(req: NextRequest) {
       readAllPages((from, to) => tenants.range(from, to)), collectPayments(), collectExpenses(),
     ]);
     return { properties, ...report.statement(residents) };
-  });
+  }, { includesExpenseDetails: true });
 }

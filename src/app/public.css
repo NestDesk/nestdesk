@@ -224,6 +224,13 @@
   background: hsl(var(--card)); box-shadow: 0 0 0 1px #11112008, 0 1px 5px #1111201f;
 }
 .business-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(1rem,2vw,1.7rem); }
+@media (min-width: 880px) {
+  .business-examples { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1120px) {
+  .business-examples { grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(1rem,1.5vw,1.25rem); }
+  .business-examples .figure-lines { padding-inline: clamp(.55rem, 3vw - 1.55rem, .85rem); }
+}
 .business-grid h3 { font-size: 1.18rem; font-weight: 600; letter-spacing: -.035em; line-height: 1.28; }
 .business-grid p { margin-top: .45rem; font-size: .92rem; line-height: 1.55; color: hsl(var(--muted-foreground)); }
 .business-grid p a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
@@ -243,9 +250,11 @@
 }
 .bed-figure { --tone: 217 65% 48%; }
 .cash-figure { --tone: 28 78% 46%; }
+.meal-figure { --tone: 262 50% 54%; }
 .dark .rent-figure { --tone: 164 60% 60%; }
 .dark .bed-figure { --tone: 214 84% 72%; }
 .dark .cash-figure { --tone: 34 90% 68%; }
+.dark .meal-figure { --tone: 262 70% 76%; }
 .figure-label, .figure-lines dt, .figure-lines > div { display: flex; align-items: center; gap: .5rem; }
 .figure-label { font-size: .875rem; font-weight: 520; }
 .figure-label svg { color: hsl(var(--tone)); width: 1.12rem; height: 1.12rem; }

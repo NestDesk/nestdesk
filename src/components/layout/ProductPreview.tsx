@@ -18,7 +18,7 @@ const PreviewScreens = dynamic(() => import("./PreviewScreens"), {
 
 type OwnerPage = (typeof ownerPageDetails)[number]["title"];
 const tabTitles = ["Dashboard", "Tenants", "Payments"] as const satisfies readonly OwnerPage[];
-const menuTitles = ["My Properties", "Occupancy", "Expenses", "Reports", "Subscriptions & Usage"] as const satisfies readonly OwnerPage[];
+const menuTitles = ["My Properties", "Occupancy", "Expenses", "Food/Mess", "Reports", "Subscriptions & Usage"] as const satisfies readonly OwnerPage[];
 export type PreviewView = (typeof tabTitles | typeof menuTitles)[number];
 
 function screenFor<T extends PreviewView>(title: T) {

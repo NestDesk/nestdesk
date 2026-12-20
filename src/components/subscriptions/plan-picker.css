@@ -152,9 +152,12 @@
 .tier-savings button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .included-benefits { padding: .5rem 0; text-align: center; }
 .included-benefits h3 { font-size: .875rem; font-weight: 590; }
-.included-benefits ul { display: flex; justify-content: center; flex-wrap: wrap; gap: .55rem clamp(.8rem, 2.4cqw, 2rem); margin-top: .7rem; }
-.included-benefits li { font-size: .8rem; color: var(--plan-muted); gap: .35rem; }
-.included-benefits svg { width: .9rem; height: .9rem; color: hsl(var(--primary)); stroke-width: 2.4; }
+.included-benefits ul {
+  display: grid; grid-template-columns: repeat(4, auto); justify-content: center;
+  gap: .55rem clamp(.8rem, 2.4cqw, 2rem); margin-top: .8rem;
+}
+.included-benefits li { text-align: left; font-size: .8rem; color: var(--plan-muted); gap: .35rem; }
+.included-benefits svg { width: .9rem; height: .9rem; flex-shrink: 0; color: hsl(var(--primary)); stroke-width: 2.4; }
 .plan-offer { padding: 1.1rem var(--plan-pad); }
 .plan-offer > svg { width: 2.9rem; height: 2.9rem; border-radius: .85rem; padding: .7rem; color: hsl(var(--primary)); background: hsl(var(--accent)); flex-shrink: 0; }
 .plan-offer h3 { font-size: 1rem; font-weight: 600; letter-spacing: -.03em; }
@@ -198,7 +201,7 @@
   .plan-offer { flex-wrap: wrap; gap: .85rem; }
   .plan-offer > :is(button, a) { flex-basis: 100%; }
   .included-benefits { text-align: left; }
-  .included-benefits ul { justify-content: start; }
+  .included-benefits ul { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 @container workspace (max-width: 32rem) {
   .plan-picker-heading { gap: .68rem; }
@@ -207,8 +210,6 @@
   .plan-cycle button:last-child { flex-grow: 1.25; }
   .tier-card { padding-inline: 1.1rem; }
   .tier-limits { display: flex; gap: .5rem 1.2rem; padding-block: .85rem 1rem; margin-top: .85rem; }
-  .included-benefits ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .included-benefits svg { flex-shrink: 0; }
   .assigned-offer > div:first-of-type { min-width: 70%; }
   .checkout-note { align-items: start; }
 }

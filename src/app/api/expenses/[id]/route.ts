@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireMessPlan } from "../../../../lib/food-mess-owner";
 import { createClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import {
@@ -41,6 +42,11 @@ async function resolveOwnerAndExpense(request: NextRequest, expenseId: string) {
         { status: 403 },
       ),
     };
+  }
+
+  if (request.nextUrl.searchParams.get("category_group") === "mess") {
+    const denied = await requireMessPlan(admin, owner.id);
+    if (denied) return { error: denied };
   }
 
   const { data: expense } = await admin

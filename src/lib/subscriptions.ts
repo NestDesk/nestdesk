@@ -114,6 +114,18 @@ const PLAN_CONFIG: Record<OwnerPlan, PlanConfig> = {
   },
 };
 
+// Keep the public comparison and the owner plan picker in sync.
+export const PAID_PLAN_FEATURES = [
+  "Occupancy tracking",
+  "Rent reminders",
+  "Expense tracking",
+  "Food/Mess management",
+  "Notices & maintenance",
+  "Reports & analytics",
+] as const;
+
+const messFeatures = "Food/Mess: weekly menus, tenant meal choices, serving counts, kitchen stock, food bills and cost per meal";
+
 const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
   free: {
     ...PLAN_CONFIG.free,
@@ -136,6 +148,7 @@ const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
       "Up to 1 property and 50 tenants",
       "Full Hostel setup, Occupancy tracking, and Tenant lifecycle workflows",
       "Rent payments, Expenses, Notices, Maintenance, and Profile management in one dashboard",
+      messFeatures,
       "Tenant KYC review, KYC Document uploads, and Approval tracking",
       "Reports and Analytics for occupancy, payments, defaulters,and expenses",
       "Email support for onboarding and day-to-day operations",
@@ -152,6 +165,7 @@ const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
       "Up to 2 properties and 120 tenants",
       "Full Hostel setup, Occupancy tracking, and Tenant lifecycle workflows",
       "Rent payments, Expenses, Notices, Maintenance, and Profile management in one dashboard",
+      messFeatures,
       "Tenant KYC review, KYC Document uploads, and Approval tracking",
       "Reports and Analytics for occupancy, payments, defaulters,and expenses",
       "Email support for onboarding and day-to-day operations",
@@ -168,6 +182,7 @@ const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
       "Up to 3 properties and 150 tenants",
       "Full Hostel setup, Occupancy tracking, and Tenant lifecycle workflows",
       "Rent payments, Expenses, Notices, Maintenance, and Profile management in one dashboard",
+      messFeatures,
       "Tenant KYC review, KYC Document uploads, and Approval tracking",
       "Reports and Analytics for occupancy, payments, defaulters,and expenses",
       "Email support for onboarding and day-to-day operations",
@@ -183,6 +198,7 @@ const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
       "Custom property and tenant limits for large portfolios",
       "Dedicated sales-assisted setup, onboarding, and rollout support",
       "Full access to Dashboard, Hostels, Tenants, Payments, Expenses, Occupancy, Notices, Maintenance, Reports, Subscriptions, and Settings",
+      messFeatures,
       "Tenant profile, ID, and KYC workflows for institutional use cases",
       "Separate institution and inmate portal access for large communities",
       "Priority rollout support, tailored reporting, and account management",

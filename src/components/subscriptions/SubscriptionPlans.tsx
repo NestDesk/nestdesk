@@ -7,7 +7,7 @@ import {
   ShieldCheck, Sparkles, Tag, Users,
 } from "lucide-react";
 import {
-  formatPlanAmount, getCheckoutPrice, getPlanAmountPaiseForCycle, getPlanConfig, getPlanRank,
+  formatPlanAmount, getCheckoutPrice, getPlanAmountPaiseForCycle, getPlanConfig, getPlanRank, PAID_PLAN_FEATURES,
   type OwnerPlan, type PlanDisplayConfig,
 } from "../../lib/subscriptions";
 import { Button } from "../ui/button";
@@ -28,6 +28,8 @@ type PlanProps = { plans: PlanDisplayConfig[] } & (
   | OwnerPlanProps
   | { mode: "landing"; isLoggedIn: boolean }
 );
+
+const sharedFeatures = ["Tenant profiles & KYC", "Rent payments & receipts"];
 
 function planCapacity(plan: PlanDisplayConfig) {
   const defaults = getPlanConfig(plan.id);
@@ -50,7 +52,7 @@ function upgradeMessage(usage: PlanUsage, next?: PlanDisplayConfig) {
   if (usage.propertyCount >= usage.maxProperties && properties > usage.propertyCount) {
     return `You’re at your property limit. Manage up to ${properties} properties with ${next.name}.`;
   }
-  return `Move to ${next.name} today for up to ${tenants.toLocaleString("en-IN")} tenants and full access to reports.`;
+  return `Move to ${next.name} for up to ${tenants.toLocaleString("en-IN")} tenants with occupancy, Food/Mess and reports included.`;
 }
 
 function CompareFeatures({ free, standard }: { free: PlanDisplayConfig; standard: PlanDisplayConfig[] }) {
@@ -59,13 +61,8 @@ function CompareFeatures({ free, standard }: { free: PlanDisplayConfig; standard
   const rows = [
     ["Properties", base.properties, Math.max(...capacities.map((plan) => plan.properties))],
     ["Active tenants", base.tenants, Math.max(...capacities.map((plan) => plan.tenants))],
-    ["Tenant profiles & KYC", true, true],
-    ["Rent payments & receipts", true, true],
-    ["Occupancy tracking", false, true],
-    ["Rent reminders", false, true],
-    ["Expense tracking", false, true],
-    ["Notices & maintenance", false, true],
-    ["Reports & analytics", false, true],
+    ...sharedFeatures.map((label) => [label, true, true] as const),
+    ...PAID_PLAN_FEATURES.map((label) => [label, false, true] as const),
   ] as const;
 
   return (
@@ -248,11 +245,11 @@ export function SubscriptionPlans(props: PlanProps) {
 
             <div className="included-benefits">
               <div className="flex flex-wrap items-center justify-between gap-x-3 sm:justify-center">
-                <h3>Included in every paid plan</h3>
+                <h3>{owner && owner.currentPlan !== "free" ? "Included in your plan" : "Included in every paid plan"}</h3>
                 {free && standard.length > 0 && <CompareFeatures free={free} standard={standard} />}
               </div>
               <ul>
-                {["Occupancy tracking", "Rent & expenses", "Tenant KYC", "Notices & maintenance", "Reports & analytics"].map((label) => (
+                {[...sharedFeatures, ...PAID_PLAN_FEATURES].map((label) => (
                   <li key={label}><Check aria-hidden="true" /> {label}</li>
                 ))}
               </ul>

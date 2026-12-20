@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { toIndianDateString } from "../../../lib/date";
+import { requireMessPlan } from "../../../lib/food-mess-owner";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { readAllPages, readCountedPage, readPages } from "../../../lib/supabase/read-all-pages";
@@ -77,6 +78,11 @@ async function getOwnerContext(request: NextRequest): Promise<OwnerContext | Nex
 
   if (!owner) {
     return NextResponse.json({ error: "Owner account not found." }, { status: 403 });
+  }
+
+  if (request.nextUrl.searchParams.get("category_group") === "mess") {
+    const denied = await requireMessPlan(admin, owner.id);
+    if (denied) return denied;
   }
 
   const { data: hostels, error: hostelsError } = await admin
