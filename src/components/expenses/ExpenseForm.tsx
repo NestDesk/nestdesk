@@ -3,9 +3,9 @@ import { ChevronDown, Loader2, NotebookPen, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { toIndianDateString } from "../../lib/date";
 import {
-  CURRENT_EXPENSE_CATEGORIES, LEGACY_EXPENSE_CATEGORIES, EXPENSE_PAYMENT_MODES, EXPENSE_PAYMENT_MODE_LABEL, EXPENSE_RECURRING_FREQUENCIES,
+  expenseGroups, expenseMutationUrl, EXPENSE_PAYMENT_MODES, EXPENSE_PAYMENT_MODE_LABEL, EXPENSE_RECURRING_FREQUENCIES,
   EXPENSE_STATUSES, EXPENSE_STATUS_LABEL, formatExpenseAmount, getExpenseCategoryLabel, nextRecurringDate,
-  type ExpenseCategory, type ExpensePaymentMode, type ExpenseRecurringFrequency, type ExpenseRow,
+  type ExpenseCategory, type ExpenseGroup, type ExpensePaymentMode, type ExpenseRecurringFrequency, type ExpenseRow,
 } from "../../lib/expenses";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -16,15 +16,22 @@ export type ExpenseProperty = { id: string; name: string; location: string | nul
 export type NewExpense = Pick<ExpenseRow, "hostel_id" | "expense_date" | "category" | "status" | "is_recurring">;
 
 export type ExpenseDefaults = {
+  group: ExpenseGroup;
   property: string;
   category: ExpenseCategory | "";
   recurring: boolean;
 };
 
-const shortcuts = [
-  ["electricity_bills", "Electricity"], ["mess_supplies", "Mess"], ["staff_salary", "Salary"],
-  ["water", "Water"], ["repairs", "Repairs"],
-] as const;
+const shortcuts = {
+  property: [
+    ["electricity_bills", "Electricity"], ["internet", "Internet"], ["staff_salary", "Salary"],
+    ["water", "Water"], ["repairs", "Repairs"],
+  ],
+  mess: [
+    ["mess_groceries", "Groceries"], ["mess_fuel", "Fuel"], ["mess_staff", "Staff"],
+    ["mess_catering", "Catering"], ["mess_supplies", "Supplies"],
+  ],
+} as const;
 
 function newDraft(defaults: ExpenseDefaults, row?: ExpenseRow, edit = false) {
   const expense_date = edit && row ? row.expense_date : toIndianDateString();
@@ -33,7 +40,7 @@ function newDraft(defaults: ExpenseDefaults, row?: ExpenseRow, edit = false) {
   return {
     hostel_id: row?.hostel_id ?? defaults.property,
     title: row?.title ?? "",
-    category: row?.category ?? defaults.category,
+    category: row && (edit || expenseGroups[defaults.group].current.includes(row.category)) ? row.category : defaults.category,
     amount: row ? String(row.amount) : "",
     expense_date,
     status: row?.status ?? "paid",
@@ -57,6 +64,7 @@ export function ExpenseForm({ row, editing, defaults, properties, saving, onSavi
   onSaved: (another: boolean, created?: NewExpense) => void;
 }) {
   const [draft, setDraft] = useState(() => newDraft(defaults, row, editing));
+  const categories = expenseGroups[defaults.group];
   const [error, setError] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
   const [details, setDetails] = useState(Boolean(draft.vendor_name || draft.bill_number || draft.notes));
@@ -96,7 +104,7 @@ export function ExpenseForm({ row, editing, defaults, properties, saving, onSavi
     setError("");
     onSaving(true);
     try {
-      const response = await fetch(editing && row ? "/api/expenses/" + row.id : "/api/expenses", {
+      const response = await fetch(expenseMutationUrl(defaults.group, editing ? row?.id : undefined), {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -146,16 +154,16 @@ export function ExpenseForm({ row, editing, defaults, properties, saving, onSavi
             <select required value={draft.category}
               onChange={(event) => update({ category: event.target.value as ExpenseCategory })}>
               <option value="" disabled>Choose a category</option>
-              {LEGACY_EXPENSE_CATEGORIES.find((item) => item === draft.category) && (
+              {draft.category && categories.legacy.includes(draft.category) && (
                 <option value={draft.category}>{getExpenseCategoryLabel(draft.category)}</option>
               )}
-              {CURRENT_EXPENSE_CATEGORIES.map((category) => (
+              {categories.current.map((category) => (
                 <option value={category} key={category}>{getExpenseCategoryLabel(category)}</option>
               ))}
             </select>
           </label>
           <div className="expense-shortcuts" role="group" aria-label="Common categories">
-            {shortcuts.map(([category, label]) => (
+            {shortcuts[defaults.group].map(([category, label]) => (
               <button type="button" key={category} aria-pressed={draft.category === category}
                 onClick={() => update({ category })}>
                 <ExpenseIcon category={category} />{label}

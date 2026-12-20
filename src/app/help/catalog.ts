@@ -29,7 +29,7 @@ export const catalog = {
       },
       {
         question: "Why is a page asking me to upgrade?",
-        answer: "Free accounts can manage properties, tenants and payments. Occupancy, Rent Reminders, Expenses, Reports, Notices and Maintenance require a paid plan. Check Subscriptions & Usage for your current plan and limits.",
+        answer: "Free accounts can manage properties, tenants and payments. Occupancy, Rent Reminders, Expenses, Reports, Food/Mess, Notices and Maintenance require a paid plan. Check Subscriptions & Usage for your current plan and limits.",
         guide: "check-plan-limits",
       },
     ],

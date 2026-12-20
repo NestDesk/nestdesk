@@ -78,6 +78,14 @@
   animation: nd-enter .4s var(--ease-out) backwards;
   transition: translate .22s var(--ease-out), box-shadow .22s var(--ease-out);
 }
+.tier-card[data-tier=free] {
+  --wall: #c6c5e9;
+  --shade: #827aae;
+  --glass: #534e7a;
+  --balcony: #a29bcd;
+  --sky: #e5e1fa;
+  --wash: 256 75% 72%;
+}
 .tier-card[data-tier=micro] {
   --wall: #b6c9f1;
   --shade: #647fab;
@@ -134,7 +142,8 @@
 .tier-term { color: var(--plan-muted); font-size: .775rem; margin-top: .22rem; }
 .tier-limits { display: grid; gap: .7rem; padding-block: 1rem 1.2rem; margin-block: 1rem 0; border-top: var(--plan-line); font-size: .875rem; }
 .tier-limits li { gap: .62rem; }
-.tier-limits svg { width: 1rem; height: 1rem; color: var(--plan-muted); stroke-width: 1.75; }
+.tier-limits span { text-wrap: balance; }
+.tier-limits svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--plan-muted); stroke-width: 1.75; }
 .tier-limits b { font-weight: 590; }
 .tier-button { font-weight: 570; border-radius: .75rem; min-height: 2.72rem; height: auto; white-space: normal; }
 .tier-card .tier-button:disabled { color: var(--plan-muted); background: hsl(var(--muted)); border-color: transparent; box-shadow: none; opacity: 1; }
@@ -158,6 +167,17 @@
   .plan-picker .tier-card[data-recommended=true]:hover { box-shadow: 0 0 0 1px hsl(var(--brand)), 0 12px 34px -14px hsl(var(--brand) / .36); }
   .tier-card:hover .tier-art { transform: translateY(-3px) scale(1.035); }
 }
+@container workspace (width > 44rem) {
+  /* Align actions and reserve the savings row even on the free card. */
+  .tier-grid:has([data-tier=free]) .tier-card {
+    display: grid;
+    grid-template-rows: auto 1fr auto minmax(2.05rem, auto);
+  }
+  .tier-limits { align-content: start; }
+}
+@container workspace (44rem < width <= 62rem) {
+  .tier-grid:has(> :nth-child(4)) { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 1.5rem; }
+}
 @container workspace (max-width: 58rem) {
   .tier-art { width: min(43%, 7rem); }
   .tier-rate strong { font-size: 1.65rem; }
@@ -168,7 +188,7 @@
   .tier-grid { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
   .plan-picker-heading, .billing-header { align-items: stretch; flex-direction: column; gap: .9rem; }
   .plan-cycle { align-self: flex-start; }
-  .tier-card[data-recommended=true] { order: -1; }
+  .tier-grid:not(:has([data-tier=free])) .tier-card[data-recommended=true] { order: -1; }
   .tier-card { padding: 1.35rem; padding-bottom: 1rem; }
   .tier-art { width: min(42%, 8.25rem); }
   .tier-rate strong { font-size: 2rem; }

@@ -8,9 +8,8 @@ function PricingPlaceholder() {
     <div role="status" aria-label="Loading plans" className="plan-picker">
       <Skeleton className="h-14 w-full max-w-sm rounded-xl" />
       <div className="tier-grid">
-        {[1, 2, 3].map((key) => <Skeleton key={key} className="h-80 rounded-2xl" />)}
+        {[1, 2, 3, 4].map((key) => <Skeleton key={key} className="h-80 rounded-2xl" />)}
       </div>
-      <Skeleton className="h-20 rounded-2xl" />
       <Skeleton className="h-20 rounded-2xl" />
     </div>
   );

@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Megaphone,
   User,
+  Utensils,
   Wrench,
   Users,
 } from "lucide-react";
@@ -37,6 +38,12 @@ const NAV_ITEMS = [
     label: "Notices",
     hint: "Property announcements",
     icon: Megaphone,
+  },
+  {
+    href: "/tenant/food-mess",
+    label: "Food/Mess",
+    hint: "Weekly menu and meal timings",
+    icon: Utensils,
   },
   {
     href: "/tenant/maintenance",

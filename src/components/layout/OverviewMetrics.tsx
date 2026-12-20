@@ -21,18 +21,16 @@ const pages = {
 type Navigate = (page: keyof typeof pages) => void;
 
 // The public phone demo switches local screens instead of opening signed-in routes.
-function OverviewLink({ page, onNavigate, action, children }: {
+function OverviewLink({ page, onNavigate, children }: {
   page: keyof typeof pages;
   onNavigate?: Navigate;
-  action?: boolean;
   children: ReactNode;
 }) {
-  const className = action ? "overview-action" : "overview-link";
   const content = <>{children}<ChevronRight aria-hidden="true" /></>;
   return onNavigate ? (
-    <button type="button" className={className} onClick={() => onNavigate(page)}>{content}</button>
+    <button type="button" className="overview-link" onClick={() => onNavigate(page)}>{content}</button>
   ) : (
-    <Link href={pages[page]} className={className}>{content}</Link>
+    <Link href={pages[page]} className="overview-link">{content}</Link>
   );
 }
 
@@ -150,7 +148,7 @@ export function CollectionStatement({
               label="Expenses"
               detail={
                 expenses > 0
-                  ? "Property operating costs recorded during this period."
+                  ? "Property and Food/Mess expenses recorded during this period. Manage food bills in Food/Mess."
                   : "No operating expenses have been recorded for this period."
               }
             >
@@ -182,19 +180,19 @@ export function CollectionStatement({
 
 type Overview = ReturnType<typeof summarizeDashboardOccupancy>;
 
-export function DashboardOverview({ period, received, expected, expenses, overview, hasProperties,
-  currentPlan, status, expiresOn, expiredNote, onNavigate,
+export function DashboardOverview({ period, received, expected, expenses, overview,
+  currentPlan, status, expiresOn, expiredNote, onNavigate, inviteAction,
 }: {
   period: string;
   received: number;
   expected: number;
   expenses: number;
   overview: Overview;
-  hasProperties: boolean;
   currentPlan: string;
   status: string;
   expiresOn: string | null;
   expiredNote?: string | null;
+  inviteAction?: ReactNode;
   onNavigate?: Navigate;
 }) {
   const { summary, properties, tenants } = overview;
@@ -218,7 +216,7 @@ export function DashboardOverview({ period, received, expected, expenses, overvi
         properties={properties}
         rate={summary.totalBeds > 0 ? Math.round(summary.occupiedBeds / summary.totalBeds * 100) : 0}
         tenants={tenants}
-        hasProperties={hasProperties}
+        inviteAction={inviteAction}
         onNavigate={onNavigate}
       />
       <Card className="subscription-strip px-4 py-3">
@@ -237,7 +235,6 @@ export function DashboardOverview({ period, received, expected, expenses, overvi
               </div>
             ))}
           </div>
-          <OverviewLink page="Subscriptions & Usage" onNavigate={onNavigate} action>Manage</OverviewLink>
         </div>
         {expiredNote && (
           <div className="mt-3 rounded-2xl border border-amber-300/70 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/10 dark:text-amber-200">
@@ -249,7 +246,9 @@ export function DashboardOverview({ period, received, expected, expenses, overvi
   );
 }
 
-function TenantOverview({ tenants, onNavigate }: { tenants: Overview["tenants"]; onNavigate?: Navigate }) {
+function TenantOverview({ tenants, onNavigate, inviteAction }: {
+  tenants: Overview["tenants"]; onNavigate?: Navigate; inviteAction?: ReactNode;
+}) {
   const statuses = [
     ["Active", tenants.active],
     ["Pending", tenants.pending],
@@ -258,11 +257,14 @@ function TenantOverview({ tenants, onNavigate }: { tenants: Overview["tenants"];
   ] as const;
   return (
     <section className="tenant-overview">
-      <h3>
-        <OverviewLink page="Tenants" onNavigate={onNavigate}>
-          <Users aria-hidden="true" /> Tenants
-        </OverviewLink>
-      </h3>
+      <div className="overview-heading flex-wrap">
+        <h3>
+          <OverviewLink page="Tenants" onNavigate={onNavigate}>
+            <Users aria-hidden="true" /> Tenants
+          </OverviewLink>
+        </h3>
+        {inviteAction}
+      </div>
       <dl className="tenant-counts">
         {statuses.map(([label, count]) => (
           <div key={label}>
@@ -310,7 +312,7 @@ export function OccupancyOverview({
   properties,
   rate,
   tenants,
-  hasProperties,
+  inviteAction,
   onNavigate,
 }: {
   occupancy: Omit<Overview["summary"], "totalRooms">;
@@ -319,7 +321,7 @@ export function OccupancyOverview({
   >[];
   rate: number;
   tenants?: Overview["tenants"];
-  hasProperties: boolean;
+  inviteAction?: ReactNode;
   onNavigate?: Navigate;
 }) {
   const rooms = [
@@ -379,9 +381,6 @@ export function OccupancyOverview({
           <h3>
             <OverviewLink page="My Properties" onNavigate={onNavigate}>My Properties</OverviewLink>
           </h3>
-          {hasProperties && (
-            <OverviewLink page="My Properties" onNavigate={onNavigate} action>Room Setup</OverviewLink>
-          )}
         </div>
         {!properties.length && (
           <p className="text-sm text-muted-foreground">
@@ -405,7 +404,7 @@ export function OccupancyOverview({
           </div>
         ))}
       </section>
-      {tenants && <TenantOverview tenants={tenants} onNavigate={onNavigate} />}
+      {tenants && <TenantOverview tenants={tenants} onNavigate={onNavigate} inviteAction={inviteAction} />}
     </div>
   );
 }

@@ -7,10 +7,15 @@ import {
   EXPENSE_PAYMENT_MODES,
   EXPENSE_RECURRING_FREQUENCIES,
   EXPENSE_STATUSES,
+  expenseCategoriesForRequest,
   nextRecurringDate,
 } from "../../../../lib/expenses";
 
-async function resolveOwnerAndExpense(expenseId: string) {
+async function resolveOwnerAndExpense(request: NextRequest, expenseId: string) {
+  const categories = expenseCategoriesForRequest(request.nextUrl.searchParams);
+  if (!categories) {
+    return { error: NextResponse.json({ error: "Invalid expense group." }, { status: 400 }) };
+  }
   const supabase = await createClient();
   const {
     data: { user },
@@ -44,6 +49,7 @@ async function resolveOwnerAndExpense(expenseId: string) {
       "id, owner_id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes, is_recurring, recurring_frequency, next_due_date, receipt_url, created_by, created_at, updated_at, deleted_at",
     )
     .eq("id", expenseId)
+    .in("category", categories)
     .maybeSingle();
 
   if (!expense || expense.deleted_at !== null) {
@@ -58,7 +64,7 @@ async function resolveOwnerAndExpense(expenseId: string) {
     };
   }
 
-  return { ownerId: owner.id, expense, admin };
+  return { ownerId: owner.id, expense, admin, categories };
 }
 
 const patchSchema = z.object({
@@ -93,7 +99,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const ctx = await resolveOwnerAndExpense(id);
+  const ctx = await resolveOwnerAndExpense(request, id);
   if (ctx.error) return ctx.error;
   const { expense, admin } = ctx;
 
@@ -114,6 +120,9 @@ export async function PATCH(
 
   if (Object.keys(parsed.data).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
+  }
+  if (parsed.data.category && !ctx.categories.includes(parsed.data.category)) {
+    return NextResponse.json({ error: "Invalid expense category for this group." }, { status: 400 });
   }
 
   const updates: Record<string, unknown> = {};
@@ -179,6 +188,9 @@ export async function PATCH(
     .from("expenses")
     .update(updates)
     .eq("id", id)
+    .eq("owner_id", ctx.ownerId)
+    .in("category", ctx.categories)
+    .is("deleted_at", null)
     .select(
       "id, owner_id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes, is_recurring, recurring_frequency, next_due_date, receipt_url, created_by, created_at, updated_at",
     )
@@ -193,18 +205,20 @@ export async function PATCH(
 
 // DELETE /api/expenses/[id] — Soft delete an expense
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const ctx = await resolveOwnerAndExpense(id);
+  const ctx = await resolveOwnerAndExpense(request, id);
   if (ctx.error) return ctx.error;
   const { admin } = ctx;
 
   const { error } = await admin
     .from("expenses")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("owner_id", ctx.ownerId)
+    .in("category", ctx.categories);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

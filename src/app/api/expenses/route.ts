@@ -11,14 +11,17 @@ import {
   EXPENSE_STATUSES,
   accumulateExpenses,
   emptyExpenseTotals,
+  expenseCategoriesForRequest,
   getExpenseCategoryLabel,
   nextRecurringDate,
+  type ExpenseCategory,
   type ExpenseDay,
 } from "../../../lib/expenses";
 
 type OwnerContext = {
   ownerId: string;
   hostelIds: string[];
+  categories: readonly ExpenseCategory[];
   hostelMap: Map<
     string,
     { name: string; city: string; state: string; onboarded_at: string }
@@ -50,7 +53,11 @@ type ExpenseRecord = {
 const EXPENSE_SELECT =
   "id, owner_id, hostel_id, title, category, amount, expense_date, status, payment_mode, vendor_name, bill_number, notes, is_recurring, recurring_frequency, next_due_date, receipt_url, created_by, created_at, updated_at";
 
-async function getOwnerContext(): Promise<OwnerContext | NextResponse> {
+async function getOwnerContext(request: NextRequest): Promise<OwnerContext | NextResponse> {
+  const categories = expenseCategoriesForRequest(request.nextUrl.searchParams);
+  if (!categories) {
+    return NextResponse.json({ error: "Invalid expense group." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },
@@ -96,6 +103,7 @@ async function getOwnerContext(): Promise<OwnerContext | NextResponse> {
 
   return {
     ownerId: owner.id,
+    categories,
     hostelIds: Array.from(hostelMap.keys()),
     hostelMap,
   };
@@ -170,6 +178,7 @@ async function materializeRecurringExpenses(
 
   const dueQuery = admin.from("expenses")
     .select(EXPENSE_SELECT).eq("owner_id", ctx.ownerId).in("hostel_id", ctx.hostelIds)
+    .in("category", ctx.categories)
     .eq("is_recurring", true).not("recurring_frequency", "is", null)
     .lte("next_due_date", today).is("deleted_at", null).order("id");
   const recurringRows = await readAllPages((from, to) => dueQuery.range(from, to));
@@ -180,6 +189,7 @@ async function materializeRecurringExpenses(
   const historyQuery = admin.from("expenses")
     .select("hostel_id, title, category, amount, expense_date, vendor_name, bill_number")
     .eq("owner_id", ctx.ownerId).in("hostel_id", ctx.hostelIds).is("deleted_at", null)
+    .in("category", ctx.categories)
     .gte("expense_date", earliest).lte("expense_date", today).order("id");
   const existingRows = await readAllPages((from, to) => historyQuery.range(from, to));
 
@@ -327,6 +337,7 @@ function expenseQuery<Columns extends string>(
     .eq("owner_id", ctx.ownerId).in("hostel_id", hostelIds).is("deleted_at", null);
   if (filters.start_date) query = query.gte("expense_date", filters.start_date);
   if (filters.end_date) query = query.lte("expense_date", filters.end_date);
+  query = query.in("category", ctx.categories);
   if (filters.category) query = query.eq("category", filters.category);
   if (filters.recurring) query = query.eq("is_recurring", true);
   return query;
@@ -401,7 +412,7 @@ async function loadExpenseSummary(admin: ExpenseAdmin, ctx: OwnerContext, hostel
 }
 
 export async function GET(request: NextRequest) {
-  const ctx = await getOwnerContext();
+  const ctx = await getOwnerContext(request);
   if (ctx instanceof NextResponse) return ctx;
 
   const hostels = Array.from(ctx.hostelMap.entries()).map(([id, value]) => ({
@@ -412,6 +423,10 @@ export async function GET(request: NextRequest) {
   }));
 
   const { searchParams } = request.nextUrl;
+  const categoryFilter = searchParams.get("category");
+  if (categoryFilter && categoryFilter !== "all" && !ctx.categories.includes(categoryFilter as ExpenseCategory)) {
+    return NextResponse.json({ error: "Invalid expense category for this group." }, { status: 400 });
+  }
   const view = searchParams.get("view");
   if (view === "page" || view === "summary") {
     let sort: unknown;
@@ -424,10 +439,10 @@ export async function GET(request: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: "Invalid expense filters." }, { status: 400 });
 
     try {
-      const syncError = await materializeRecurringExpenses(ctx);
-      if (syncError) return syncError;
       const filters = parsed.data;
       const hostelIds = filters.hostel_id ? ctx.hostelIds.filter((id) => id === filters.hostel_id) : ctx.hostelIds;
+      const syncError = await materializeRecurringExpenses({ ...ctx, hostelIds });
+      if (syncError) return syncError;
       const admin = createAdminClient();
       const data = view === "summary"
         ? { totals: await loadExpenseSummary(admin, ctx, hostelIds, filters) }
@@ -461,13 +476,11 @@ export async function GET(request: NextRequest) {
   const startDateFilter = searchParams.get("start_date");
   const endDateFilter = searchParams.get("end_date");
   const statusFilter = searchParams.get("status");
-  const categoryFilter = searchParams.get("category");
   const queryText = searchParams.get("q")?.trim().toLowerCase() ?? "";
 
-  const selectedHostelIds =
-    hostelFilter && ctx.hostelIds.includes(hostelFilter)
-      ? [hostelFilter]
-      : ctx.hostelIds;
+  const selectedHostelIds = hostelFilter && hostelFilter !== "all"
+    ? ctx.hostelIds.filter((id) => id === hostelFilter)
+    : ctx.hostelIds;
 
   const selectedHostelMeta = selectedHostelIds
     .map((id) => ({ id, meta: ctx.hostelMap.get(id) }))
@@ -491,7 +504,7 @@ export async function GET(request: NextRequest) {
   const monthOptions = scopeOnboardedAt ? buildMonthOptions(scopeOnboardedAt) : [];
 
   try {
-    const syncError = await materializeRecurringExpenses(ctx);
+    const syncError = await materializeRecurringExpenses({ ...ctx, hostelIds: selectedHostelIds });
     if (syncError) return syncError;
   } catch (error) {
     console.error("Could not sync recurring expenses", error);
@@ -503,7 +516,9 @@ export async function GET(request: NextRequest) {
   const { data: allExpenses, error } = await admin
     .from("expenses")
     .select(EXPENSE_SELECT)
+    .eq("owner_id", ctx.ownerId)
     .in("hostel_id", selectedHostelIds)
+    .in("category", ctx.categories)
     .is("deleted_at", null)
     .order("expense_date", { ascending: false })
     .order("created_at", { ascending: false });
@@ -725,7 +740,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/expenses — Owner records an expense
 export async function POST(request: NextRequest) {
-  const ctx = await getOwnerContext();
+  const ctx = await getOwnerContext(request);
   if (ctx instanceof NextResponse) return ctx;
 
   let body: unknown;
@@ -744,6 +759,10 @@ export async function POST(request: NextRequest) {
   }
 
   const data = parsed.data;
+
+  if (!ctx.categories.includes(data.category)) {
+    return NextResponse.json({ error: "Invalid expense category for this group." }, { status: 400 });
+  }
 
   if (!ctx.hostelIds.includes(data.hostel_id)) {
     return NextResponse.json(

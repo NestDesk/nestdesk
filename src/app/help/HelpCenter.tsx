@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowRight, BookOpen, Building2, ChevronRight, CirclePlay, Headset, IdCard,
   Mail, Megaphone, ReceiptIndianRupee, Rocket, Search, SearchX, Settings,
-  UserRound, UsersRound, Wallet, Wrench, X, type LucideIcon,
+  UserRound, UsersRound, Utensils, Wallet, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../../components/ui/accordion";
 import { Button } from "../../components/ui/button";
@@ -21,6 +21,7 @@ const topicIcons: Record<string, [LucideIcon, string]> = {
   "managing-tenants": [UsersRound, styles.purple],
   "rent-payments": [Wallet, styles.orange],
   "maintenance-notices": [Wrench, styles.rose],
+  "food-mess": [Utensils, styles.mint],
   "account-billing": [Settings, styles.cyan],
   "tenant-start": [Rocket, styles.mint],
   "tenant-profile": [IdCard, styles.blue],

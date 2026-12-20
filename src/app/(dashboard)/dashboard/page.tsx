@@ -1,8 +1,11 @@
 import { DashboardOverview } from "../../../components/layout/OverviewMetrics";
+import { DashboardInvite } from "../../../components/hostels/DashboardInvite";
+import { tenantInvites, type TenantInvite } from "../../../lib/messaging/tenant-invite";
+import { OwnerLoadError } from "../../../components/layout/DashboardShell";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
 import { Building2, ArrowRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
-import { getOwnerAccount } from "../../../lib/auth";
+import { getOwnerAccountResult } from "../../../lib/auth";
 import { getAuthenticatedUser } from "../../../lib/supabase/server";
 import { readAllPages, readPages } from "../../../lib/supabase/read-all-pages";
 import { summarizeDashboardBilling, summarizeDashboardOccupancy } from "../../../lib/dashboard-totals";
@@ -29,6 +32,7 @@ export default async function DashboardPage() {
   let setupRequired = false;
   let setupProperty: { id: string; name: string } | null = null;
   let hasProperties = false;
+  let invites: TenantInvite[] = [];
   let isPhoneVerified = false;
   let activeCount = 0;
   let inactiveCount = 0;
@@ -55,7 +59,8 @@ export default async function DashboardPage() {
   })}`;
 
   if (user) {
-    const owner = await getOwnerAccount(user.id);
+    const { data: owner, error } = await getOwnerAccountResult(user.id);
+    if (error) return <OwnerLoadError message="Could not load your owner account." />;
 
     if (owner) {
       const [subscriptionResult, hostelsResult] = await Promise.all([
@@ -68,10 +73,14 @@ export default async function DashboardPage() {
           .maybeSingle(),
         admin
           .from("hostels")
-          .select("id, name, is_active")
+          .select("id, name, is_active, address, city, state, pincode, tenant_join_token, property_code")
           .eq("owner_id", owner.id)
           .order("created_at", { ascending: true }),
       ]);
+
+      if (hostelsResult.error || subscriptionResult.error) {
+        return <OwnerLoadError message="Could not load your dashboard." />;
+      }
 
       const currentSubscription = subscriptionResult.data;
 
@@ -102,14 +111,11 @@ export default async function DashboardPage() {
         subscriptionStatusLabel = currentPlan === "free" ? "Active" : subscriptionStatus;
       }
 
-      const { data: hostels, error: hostelsError } = hostelsResult;
-
-      if (hostelsError) {
-        console.error("[dashboard] failed to load owner hostels", hostelsError);
-      }
+      const { data: hostels } = hostelsResult;
 
       if (hostels && hostels.length > 0) {
         hasProperties = true;
+        invites = tenantInvites(hostels);
         activeCount = hostels.filter((h) => h.is_active).length;
         inactiveCount = hostels.filter((h) => !h.is_active).length;
 
@@ -366,7 +372,7 @@ export default async function DashboardPage() {
         expected={thisMonthRevenueExpected}
         expenses={thisMonthExpenseTotal}
         overview={overview}
-        hasProperties={hasProperties}
+        inviteAction={invites.length ? <DashboardInvite invites={invites} /> : null}
         currentPlan={currentPlan}
         status={subscriptionStatusLabel}
         expiresOn={subscriptionEndsAt}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { retryOwnerPhoneOtp } from "../../../../../lib/otp/service";
+import { verifyPhoneVerificationToken } from "../../../../../lib/otp/token";
 
 const retrySchema = z.object({
   reqId: z.string().min(1, "Request ID is required."),
@@ -24,8 +25,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const challenge = verifyPhoneVerificationToken(parsed.data.reqId);
+    if (challenge.purpose !== "register-owner-phone-request" || !challenge.reqId) {
+      return NextResponse.json({ error: "Please request a new code." }, { status: 400 });
+    }
     const result = await retryOwnerPhoneOtp({
-      reqId: parsed.data.reqId,
+      reqId: challenge.reqId,
       retryChannel: parsed.data.retryChannel,
     });
 

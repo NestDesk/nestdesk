@@ -1,6 +1,6 @@
 import type { OwnerPlan } from "../../lib/subscriptions";
 
-// A common ground plane keeps the three skylines aligned as the portfolio grows.
+// A common ground plane keeps the skylines aligned as the portfolio grows.
 function Block({ x, y, floors }: { x: number; y: number; floors: number }) {
   const h = floors * 13 + 3;
   return (
@@ -65,8 +65,9 @@ export function PlanArtwork({ plan }: { plan: OwnerPlan }) {
       <path d="M22 99 85 76 144 99 82 123Z" fill="var(--shade)" opacity=".32" />
       <Tree x={33} y={95} scale={1.18} />
       {plan === "pro" && <Block x={60} y={94} floors={4} />}
-      {plan !== "starter" && <Block x={111} y={98} floors={plan === "pro" ? 5 : 3} />}
-      <Block x={plan === "starter" ? 86 : 75} y={113} floors={plan === "starter" ? 3 : plan === "micro" ? 4 : 6} />
+      {(plan === "micro" || plan === "pro") && <Block x={111} y={98} floors={plan === "pro" ? 5 : 3} />}
+      <Block x={plan === "free" || plan === "starter" ? 86 : 75} y={113}
+        floors={plan === "free" ? 2 : plan === "starter" ? 3 : plan === "micro" ? 4 : 6} />
       <Tree x={120} y={108} scale={1.16} />
       <Tree x={133} y={103} scale={.76} />
       <Tree x={44} y={107} scale={.76} />

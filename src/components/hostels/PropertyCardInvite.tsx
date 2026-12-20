@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Download, Loader2, QrCode } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, Copy, Download, ExternalLink, Loader2, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
+import { useBrowserOrigin } from "../../hooks/use-browser-origin";
+import { tenantJoinUrl } from "../../lib/messaging/tenant-invite";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 
@@ -18,15 +20,12 @@ export function PropertyCardInvite({
   propertyCode,
   propertyName,
 }: Props) {
-  const [joinUrl, setJoinUrl] = useState("");
+  const origin = useBrowserOrigin();
+  const joinUrl = origin ? tenantJoinUrl(origin, joinToken) : "";
   const [linkCopied, setLinkCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
-
-  useEffect(() => {
-    setJoinUrl(`${window.location.origin}/join/${joinToken}`);
-  }, [joinToken]);
 
   async function copyLink() {
     if (!joinUrl) return;
@@ -96,12 +95,15 @@ export function PropertyCardInvite({
             </div>
           )}
           <div className="flex items-center justify-between gap-2 py-2.5">
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Invite link</p>
-              <p className="truncate text-sm" title={joinUrl}>{joinUrl}</p>
-            </div>
+            {joinUrl && (
+              <Button asChild size="sm" variant="link" className="px-0">
+                <a href={joinUrl} target="_blank" rel="noopener noreferrer">
+                  Open invite <ExternalLink aria-hidden="true" />
+                </a>
+              </Button>
+            )}
             <Button type="button" size="sm" variant="ghost" onClick={copyLink} disabled={!joinUrl} aria-label="Copy invite link">
-              {linkCopied ? <Check /> : <Copy />}{linkCopied ? "Copied" : "Copy"}
+              {linkCopied ? <Check /> : <Copy />}{linkCopied ? "Copied" : "Copy link"}
             </Button>
           </div>
         </div>

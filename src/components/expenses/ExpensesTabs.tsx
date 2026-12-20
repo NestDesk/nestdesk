@@ -9,9 +9,10 @@ export const expenseViews = [
 
 export type ExpenseView = (typeof expenseViews)[number]["id"];
 
-export function ExpensesTabs({ activeTab, onTabChange }: {
+export function ExpensesTabs({ activeTab, onTabChange, embedded }: {
   activeTab: ExpenseView;
   onTabChange: (tab: ExpenseView) => void;
+  embedded?: boolean;
 }) {
   return (
     <div className="expense-tabs" role="tablist" aria-label="Expense views">
@@ -20,8 +21,8 @@ export function ExpensesTabs({ activeTab, onTabChange }: {
           type="button"
           key={id}
           role="tab"
-          id={id + "-tab"}
-          aria-controls={id + "-panel"}
+          id={"expense-view-" + id + "-tab"}
+          aria-controls={"expense-view-" + id + "-panel"}
           aria-selected={activeTab === id}
           tabIndex={activeTab === id ? 0 : -1}
           onClick={() => onTabChange(id)}
@@ -40,7 +41,7 @@ export function ExpensesTabs({ activeTab, onTabChange }: {
         >
           {activeTab === id && <Indicator id="expenses-selection" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />}
           <Icon aria-hidden="true" />
-          {label}
+          {embedded && id === "expenses" ? "Ledger" : label}
         </button>
       ))}
     </div>

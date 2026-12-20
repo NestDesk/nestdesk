@@ -126,7 +126,7 @@
 }
 @container (46rem < width <= 62rem) {
   .tenant-overview { display: grid; grid-template-columns: .8fr 1fr; column-gap: 2rem; align-items: start; }
-  .tenant-overview h3 { grid-column: 1; grid-row: 1; }
+  .tenant-overview > .overview-heading:first-child { grid-column: 1; grid-row: 1; }
   .tenant-counts { grid-column: 1; grid-row: 2; border: 0; padding: 0; }
 }
 

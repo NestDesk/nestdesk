@@ -1,31 +1,37 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, Building2, CheckCircle2, MapPin } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, KeyRound, MapPin } from "lucide-react";
 import { AccountFrame } from "../../../components/auth/AccountFrame";
+import { TenantInviteQr } from "../../../components/hostels/TenantInviteQr";
 import { Button } from "../../../components/ui/button";
 import { createAdminClient } from "../../../lib/supabase/admin";
-import { PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
+import { isPropertyCode } from "../../../lib/property-code";
+import { formatPropertyAddress, PROPERTY_TYPE_LABELS } from "../../../lib/property-types";
 
-export default async function TenantJoinPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  if (!token || token.length > 64) notFound();
+export default async function TenantJoinPage({ params }: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token: invite } = await params;
+  if (!invite || invite.length > 64) notFound();
 
   const admin = createAdminClient();
+  const byCode = isPropertyCode(invite);
   const { data: hostel, error } = await admin
     .from("hostels")
-    .select("id, name, property_type, address, city, state, is_active")
-    .eq("tenant_join_token", token)
+    .select("id, name, property_type, address, city, state, pincode, is_active, property_code, tenant_join_token")
+    .eq(byCode ? "property_code" : "tenant_join_token", byCode ? invite.trim().toUpperCase() : invite)
     .maybeSingle();
 
   if (error) throw new Error("Could not load the property invitation.");
-  if (!hostel?.is_active) notFound();
+  if (!hostel?.is_active || !hostel.tenant_join_token) notFound();
 
+  const token = hostel.tenant_join_token;
   const query = { token, hostel: hostel.id };
   return (
     <AccountFrame mode="tenant">
       <div className="account-heading">
-        <h1>Confirm your property</h1>
-        <p>Check the name and address before you register.</p>
+        <h1>Join your property</h1>
+        <p>Scan the QR code with your phone or create your account below.</p>
       </div>
       <div className="rounded-xl border p-5">
         <div className="flex items-center gap-3">
@@ -37,8 +43,14 @@ export default async function TenantJoinPage({ params }: { params: Promise<{ tok
         </div>
         <p className="mt-4 flex gap-2 border-t pt-4 text-sm text-muted-foreground">
           <MapPin className="mt-0.5 size-4 shrink-0" />
-          {[hostel.address, hostel.city, hostel.state].filter(Boolean).join(", ")}
+          {formatPropertyAddress(hostel)}
         </p>
+        <TenantInviteQr token={token} />
+        {hostel.property_code && isPropertyCode(hostel.property_code) && (
+          <p className="mt-3 text-center text-sm">
+            Property code: <strong className="font-mono">{hostel.property_code}</strong>
+          </p>
+        )}
         <p className="mt-3 flex items-center gap-2 text-[13px] font-medium text-success">
           <CheckCircle2 className="size-4" /> Accepting registrations
         </p>
@@ -49,8 +61,10 @@ export default async function TenantJoinPage({ params }: { params: Promise<{ tok
       <Button asChild className="h-12 w-full">
         <Link href={{ pathname: "/tenant/register", query }}>Create tenant account <ArrowRight /></Link>
       </Button>
-      <p className="account-footer">Not your property? <Link href="/join">Check another code</Link></p>
-      <p className="account-footer !mt-1">Already registered? <Link href={{ pathname: "/login", query }}>Sign in</Link></p>
+      <Button asChild variant="outline" size="sm" className="mt-3 h-11 w-full">
+        <Link href="/join"><KeyRound aria-hidden="true" /> Enter a code</Link>
+      </Button>
+      <p className="account-footer">Already registered? <Link href={{ pathname: "/login", query }}>Sign in</Link></p>
     </AccountFrame>
   );
 }

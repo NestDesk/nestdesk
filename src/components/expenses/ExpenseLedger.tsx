@@ -1,6 +1,6 @@
 import {
   AlertCircle, Building2, CheckCircle2, ChevronRight, Clock3, Droplets,
-  Flame, Hammer, Landmark, PaintRoller, Receipt, Repeat, ShieldCheck, ShoppingBasket,
+  ChefHat, Flame, Hammer, Landmark, PaintRoller, Receipt, Repeat, ShieldCheck, ShoppingBasket, ShoppingCart, Utensils,
   SprayCan, Users, WalletCards, Wifi, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 import {
@@ -16,6 +16,7 @@ import { Skeleton } from "../ui/skeleton";
 const categoryIcons: Partial<Record<ExpenseCategory, LucideIcon>> = {
   electricity_bills: Zap, electrical_repairs: Zap, water: Droplets, plumbing: Droplets, gas: Flame,
   internet: Wifi, software_services: Wifi, staff_salary: Users, mess_supplies: ShoppingBasket,
+  mess_groceries: ShoppingCart, mess_fuel: Flame, mess_staff: ChefHat, mess_catering: Utensils, kitchen_supplies: ShoppingBasket,
   maintenance_repairs: Wrench, repairs: Wrench, carpenter: Hammer, insurance: ShieldCheck,
   pest_control: SprayCan, painting: PaintRoller, property_tax: Building2, government_fees: Landmark,
 };

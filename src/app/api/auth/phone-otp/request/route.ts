@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeIndianPhone } from "../../../../../lib/phone";
+import { getOtpTtlSeconds } from "../../../../../lib/otp/config";
 import { requestOwnerPhoneOtp } from "../../../../../lib/otp/service";
+import { createPhoneVerificationToken } from "../../../../../lib/otp/token";
 import { createAdminClient } from "../../../../../lib/supabase/admin";
+import { getAuthenticatedUser } from "../../../../../lib/supabase/server";
 
 const requestSchema = z.object({
   phone: z.string().min(10, "Enter a valid phone number."),
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
     const [ownerMatch, tenantMatch] = await Promise.all([
       admin
         .from("owners")
-        .select("id")
+        .select("user_id, onboarding_completed")
         .in("phone", [phoneE164, tenDigitPhone])
         .maybeSingle(),
       admin
@@ -51,7 +54,10 @@ export async function POST(request: NextRequest) {
       throw new Error(tenantMatch.error.message);
     }
 
-    if (ownerMatch.data || tenantMatch.data) {
+    // The same endpoint also serves anonymous sales enquiries.
+    const canResume = ownerMatch.data && !ownerMatch.data.onboarding_completed
+      && (await getAuthenticatedUser())?.id === ownerMatch.data.user_id;
+    if ((ownerMatch.data && !canResume) || tenantMatch.data) {
       return NextResponse.json(
         {
           error: "This mobile number is already registered. Please sign in or use another number.",
@@ -64,12 +70,20 @@ export async function POST(request: NextRequest) {
       phoneE164,
       purpose: parsed.data.purpose,
     });
+    if (!result.reqId) {
+      return NextResponse.json({ error: "Could not start verification. Please request another code." }, { status: 502 });
+    }
 
     return NextResponse.json({
       success: true,
       mode: result.mode,
       devOtpHint: result.devOtpHint,
-      reqId: result.reqId,
+      reqId: createPhoneVerificationToken({
+        phoneE164,
+        purpose: "register-owner-phone-request",
+        reqId: result.reqId,
+        exp: Date.now() + getOtpTtlSeconds() * 1000,
+      }),
       message:
         result.mode === "msg91"
           ? "OTP sent to your WhatsApp number."

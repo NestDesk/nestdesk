@@ -1588,6 +1588,7 @@ export default function OwnerTenantsPage() {
                 <div className="space-y-2">
                   {reviewTenant.profile_photo_url ? (
                     <Image
+                      unoptimized
                       src={reviewTenant.profile_photo_url}
                       alt={`${reviewTenant.full_name} profile photo`}
                       width={128}
@@ -1905,6 +1906,7 @@ export default function OwnerTenantsPage() {
                           className="block"
                         >
                           <Image
+                            unoptimized
                             src={doc.url}
                             alt={doc.label}
                             width={240}

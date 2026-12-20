@@ -11,7 +11,6 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { cn } from "../../lib/utils";
-import { createClient as createBrowserSupabaseClient } from "../../lib/supabase/client";
 import { TopBar } from "../../components/layout/TopBar";
 import { OtpVerificationDialog } from "../../components/ui/otp-verification-dialog";
 
@@ -28,15 +27,32 @@ const ownerSchema = z.object({
 
 type OwnerForm = z.infer<typeof ownerSchema>;
 
-const ONBOARDING_DRAFT_KEY = "nestdesk:onboarding:draft:v1";
+type PhoneProof = { phone: string; token: string };
+type Operation = "sending" | "verifying" | "saving";
 
-type OnboardingDraft = {
-  step: 1;
-  ownerData: OwnerForm | null;
-};
+const DRAFT_PREFIX = "nestdesk:onboarding:draft:v2:";
+
+function readDraft(userId: string) {
+  try {
+    const raw = localStorage.getItem(DRAFT_PREFIX + userId);
+    return raw ? ownerSchema.safeParse(JSON.parse(raw)).data : null;
+  } catch {
+    return null;
+  }
+}
+
+function updateDraft(userId: string, data?: OwnerForm) {
+  try {
+    if (data) localStorage.setItem(DRAFT_PREFIX + userId, JSON.stringify(data));
+    else localStorage.removeItem(DRAFT_PREFIX + userId);
+  } catch {
+    // Browser storage is optional; it must never block saving or redirecting.
+  }
+}
 
 type OnboardingPrefillResponse = {
   success: boolean;
+  userId: string;
   ownerName?: string;
   onboardingCompleted: boolean;
   ownerData: OwnerForm | null;
@@ -127,68 +143,35 @@ function Field({
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [reqId, setReqId] = useState("");
+  const [operation, setOperation] = useState<Operation | null>(null);
+  const busy = useRef(false);
+  const [challenge, setChallenge] = useState<{ phone: string; reqId: string } | null>(null);
   const [otpDialogOpen, setOtpDialogOpen] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [proof, setProof] = useState<PhoneProof | null>(null);
+  const [userId, setUserId] = useState("");
   const [ownerName, setOwnerName] = useState("Owner");
-  const [bootstrapping, setBootstrapping] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [pincodeLookupError, setPincodeLookupError] = useState<string | null>(null);
   const [pincodeLookupLoading, setPincodeLookupLoading] = useState(false);
-  const bootstrappedRef = useRef(false);
+  const pincodeRequest = useRef<AbortController | null>(null);
 
   const ownerForm = useForm<OwnerForm>({ resolver: zodResolver(ownerSchema) });
-
-  function readDraft(): OnboardingDraft | null {
-    try {
-      const raw = localStorage.getItem(ONBOARDING_DRAFT_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw) as OnboardingDraft;
-    } catch {
-      return null;
-    }
-  }
-
-  function writeDraft(next: OnboardingDraft) {
-    localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(next));
-  }
-
-  function clearDraft() {
-    localStorage.removeItem(ONBOARDING_DRAFT_KEY);
-  }
+  const { reset } = ownerForm;
 
   useEffect(() => {
-    if (bootstrappedRef.current) {
-      return;
-    }
-    bootstrappedRef.current = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function bootstrap() {
       try {
-        const draft = readDraft();
-
-        const supabase = createBrowserSupabaseClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        const fullName =
-          (user?.user_metadata?.full_name as string | undefined)?.trim() || "";
-        const fallbackName =
-          user?.email?.split("@")[0]?.trim() ||
-          (user?.user_metadata?.name as string | undefined)?.trim() ||
-          "Owner";
-        setOwnerName(fullName || fallbackName);
-
         const prefillRes = await fetch("/api/onboarding", {
-          method: "GET",
           cache: "no-store",
+          signal,
         });
 
+        if (signal.aborted) return;
         if (prefillRes.status === 401) {
           router.replace("/login");
           return;
@@ -199,195 +182,195 @@ export default function OnboardingPage() {
         }
 
         const prefill = (await prefillRes.json()) as OnboardingPrefillResponse;
-
-        if (prefill.ownerName?.trim()) {
-          setOwnerName(prefill.ownerName.trim());
-        }
+        if (signal.aborted) return;
+        if (!prefill.success || !prefill.userId) throw new Error("Missing owner account.");
 
         if (prefill.onboardingCompleted) {
-          clearDraft();
+          updateDraft(prefill.userId);
           router.replace(prefill.redirectTo ?? "/dashboard");
           return;
         }
 
-        const mergedOwnerData = draft?.ownerData ?? prefill.ownerData;
-
-        if (mergedOwnerData) {
-          ownerForm.reset(mergedOwnerData);
-        }
+        const data = readDraft(prefill.userId) ?? prefill.ownerData;
+        if (data) reset(data);
+        setOwnerName(prefill.ownerName?.trim() || "Owner");
+        setUserId(prefill.userId);
       } catch {
-        toast.error("Could not prefill onboarding. Please continue manually.");
-      } finally {
-        setBootstrapping(false);
+        if (!signal.aborted) setLoadFailed(true);
       }
     }
 
-    bootstrap().catch(() => {
-      setBootstrapping(false);
-    });
-  }, [ownerForm, router]);
+    void bootstrap();
+    return () => {
+      controller.abort();
+      pincodeRequest.current?.abort();
+    };
+  }, [attempt, reset, router]);
 
   async function lookupPincodeLocation(pincode: string) {
+    pincodeRequest.current?.abort();
+    setPincodeLookupError(null);
+    ownerForm.setValue("city", "");
+    ownerForm.setValue("state", "");
     if (pincode.length !== 6) {
+      setPincodeLookupLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+    pincodeRequest.current = controller;
+    const { signal } = controller;
     setPincodeLookupLoading(true);
-    setPincodeLookupError(null);
-
     try {
-      const response = await fetch(`/api/pincode/${encodeURIComponent(pincode)}`);
+      const response = await fetch(`/api/pincode/${encodeURIComponent(pincode)}`, { signal });
       const json = await response.json();
-
-      if (!response.ok) {
-        throw new Error(json.error ?? "Lookup failed.");
+      if (signal.aborted || ownerForm.getValues("ownerPincode") !== pincode) return;
+      if (!response.ok || !json.city?.trim() || !json.state?.trim()) {
+        throw new Error(json.error ?? "Could not find city and state.");
       }
 
-      ownerForm.setValue(
-        "city",
-        String(json.city ?? ownerForm.getValues("city")).trim(),
-      );
-      ownerForm.setValue(
-        "state",
-        String(json.state ?? ownerForm.getValues("state")).trim(),
-      );
+      ownerForm.setValue("city", json.city.trim(), { shouldValidate: true });
+      ownerForm.setValue("state", json.state.trim(), { shouldValidate: true });
     } catch (error) {
-      setPincodeLookupError(
-        error instanceof Error
-          ? error.message
-          : "Unable to resolve this pincode to city/state.",
-      );
+      if (!signal.aborted) {
+        setPincodeLookupError(error instanceof Error ? error.message : "Pincode lookup failed.");
+      }
     } finally {
-      setPincodeLookupLoading(false);
+      if (!signal.aborted) setPincodeLookupLoading(false);
     }
   }
 
-  async function handleSendOtp() {
-    const phoneValue = ownerForm.getValues("phone")?.replace(/\D/g, "") ?? "";
+  async function runOperation(next: Operation, run: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
+    setOperation(next);
+    try {
+      await run();
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      busy.current = false;
+      setOperation(null);
+    }
+  }
 
-    if (!/^\d{10}$/.test(phoneValue)) {
+  function handleSendOtp() {
+    const phone = ownerForm.getValues("phone");
+    if (!/^\d{10}$/.test(phone)) {
       toast.error("Enter a valid 10-digit phone number before requesting OTP.");
       return;
     }
 
-    setSendingOtp(true);
-    try {
+    return runOperation("sending", async () => {
+      setChallenge(null);
+      setOtpCode("");
       const response = await fetch("/api/auth/phone-otp/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phoneValue, purpose: "register-owner-phone" }),
+        body: JSON.stringify({ phone, purpose: "register-owner-phone" }),
       });
       const json = await response.json();
-
-      if (!response.ok) {
+      if (phone !== ownerForm.getValues("phone")) return;
+      if (!response.ok || typeof json.reqId !== "string" || !json.reqId) {
+        setOtpDialogOpen(false);
         toast.error(json.error ?? "Could not send OTP.");
         return;
       }
 
-      setOtpCode("");
-      setOtpSent(true);
-      if (json.reqId) setReqId(json.reqId);
-      setPhoneVerified(false);
+      setChallenge({ phone, reqId: json.reqId });
       setOtpDialogOpen(true);
       toast.success(json.message ?? "OTP sent to your WhatsApp number.");
-      if (json.devOtpHint) {
-        toast.success(`DEV OTP: ${json.devOtpHint}`);
-      }
-    } catch {
-      toast.error("Network error while sending OTP.");
-    } finally {
-      setSendingOtp(false);
-    }
+      if (json.devOtpHint) toast.success(`DEV OTP: ${json.devOtpHint}`);
+    });
   }
 
-  async function handleVerifyOtp() {
-    const phoneValue = ownerForm.getValues("phone")?.replace(/\D/g, "") ?? "";
-
-    if (!/^\d{10}$/.test(phoneValue)) {
-      toast.error("Enter a valid 10-digit phone number first.");
-      return;
-    }
-
-    // Validate OTP code - must be exactly 6 digits
-    const cleanedOtpCode = (otpCode ?? "").trim().replace(/\D/g, "");
-    if (cleanedOtpCode.length !== 6) {
+  function handleVerifyOtp() {
+    if (!challenge || challenge.phone !== ownerForm.getValues("phone")) return;
+    if (!/^\d{6}$/.test(otpCode)) {
       toast.error("Enter the 6-digit OTP code.");
       return;
     }
 
-    setVerifyingOtp(true);
-    try {
+    return runOperation("verifying", async () => {
+      const { phone, reqId } = challenge;
       const response = await fetch("/api/auth/phone-otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phoneValue, otpCode: cleanedOtpCode, reqId, purpose: "register-owner-phone" }),
+        body: JSON.stringify({ phone, otpCode, reqId, purpose: "register-owner-phone" }),
       });
       const json = await response.json();
-
-      if (!response.ok) {
+      if (phone !== ownerForm.getValues("phone")) return;
+      const token = json.phoneVerificationToken;
+      if (!response.ok || typeof token !== "string" || !token) {
         toast.error(json.error ?? "OTP verification failed.");
         return;
       }
 
-      setPhoneVerified(true);
+      const verified = { phone, token };
+      setProof(verified);
+      setChallenge(null);
       setOtpCode("");
-      setOtpSent(false);
       setOtpDialogOpen(false);
-      toast.success("Phone number verified successfully.");
-    } catch {
-      toast.error("Network error while verifying OTP.");
-    } finally {
-      setVerifyingOtp(false);
-    }
+      await ownerForm.handleSubmit((data) => saveOwner(data, verified))();
+    });
   }
 
   async function handleOwnerSubmit(data: OwnerForm) {
-    if (!phoneVerified) {
+    if (proof && proof.phone === data.phone) {
+      await runOperation("saving", () => saveOwner(data, proof));
+    } else if (challenge?.phone === data.phone) {
+      setOtpDialogOpen(true);
+    } else {
       await handleSendOtp();
+    }
+  }
+
+  async function saveOwner(data: OwnerForm, verified: PhoneProof) {
+    if (verified.phone !== data.phone || data.phone !== ownerForm.getValues("phone")) return;
+    setOperation("saving");
+    updateDraft(userId, data);
+    const res = await fetch("/api/onboarding", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...data, phoneVerificationToken: verified.token }),
+    });
+    if (res.status === 401) {
+      router.replace("/login?redirectTo=/onboarding");
+      return;
+    }
+    if (res.status === 422) setProof(null);
+    const json = await res.json();
+    if (!res.ok) {
+      toast.error(json.error ?? "Setup failed. Please try again.");
       return;
     }
 
-    writeDraft({ step: 1, ownerData: data });
-
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, phoneVerified }),
-      });
-
-      const json = await res.json();
-
-      if (!res.ok) {
-        toast.error(json.error ?? "Setup failed. Please try again.");
-        return;
-      }
-
-      clearDraft();
-      setStep(2);
-      // Small delay so user sees the success step before redirect
-      setTimeout(() => {
-        router.push(json.redirectTo ?? "/dashboard");
-      }, 2000);
-    } catch {
-      toast.error("Network error. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
+    updateDraft(userId);
+    setStep(2);
+    setTimeout(() => router.replace(json.redirectTo ?? "/dashboard"), 2000);
   }
 
   const welcomeName = ownerName.trim() || "Owner";
   const ownerInitial = welcomeName.charAt(0).toUpperCase();
 
-  if (bootstrapping) {
+  if (!userId) {
     return (
       <div className="onboarding min-h-dvh bg-background px-4 pt-6">
         <div className="mx-auto flex h-[70vh] w-full max-w-lg items-center justify-center rounded-2xl border bg-card">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading onboarding...
-          </div>
+          {loadFailed ? (
+            <div className="space-y-3 text-center">
+              <p role="alert">Could not load your account details.</p>
+              <Button variant="outline" onClick={() => {
+                setLoadFailed(false);
+                setAttempt((value) => value + 1);
+              }}>Try again</Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading onboarding...
+            </div>
+          )}
         </div>
       </div>
     );
@@ -438,6 +421,7 @@ export default function OnboardingPage() {
                   </span>
                   <Input
                     type="tel"
+                    readOnly={!!operation}
                     placeholder="9876543210"
                     autoComplete="tel-national"
                     inputMode="numeric"
@@ -452,15 +436,16 @@ export default function OnboardingPage() {
                       onChange: (event) => {
                         const target = event.target as HTMLInputElement;
                         target.value = target.value.replace(/\D/g, "").slice(0, 10);
-                        setPhoneVerified(false);
-                        setOtpSent(false);
+                        setProof(null);
+                        setChallenge(null);
+                        setOtpCode("");
                       },
                     })}
                   />
                 </div>
                 <div className="mt-2">
                   <span className="text-xs text-muted-foreground">
-                    {phoneVerified
+                    {proof
                       ? <>Phone verified <CheckCircle2 className="inline size-4 text-success" /></>
                       : "A WhatsApp OTP prompt will appear when you finish setup."}
                   </span>
@@ -511,6 +496,7 @@ export default function OnboardingPage() {
               >
                 <Input
                   placeholder="226010"
+                  inputMode="numeric"
                   maxLength={6}
                   className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
                   id="ownerPincode" aria-invalid={!!ownerForm.formState.errors.ownerPincode} aria-describedby={ownerForm.formState.errors.ownerPincode ? "ownerPincode-error" : undefined} {...ownerForm.register("ownerPincode", {
@@ -519,13 +505,9 @@ export default function OnboardingPage() {
                         .replace(/\D/g, "")
                         .slice(0, 6),
                     onChange: (event) => {
-                      const value = String(
-                        (event.target as HTMLInputElement).value ?? "",
-                      );
-                      const digits = value.replace(/\D/g, "");
-                      if (digits.length === 6) {
-                        lookupPincodeLocation(digits);
-                      }
+                      const target = event.target as HTMLInputElement;
+                      target.value = target.value.replace(/\D/g, "").slice(0, 6);
+                      void lookupPincodeLocation(target.value);
                     },
                   })}
                 />
@@ -534,12 +516,18 @@ export default function OnboardingPage() {
                     Loading city and state...
                   </p>
                 ) : null}
+                {pincodeLookupError && (
+                  <Button type="button" variant="outline" size="sm"
+                    onClick={() => lookupPincodeLocation(ownerForm.getValues("ownerPincode"))}>
+                    Retry pincode lookup
+                  </Button>
+                )}
               </Field>
 
               <div className="grid grid-cols-2 gap-3">
                 <Field fieldId="city" label="City" error={ownerForm.formState.errors.city?.message}>
                   <Input
-                    disabled={true}
+                    readOnly
                     placeholder="Lucknow"
                     className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
                     id="city" aria-invalid={!!ownerForm.formState.errors.city} aria-describedby={ownerForm.formState.errors.city ? "city-error" : undefined} {...ownerForm.register("city")}
@@ -550,7 +538,7 @@ export default function OnboardingPage() {
                   error={ownerForm.formState.errors.state?.message}
                 >
                   <Input
-                    disabled={true}
+                    readOnly
                     placeholder="Uttar Pradesh"
                     className="rounded-xl border-border bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-primary"
                     id="state" aria-invalid={!!ownerForm.formState.errors.state} aria-describedby={ownerForm.formState.errors.state ? "state-error" : undefined} {...ownerForm.register("state")}
@@ -560,13 +548,13 @@ export default function OnboardingPage() {
 
               <Button
                 type="submit"
-                disabled={submitting}
+                disabled={!!operation || pincodeLookupLoading || !!pincodeLookupError}
                 className="mt-2 w-full rounded-xl font-semibold"
               >
-                {submitting ? (
+                {operation ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving...
+                    {operation === "sending" ? "Sending OTP..." : operation === "verifying" ? "Verifying..." : "Saving..."}
                   </>
                 ) : (
                   <>
@@ -578,8 +566,9 @@ export default function OnboardingPage() {
             </form>
 
             <OtpVerificationDialog
-              open={otpDialogOpen}
+              open={otpDialogOpen && (!!challenge || operation === "sending")}
               onOpenChange={(open) => {
+                if (busy.current) return;
                 setOtpDialogOpen(open);
                 if (!open) {
                   setOtpCode("");
@@ -590,9 +579,9 @@ export default function OnboardingPage() {
               onOtpChange={setOtpCode}
               onVerify={handleVerifyOtp}
               onResend={handleSendOtp}
-              sendingOtp={sendingOtp}
-              verifyingOtp={verifyingOtp}
-              otpSent={otpSent}
+              sendingOtp={operation === "sending"}
+              verifyingOtp={operation === "verifying"}
+              otpSent={!!challenge}
             />
           </div>
         )}

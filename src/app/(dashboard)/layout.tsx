@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getOwnerAccount, resolveUserAccountRole } from "../../lib/auth";
+import { getOwnerAccountResult, resolveUserAccountRole } from "../../lib/auth";
 import { getAuthenticatedUser } from "../../lib/supabase/server";
-import { DashboardShell } from "../../components/layout/DashboardShell";
+import { DashboardShell, OwnerLoadError } from "../../components/layout/DashboardShell";
 import { getPortalAccount } from "../../lib/portal-account";
 
 export const metadata: Metadata = {
@@ -25,18 +25,12 @@ export default async function DashboardLayout({
     redirect("/tenant/dashboard");
   }
 
-  if (roleState.role === "unknown") {
-    redirect("/onboarding");
+  const { data: owner, error } = await getOwnerAccountResult(user.id);
+  if (error) {
+    return <OwnerLoadError message="Could not load your owner account." />;
   }
 
-  // Check onboarding completion
-  const owner = await getOwnerAccount(user.id);
-
-  if (!owner) {
-    redirect("/onboarding");
-  }
-
-  if (!owner.onboarding_completed) {
+  if (!owner?.onboarding_completed) {
     redirect("/onboarding");
   }
 

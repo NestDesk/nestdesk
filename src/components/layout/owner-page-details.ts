@@ -10,6 +10,7 @@ import {
   Settings,
   UserCircle2,
   Users,
+  Utensils,
   WalletCards,
   Wrench,
 } from "lucide-react";
@@ -42,7 +43,7 @@ export const ownerPageDetails = [
   {
     href: "/expenses",
     title: "Expenses",
-    description: "Record and review the operating expenses for your properties.",
+    description: "Record and review property costs. Manage food expenses in Food/Mess.",
     icon: WalletCards,
   },
   {
@@ -56,6 +57,12 @@ export const ownerPageDetails = [
     title: "Notices",
     description: "Publish announcements and updates for your tenants.",
     icon: Megaphone,
+  },
+  {
+    href: "/food-mess",
+    title: "Food/Mess",
+    description: "Plan meals, publish menus, and manage kitchen stock and food expenses.",
+    icon: Utensils,
   },
   {
     href: "/rent-reminders",

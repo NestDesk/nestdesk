@@ -12,11 +12,14 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const admin = createAdminClient();
-  const { data: tenant } = await admin
+  const { data: tenant, error: tenantError } = await admin
     .from("tenants")
-    .select("hostel_id, hostels(id, owner_id)")
+    .select("hostel_id, hostels!tenants_hostel_id_fkey(id, owner_id)")
     .eq("auth_user_id", user.id)
     .maybeSingle();
+
+  if (tenantError)
+    return NextResponse.json({ error: "Could not load support contacts." }, { status: 500 });
 
   if (!tenant)
     return NextResponse.json({ error: "Tenant not found." }, { status: 403 });
