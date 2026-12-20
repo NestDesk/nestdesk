@@ -58,7 +58,7 @@
 .home-actions a:last-child:hover svg { translate: 1px -1px; }
 .home-actions a svg { transition: translate var(--motion-standard) var(--ease-out); }
 .home-fine { margin-top: 1rem; gap: 1.4rem; font-size: .765rem; color: hsl(var(--muted-foreground)); }
-.home-benefits { gap: 1rem; flex-wrap: wrap; }
+.home-benefits { gap: 1rem; flex-wrap: wrap; font-size: .875rem; }
 .home-benefits span { gap: .28rem; }
 .home-benefits svg { width: 14px; height: 14px; color: hsl(var(--primary)); }
 
@@ -176,13 +176,13 @@
   .home-actions { gap: .5rem; margin-top: 1.25rem; }
   .home-actions a { font-size: .84rem; padding: 0 .9rem; gap: .45rem; height: 2.75rem; }
   .home-fine { font-size: .73rem; margin-top: .85rem; }
-  .home-benefits { font-size: .69rem; gap: .6rem; }
+  .home-benefits { font-size: clamp(.6875rem, 3.35vw, .8125rem); gap: .6rem; }
   .home-benefits span { gap: .18rem; }
   .home-benefits svg { width: 12px; }
 }
 @media (max-width: 359px) {
   .home-actions a { padding-inline: .65rem; font-size: .78rem; }
-  .home-benefits { font-size: .62rem; gap: .3rem; }
+  .home-benefits { gap: .3rem; }
 }
 .home-trust { background: hsl(var(--card) / .52); border-block: 1px solid hsl(var(--border)); }
 .home-trust ul { overflow-x: auto; scrollbar-width: none; padding: 1.65rem 0; scroll-snap-type: x proximity; }
