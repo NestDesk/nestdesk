@@ -1,28 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { meals, type MessMenu } from "../../../../../lib/food-mess";
+import { meals } from "../../../../../lib/food-mess";
+import { getTenantMessContext } from "../../../../../lib/food-mess-tenant";
 import { listedMeals, messDates, type MealChoice } from "../../../../../lib/mess-choices";
-import { createAdminClient } from "../../../../../lib/supabase/admin";
-import { getAuthenticatedUser } from "../../../../../lib/supabase/server";
 
 async function mealContext() {
-  const user = await getAuthenticatedUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-
-  const admin = createAdminClient();
-  const { data: tenant, error } = await admin.from("tenants").select("id, hostel_id")
-    .eq("auth_user_id", user.id).eq("status", "active").is("deleted_at", null).maybeSingle();
-  if (error) return NextResponse.json({ error: "Could not verify your stay." }, { status: 500 });
-  if (!tenant) return NextResponse.json({ error: "An active stay is required." }, { status: 403 });
-
-  const { data, error: menuError } = await admin.from("mess_menus").select("menu")
-    .eq("hostel_id", tenant.hostel_id).eq("is_published", true).maybeSingle<{ menu: MessMenu }>();
-  if (menuError) return NextResponse.json({ error: "Could not load the menu." }, { status: 500 });
-  if (!data) return NextResponse.json({ error: "This menu is no longer available." }, { status: 404 });
-  return {
-    admin, menu: data.menu, dates: messDates(),
-    stay: { tenant_id: tenant.id, hostel_id: tenant.hostel_id },
-  };
+  const context = await getTenantMessContext();
+  if (context instanceof NextResponse) return context;
+  if (context.state === "inactive") {
+    return NextResponse.json({ error: "An active stay is required." }, { status: 403 });
+  }
+  if (context.state === "unavailable") {
+    return NextResponse.json({ error: "Food/Mess is unavailable at this property.", unavailable: true }, { status: 403 });
+  }
+  if (!context.menu) return NextResponse.json({ error: "This menu is no longer available." }, { status: 404 });
+  return { admin: context.admin, stay: context.stay, menu: context.menu.menu, dates: messDates() };
 }
 
 export async function GET() {

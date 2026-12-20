@@ -26,7 +26,7 @@ export default function HostelManagementPage() {
         ["How do residents report a broken fan or a plumbing issue?", "A resident can raise a maintenance request from their tenant dashboard. You can review the issue, add a comment and update the status as the repair progresses."],
         ["Can I notify everyone about a water shutdown?", "Publish a notice for the affected property. Residents can read the update in their tenant dashboards without you having to contact each room separately."],
       ]}
-      related={["rooms", "tenants", "rent"]}
+      related={["rooms", "tenants", "rent", "mess"]}
     >
       <HostelExample />
     </ProductPage>

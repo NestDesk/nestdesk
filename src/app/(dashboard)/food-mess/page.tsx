@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   Building2, CalendarDays, ChevronDown, CookingPot, EyeOff, LayoutDashboard, Loader2, Package, Pencil, Plus,
-  Receipt, RefreshCw, Save, Send,
+  Receipt, RefreshCw, Save, Send, Utensils,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MenuEditor } from "../../../components/food-mess/MenuEditor";
@@ -170,8 +170,21 @@ function MessWorkspace({ data }: { data: OwnerData }) {
 }
 
 export default function OwnerFoodMessPage() {
-  const { data, failed, reload } = useMessResource<OwnerData>("/api/food-mess");
+  const { data, failed, planRequired, reload } = useMessResource<OwnerData>("/api/food-mess");
 
+  if (planRequired) return (
+    <Card className="mx-auto grid max-w-lg justify-items-center gap-3 p-6 text-center sm:mt-8 sm:p-8">
+      <Utensils className="size-6 text-primary" aria-hidden="true" />
+      <h2 className="text-xl font-semibold tracking-tight">Food/Mess is included in every paid plan</h2>
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Share menus with tenants, plan portions from their replies and track kitchen stock and food costs.
+      </p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        <Button asChild><Link href="/subscriptions">Compare plans</Link></Button>
+        <Button variant="outline" asChild><Link href="/features/food-mess-management">See how it works</Link></Button>
+      </div>
+    </Card>
+  );
   if (failed) return (
     <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
       <p role="alert" className="text-sm">Could not load Food/Mess.</p>

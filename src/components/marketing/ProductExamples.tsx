@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { Clock3 } from "lucide-react";
 import { formatDateInIndia, toIndianDateString } from "../../lib/date";
 import { getReminderCycle, reminderMessage } from "../../lib/messaging/rent-reminder-details";
 import { createOwnerPreview } from "../../lib/owner-preview";
+import { PantryArtwork } from "../food-mess/PantryArtwork";
 import { BuildingMark } from "../hostels/setup/BuildingMark";
 import { rupees } from "../layout/OverviewMetrics";
 import { TenancyBadge } from "../tenants/TenancyBadge";
@@ -30,6 +32,45 @@ function BedMap({ total, occupied }: { total: number; occupied: number }) {
     <span className="bed-map" aria-hidden="true">
       {Array.from({ length: total }, (_, i) => <span key={i} data-occupied={i < occupied} />)}
     </span>
+  );
+}
+
+export function MessExample() {
+  const replies = [
+    { label: "Attending", count: 30, color: "bg-brand" },
+    { label: "Skipping", count: 6, color: "bg-amber-500" },
+    { label: "No reply", count: 4, color: "bg-muted-foreground/40" },
+  ];
+  return (
+    <Example topic="mess" title="Monday lunch">
+      <div className="my-5 flex items-center justify-between gap-2">
+        <div>
+          <strong className="text-2xl font-semibold tracking-tight">Rajma chawal</strong>
+          <p className="mt-0.5 text-sm">Cucumber raita and salad</p>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />12:30–2:00 pm
+          </p>
+        </div>
+        <div className="w-[38%] shrink-0"><PantryArtwork /></div>
+      </div>
+      <div className="rounded-2xl border bg-card/90 p-3.5 text-sm tabular-nums">
+        <p className="font-medium">Tenant replies</p>
+        <div aria-hidden="true" className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
+          {replies.map(({ label, color, count }) => (
+            <span key={label} className={color} style={{ flex: count }} />
+          ))}
+        </div>
+        <dl className="mess-example-counts">
+          {replies.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+        </dl>
+        <p className="mt-3 border-t pt-3 font-medium">Serving log</p>
+        <dl className="mess-example-counts">
+          <div><dt>Prepared</dt><dd>33</dd></div>
+          <div><dt>Served</dt><dd>31</dd></div>
+          <div><dt>Unserved</dt><dd>2</dd></div>
+        </dl>
+      </div>
+    </Example>
   );
 }
 

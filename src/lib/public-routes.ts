@@ -9,6 +9,7 @@ export const PUBLIC_PAGE_PATHS = [
   "/features/whatsapp-rent-reminders",
   "/features/tenant-management",
   "/features/room-occupancy",
+  "/features/food-mess-management",
   "/help",
   "/privacy",
   "/terms",

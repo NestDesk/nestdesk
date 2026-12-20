@@ -21,6 +21,7 @@ const groups = [
       ["/features/whatsapp-rent-reminders", "WhatsApp rent reminders"],
       ["/features/tenant-management", "Tenant management"],
       ["/features/room-occupancy", "Room occupancy"],
+      ["/features/food-mess-management", "Food/Mess management"],
     ],
   },
 ];

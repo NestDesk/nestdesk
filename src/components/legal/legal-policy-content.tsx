@@ -43,7 +43,7 @@ const POLICY_CONTENT: Record<LegalPolicyKey, PolicySection[]> = {
     {
       title: "1. Who we are",
       body: [
-        "NestDesk is a SaaS platform used by hostel, PG, coliving, and rental property owners to manage tenants, rooms, payments, notices, documents, and maintenance requests.",
+        "NestDesk is a SaaS platform used by hostel, PG, coliving, and rental property owners to manage tenants, rooms, payments, notices, documents, maintenance requests and meal services.",
         "For privacy law purposes, the owner or property operator using NestDesk may also act as a separate data controller for tenant records they upload or manage within the platform.",
       ],
     },
@@ -57,6 +57,7 @@ const POLICY_CONTENT: Record<LegalPolicyKey, PolicySection[]> = {
         "Owner and business profile details: property name, address, city, state, pincode, plan details, and billing status.",
         "Tenant details: full name, contact information, room assignment, occupation, institution name, Aadhaar-related data where provided, profile completion data, and consent records.",
         "Operational records: payments, notices, maintenance requests, comments, audit logs, login activity, subscriptions, invoices, and support communications.",
+        "Food/Mess records: menus, serving counts, stock and food bills. When tenants choose to attend or skip a meal, we record their response, meal and date against their stay.",
         "Uploaded files: profile photos, identification documents, receipts, bills, and any other files you upload or store in the service.",
         "Technical data: IP address, browser type, device information, timestamps, and limited usage logs for security, fraud prevention, and troubleshooting.",
       ],
@@ -70,6 +71,7 @@ const POLICY_CONTENT: Record<LegalPolicyKey, PolicySection[]> = {
         "To create and manage user accounts and verify identity during sign-up.",
         "To let owners manage properties, tenants, payments, maintenance, and notices.",
         "To let tenants access their dashboard, submit maintenance requests, view notices, and manage profile information.",
+        "To show tenants their property's menu and help the owner plan portions. The property owner can see each responding tenant's name and meal choices. Other tenants cannot see those responses.",
         "To generate invoices, receipts, reminders, and account activity history.",
         "To detect abuse, rate-limit requests, secure the platform, and investigate incidents.",
         "To comply with applicable tax, accounting, IT, and regulatory obligations.",

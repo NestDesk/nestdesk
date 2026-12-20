@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireMessProperty } from "../../../../lib/food-mess-owner";
 import { adjustStock, isStockQuantity } from "../../../../lib/mess-stock";
-import { createAdminClient } from "../../../../lib/supabase/admin";
 import { readAllPages } from "../../../../lib/supabase/read-all-pages";
 
 const columns = "id, name, unit, quantity, reorder_at, updated_at";
@@ -27,7 +26,7 @@ export async function GET(request: Request) {
   if (owner instanceof NextResponse) return owner;
 
   try {
-    const query = createAdminClient().from("mess_stock").select(columns)
+    const query = owner.admin.from("mess_stock").select(columns)
       .eq("hostel_id", hostelId).order("name").order("id");
     const items = await readAllPages((from, to) => query.range(from, to));
     return NextResponse.json({ items }, { headers: { "Cache-Control": "private, no-store" } });
@@ -46,7 +45,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const change = parsed.data;
-  const stock = createAdminClient().from("mess_stock");
+  const stock = owner.admin.from("mess_stock");
   let query;
   if (change.action === "add") {
     query = stock.insert({ ...change.details, hostel_id: hostelId });

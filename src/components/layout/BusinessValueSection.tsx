@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDownLeft, ArrowUpRight, BedDouble, IdCard, Megaphone, ReceiptText, Wallet, Wrench,
+  ArrowDownLeft, ArrowUpRight, BedDouble, IdCard, Megaphone, ReceiptText, Utensils, Wallet, Wrench,
 } from "lucide-react";
 import { accumulateExpenses, emptyExpenseTotals } from "../../lib/expenses";
 import type { OwnerPreview } from "../../lib/owner-preview";
@@ -45,6 +45,10 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
   );
   const openRooms = rooms.filter((room) => room.occupancy < room.capacity);
   const available = beds.filter((occupied) => !occupied).length;
+  const lunch = preview.mess.filter((kitchen) => inScope(kitchen.hostelId)).map(({ responses }) => responses.Lunch);
+  const attending = lunch.reduce((total, meal) => total + meal.attending, 0);
+  const skipping = lunch.reduce((total, meal) => total + meal.skipping, 0);
+  const unanswered = lunch.reduce((total, meal) => total + meal.unanswered, 0);
 
   return (
     <section id="features" aria-labelledby="business-heading">
@@ -69,9 +73,9 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
 
         <p role="status" className="sr-only">
           {rupees(totals.pending)} left to collect, {available} of {beds.length} beds available,
-          net cash flow {rupees(netCashFlow)}.
+          net cash flow {rupees(netCashFlow)}, {attending} attending lunch, {skipping} skipping, {unanswered} unanswered.
         </p>
-        <div className="business-grid">
+        <div className="business-grid business-examples">
           <article>
             <div className="business-figure rent-figure">
               <div className="figure-label"><ReceiptText aria-hidden="true" /> Rent left to collect</div>
@@ -85,8 +89,8 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
                 ))}
               </dl>
             </div>
-            <h3>Skip unnecessary rent reminders</h3>
-            <p>Check each tenant’s balance and send <Link href="/features/whatsapp-rent-reminders">WhatsApp reminders</Link> only to those who still owe rent.</p>
+            <h3>Follow up on rent</h3>
+            <p>Check balances and send <Link href="/features/whatsapp-rent-reminders">WhatsApp reminders</Link> only to tenants who still owe rent.</p>
           </article>
 
           <article>
@@ -101,8 +105,8 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
                 <b>{openRooms.map((room) => room.room_number).join(", ")}</b>
               </div>
             </div>
-            <h3>Answer vacancy enquiries faster</h3>
-            <p>Check <Link href="/features/room-occupancy">room occupancy</Link> by floor and find an open bed while a prospective tenant is on the phone.</p>
+            <h3>Find a vacant bed</h3>
+            <p>Check <Link href="/features/room-occupancy">room occupancy</Link> by floor while a prospective tenant is on the phone.</p>
           </article>
 
           <article>
@@ -121,7 +125,20 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
               </dl>
             </div>
             <h3>See what’s left after bills</h3>
-            <p><Link href="/features/rent-tracking">Track rent collected</Link> and compare it with bills paid at each property before you budget for repairs.</p>
+            <p>Compare <Link href="/features/rent-tracking">rent collected</Link> with paid property and food bills before budgeting for repairs.</p>
+          </article>
+
+          <article>
+            <div className="business-figure meal-figure">
+              <div className="figure-label"><Utensils aria-hidden="true" /> Today’s lunch</div>
+              <strong><Metric value={attending} /> <small>attending</small></strong>
+              <dl className="figure-lines">
+                <div><dt>Skipping</dt><dd>{skipping}</dd></div>
+                <div><dt>No response yet</dt><dd>{unanswered}</dd></div>
+              </dl>
+            </div>
+            <h3>Plan how much to cook</h3>
+            <p>Share the weekly menu in <Link href="/features/food-mess-management">Food/Mess</Link> and check tenant responses before preparing meals.</p>
           </article>
         </div>
 

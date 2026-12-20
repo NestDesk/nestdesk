@@ -46,6 +46,7 @@ export function TenantConsentDialog({
               <li>Email address and phone number</li>
               <li>Occupation and institution/company details</li>
               <li>Gender (optional)</li>
+              <li>Meal, date and response if you choose Attending or Skipping in Food/Mess</li>
               <li>Aadhaar number (optional, for identity verification)</li>
             </ul>
           </section>
@@ -58,6 +59,7 @@ export function TenantConsentDialog({
               <li>Creating and managing your tenant account</li>
               <li>Processing rental payments and rent agreements</li>
               <li>Communicating about maintenance requests and notices</li>
+              <li>Showing your name and meal choices to your property owner to help plan portions</li>
               <li>Managing occupancy and room assignments</li>
               <li>Complying with legal requirements</li>
               <li>Improving our platform services</li>

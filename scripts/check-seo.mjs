@@ -25,6 +25,7 @@ for (const path of [
   "/hostel-management-software", "/coliving-management-software",
   "/features/rent-tracking", "/features/room-occupancy",
   "/features/tenant-management", "/features/whatsapp-rent-reminders",
+  "/features/food-mess-management",
 ]) {
   assert.ok(paths.has(path), "Missing sitemap URL: " + path);
 }
@@ -73,7 +74,7 @@ for (const path of ["/join", "/tenant/register", "/register", "/login"]) {
   assert.match(html, /<meta name="robots" content="noindex/, path);
   assert.doesNotMatch(html, /<link rel="canonical"/, path);
 }
-for (const path of ["/dashboard", "/tenant/dashboard", "/admin", "/payments", "/onboarding"]) {
+for (const path of ["/dashboard", "/tenant/dashboard", "/admin", "/payments", "/onboarding", "/food-mess", "/tenant/food-mess"]) {
   assert.ok(!paths.has(path));
   const response = await fetch(new URL(path, origin), { redirect: "manual", signal: AbortSignal.timeout(30000) });
   assert.equal(response.status, 307, path + " must require authentication");

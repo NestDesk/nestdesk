@@ -23,10 +23,11 @@ function TenantMenu({ row }: { row: MessMenuRow }) {
 
 export default function TenantFoodMessPage() {
   return (
-    <TenantResource<{ menu: MessMenuRow | null; inactive?: boolean }> resource="food-mess" label="the mess menu">
-      {({ menu, inactive }) => menu ? <TenantMenu row={menu} /> : (
-        <EmptyDirectory icon={Utensils} title={inactive ? "Menu unavailable" : "No menu yet"}>
+    <TenantResource<{ menu: MessMenuRow | null; inactive?: boolean; unavailable?: boolean }> resource="food-mess" label="the mess menu">
+      {({ menu, inactive, unavailable }) => menu ? <TenantMenu row={menu} /> : (
+        <EmptyDirectory icon={Utensils} title={inactive || unavailable ? "Menu unavailable" : "No menu yet"}>
           {inactive ? "The mess menu is available during an active stay."
+            : unavailable ? "Food/Mess isn’t available at your property right now. Ask the property owner about meal arrangements."
             : "Your weekly menu will appear here when the property owner publishes it."}
         </EmptyDirectory>
       )}

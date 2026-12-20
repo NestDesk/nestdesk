@@ -26,7 +26,7 @@ export default function ColivingManagementPage() {
         ["Can two people sharing a room pay different rents?", "Yes. Each resident has their own agreed rent and payment history. Record a UPI transfer against the resident who paid, even if both tenants share one room number."],
         ["How do I keep updates relevant to each home?", "Choose the affected property when publishing a notice. For example, a lift repair at one building does not need to appear in another building’s tenant dashboard."],
       ]}
-      related={["rooms", "rent", "tenants"]}
+      related={["rooms", "rent", "tenants", "mess"]}
     >
       <ColivingExample />
     </ProductPage>

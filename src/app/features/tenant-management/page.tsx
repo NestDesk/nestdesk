@@ -26,7 +26,7 @@ export default function TenantManagementPage() {
         ["Does NestDesk verify a tenant’s identity for me?", "NestDesk lets you collect and review documents. The owner is responsible for checking them and completing any separate verification required locally."],
         ["What should I check when someone moves out?", "Check their last paid-through date, reconcile any pending rent and confirm the move-out date. Once their stay is marked as moved out, they no longer count as an active resident."],
       ]}
-      related={["rooms", "rent", "coliving"]}
+      related={["rooms", "rent", "coliving", "mess"]}
     >
       <TenantExample />
     </ProductPage>

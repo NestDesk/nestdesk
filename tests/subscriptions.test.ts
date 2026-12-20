@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   computeSubscriptionEndDate, formatPlanAmount, getCheckoutPrice,
-  getOrderBillingCycle, getPlanDisplayConfig, getPlanAmountPaiseForCycle,
+  getOrderBillingCycle, getPlanDisplayConfig, getPlanAmountPaiseForCycle, isPaidPlan,
+  listPlanDisplayConfigs, PAID_PLAN_FEATURES,
 } from "../src/lib/subscriptions";
+
+test("Food/Mess is a shared paid benefit, including Institution and excluding Free", () => {
+  assert.ok(PAID_PLAN_FEATURES.includes("Food/Mess management"));
+  for (const plan of listPlanDisplayConfigs()) {
+    assert.equal(plan.features.some((feature) => feature.includes("Food/Mess")), isPaidPlan(plan.id), plan.id);
+  }
+});
 
 test("standard card totals match the checkout charge without rounding each month", () => {
   for (const id of ["starter", "micro", "pro"] as const) {

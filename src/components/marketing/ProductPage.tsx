@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, ArrowUpRight, BedDouble, Building2, ChevronDown, House, MessageCircle, ReceiptText, Users,
+  ArrowRight, ArrowUpRight, BedDouble, Building2, ChevronDown, House, MessageCircle, ReceiptText, Users, Utensils,
 } from "lucide-react";
 import { LandingNavbar } from "../layout/LandingNavbar";
 import { MarketingBreadcrumb } from "../layout/MarketingBreadcrumb";
@@ -16,6 +16,7 @@ export const productPages = {
   reminders: { path: "/features/whatsapp-rent-reminders", label: "WhatsApp rent reminders", icon: MessageCircle },
   tenants: { path: "/features/tenant-management", label: "Tenant management", icon: Users },
   rooms: { path: "/features/room-occupancy", label: "Room and bed occupancy", icon: BedDouble },
+  mess: { path: "/features/food-mess-management", label: "Food/Mess management", icon: Utensils },
 } as const;
 
 type Topic = keyof typeof productPages;
@@ -28,9 +29,10 @@ type ProductPageProps = {
   steps: [title: string, explanation: string][];
   questions: [question: string, answer: string][];
   related: Topic[];
+  guideHref?: string;
 };
 
-export function ProductPage({ page, heading, intro, children, workflow, steps, questions, related }: ProductPageProps) {
+export function ProductPage({ page, heading, intro, children, workflow, steps, questions, related, guideHref = "/help" }: ProductPageProps) {
   return (
     <div className="landing product-page min-h-dvh">
       <LandingNavbar activeHref={page.path} />
@@ -88,7 +90,7 @@ export function ProductPage({ page, heading, intro, children, workflow, steps, q
                   </Link>
                 );
               })}
-              <Link href="/help">Read the owner guide <ArrowUpRight aria-hidden="true" /></Link>
+              <Link href={guideHref}>Read the owner guide <ArrowUpRight aria-hidden="true" /></Link>
             </nav>
           </div>
         </section>

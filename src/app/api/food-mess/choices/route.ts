@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import type { MessMenu } from "../../../../lib/food-mess";
 import { requireMessProperty } from "../../../../lib/food-mess-owner";
 import { listedMeals, messDates, summarizeChoices } from "../../../../lib/mess-choices";
-import { createAdminClient } from "../../../../lib/supabase/admin";
 import { readAllPages } from "../../../../lib/supabase/read-all-pages";
 
 export async function GET(request: Request) {
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Choose a date in the next seven days." }, { status: 400 });
   }
 
-  const admin = createAdminClient();
+  const { admin } = access;
   // A left join includes non-responders in the total, without exposing their names.
   const residents = admin.from("tenants")
     .select("id, full_name, mess_choices(meal, attending)")

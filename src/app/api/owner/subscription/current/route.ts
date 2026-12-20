@@ -1,21 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../../lib/supabase/admin";
+import { getCurrentOwnerSubscription } from "../../../../../lib/subscription-plans";
 import {
   getEffectivePlan,
   isSubscriptionCurrent,
   normalizeOwnerPlan,
-  type SubscriptionStatus,
 } from "../../../../../lib/subscriptions";
-
-type CurrentSubscription = {
-  id?: string;
-  plan: string;
-  status: SubscriptionStatus;
-  razorpay_sub_id?: string | null;
-  starts_at?: string | null;
-  ends_at?: string | null;
-};
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -45,13 +36,7 @@ export async function GET(request: NextRequest) {
 
   const includePropertyState = request.nextUrl.searchParams.get("view") === "portal";
   const [subscriptionResult, propertyResult] = await Promise.all([
-    admin.from("subscriptions")
-      .select("id, status, starts_at, ends_at, razorpay_sub_id, plan")
-      .eq("owner_id", owner.id)
-      .in("status", ["active", "grace_period"])
-      .order("starts_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    getCurrentOwnerSubscription(admin, owner.id),
     includePropertyState
       ? admin.from("hostels").select("is_active").eq("owner_id", owner.id)
           .order("is_active", { ascending: false, nullsFirst: false }).limit(1).maybeSingle()
@@ -61,7 +46,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Could not load subscription." }, { status: 500 });
   }
 
-  const subscription = subscriptionResult.data as CurrentSubscription | null;
+  const subscription = subscriptionResult.data;
   const ownerPlan = normalizeOwnerPlan(owner.plan);
   const effectivePlan = getEffectivePlan(subscription ?? null);
   const subscriptionStatus = subscription
