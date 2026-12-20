@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "android:apk": "cap sync android && node scripts/android-apk.mjs",
+    "android:open": "cap sync android && cap open android",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -46,6 +48,11 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/inappbrowser": "4.1.2",
     "@types/node": "^20",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",

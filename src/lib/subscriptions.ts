@@ -79,7 +79,7 @@ const PLAN_CONFIG: Record<OwnerPlan, PlanConfig> = {
     id: "starter",
     name: "Starter",
     description: "For established hostels and PGs.",
-    amountPaise: 49900,
+    amountPaise: 29900,
     currency: "INR",
     billingCycle: "monthly",
     maxProperties: 1,
@@ -331,6 +331,30 @@ export function getPlanAmountPaiseForCycle(
   return billingCycle === "yearly"
     ? Math.round(monthlyAmount * 12 * 0.9)
     : monthlyAmount;
+}
+
+/** Only honor the previous Starter rate when the paid order supports it. */
+export function getStarterProrationBasis(
+  cycle: BillingCycle,
+  order: {
+    amount_paise: number;
+    notes: {
+      billing_cycle?: string;
+      total_credit_applied_paise?: number;
+      credit_used_paise?: number;
+    } | null;
+  } | null,
+): number {
+  const current = getPlanAmountPaiseForCycle("starter", cycle);
+  if (!order || (order.notes?.billing_cycle && order.notes.billing_cycle !== cycle)) {
+    return current;
+  }
+
+  // These two fields describe the same credit, including credit-only purchases.
+  const credit = order.notes?.total_credit_applied_paise ?? order.notes?.credit_used_paise ?? 0;
+  // Keep historical prices independent of future changes to the annual discount.
+  const previous = cycle === "yearly" ? 538920 : 49900;
+  return order.amount_paise + credit === previous ? previous : current;
 }
 
 /** Use the same prices as create-order, including individually quoted annual rates. */

@@ -190,7 +190,7 @@ export default async function LandingPage() {
               <div className="home-actions">
                 <Button asChild size="lg">
                   <Link href="/register">
-                    Join as owner
+                    Join as owner Free
                     <ArrowRight />
                   </Link>
                 </Button>

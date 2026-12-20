@@ -1,0 +1,17 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "NestDesk: Create signed Android APK",
+			"type": "shell",
+			"command": "npm.cmd",
+			"args": [
+				"run",
+				"android:apk"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

@@ -53,6 +53,7 @@ function isFreePlanAllowedPath(pathname: string) {
 
 function shouldBypassAuthCheck(pathname: string) {
   return (
+    pathname === "/.well-known/assetlinks.json" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||

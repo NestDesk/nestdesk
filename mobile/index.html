@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>NestDesk</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f9f9fb;
+        color: #101015;
+        font: 16px/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+      main { max-width: 20rem; padding: 24px; }
+      h1 { margin: 8px 0; font-size: 28px; letter-spacing: -1px; }
+      p { margin: 0 0 20px; color: #535360; }
+      button {
+        width: 100%;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        font: inherit;
+        font-weight: 600;
+        background: #101015;
+        color: white;
+      }
+      #browser { background: transparent; color: #424253; margin-top: 6px; }
+    </style>
+    <script src="launch.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <img src="nestdesk.svg" width="64" height="64" alt="">
+      <h1>NestDesk</h1>
+      <p id="status" role="status">Opening NestDesk…</p>
+      <div id="actions" hidden>
+        <button id="retry">Open NestDesk</button>
+        <button id="browser">Open in browser</button>
+      </div>
+    </main>
+  </body>
+</html>

@@ -8,6 +8,7 @@ import {
   getPlanConfig,
   getPlanAmountPaiseForCycle,
   getPlanRank,
+  getStarterProrationBasis,
   inferBillingCycleFromSubscription,
   normalizeOwnerPlan,
   OWNER_PLANS,
@@ -225,14 +226,18 @@ export async function POST(request: NextRequest) {
 
   const currentOwnerCreditPaise = ownerCtx.owner.unused_credit_paise ?? 0;
 
-  const { data: activeSubscription } = await admin
+  const { data: activeSubscription, error: subscriptionError } = await admin
     .from("subscriptions")
-    .select("id, plan, status, starts_at, ends_at, custom_plan_id")
+    .select("id, plan, status, starts_at, ends_at, custom_plan_id, razorpay_sub_id, created_at")
     .eq("owner_id", ownerCtx.owner.id)
     .in("status", ["active", "grace_period"])
     .order("starts_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  if (subscriptionError) {
+    return NextResponse.json({ error: "Could not verify subscription." }, { status: 500 });
+  }
 
   const now = new Date();
   let activeSubscriptionPlan: OwnerPlan = "free";
@@ -306,6 +311,29 @@ export async function POST(request: NextRequest) {
           ? activeCustomPricing.yearly_price_paise
           : activeCustomPricing.monthly_price_paise
         : getPlanAmountPaiseForCycle(activeSubscriptionPlan, activeBillingCycle);
+    } else if (activeSubscriptionPlan === "starter" && activeSubscription) {
+      const paidOrders = admin
+        .from("payment_orders")
+        .select("amount_paise, notes")
+        .eq("owner_id", ownerCtx.owner.id)
+        .eq("plan", "starter")
+        .eq("status", "paid");
+
+      // Credit-only checkout inserts its order between setting starts_at and
+      // inserting the subscription. It has no Razorpay payment ID to join on.
+      const { data: order, error } = await (activeSubscription.razorpay_sub_id
+        ? paidOrders.eq("razorpay_payment_id", activeSubscription.razorpay_sub_id)
+        : paidOrders
+            .is("razorpay_payment_id", null)
+            .eq("amount_paise", 0)
+            .gte("created_at", activeSubscription.starts_at)
+            .lte("created_at", activeSubscription.created_at)
+      ).maybeSingle();
+
+      if (error) {
+        return NextResponse.json({ error: "Could not verify Starter credit." }, { status: 500 });
+      }
+      currentAmountPaise = getStarterProrationBasis(activeBillingCycle, order);
     } else {
       currentAmountPaise = getPlanAmountPaiseForCycle(
         activeSubscriptionPlan,

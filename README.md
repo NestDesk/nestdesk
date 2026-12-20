@@ -1,5 +1,30 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Android APK (Capacitor)
+
+Run **NestDesk: Create signed Android APK** from VS Code's **Tasks: Run Task**, or run
+`npm run android:apk` from the project root. Both sync the Capacitor project and write
+the signed [NestDesk.apk](./build/NestDesk.apk). Copy **only the APK** to an Android
+8.0+ phone, open it in Files and follow the install prompts. Keep Android System WebView updated.
+
+- The [local launcher](./mobile/launch.js) opens [NestDesk](https://www.nestdesk.in/login)
+  using Capacitor's [InAppBrowser](https://capacitorjs.com/docs/v8/apis/inappbrowser).
+  It needs internet. Next.js, authentication and payments remain on the hosted site.
+  Deploy website changes normally; regenerate the APK for launcher or native changes.
+- Deploy [assetlinks.json](./public/.well-known/assetlinks.json) with the site for
+  invitation and password-reset links to open in the app. Verify that
+  [the public endpoint](https://www.nestdesk.in/.well-known/assetlinks.json) serves
+  the JSON directly with HTTP 200. Normal APK launch does not require this step.
+- **Back up the signing files securely**: `~/.android/nestdesk/release.p12` and
+  `~/.android/nestdesk/password.txt`. Never commit or distribute them. Use the same
+  key for updates and increment `versionCode` in [app/build.gradle](./android/app/build.gradle).
+- On another machine, restore the signing files, install Node.js 22+, JDK 21 and Android SDK
+  Platform 36 with Build Tools 35.0.0, set `JAVA_HOME` and `ANDROID_HOME`, then run `npm ci`.
+  To inspect the native project with Android Studio, use `npm run android:open`.
+- Before sharing with users, test owner and tenant sign-in, relaunch, Back, password reset,
+  uploads, receipt downloads and Razorpay/UPI in test mode on Android. For browser-only
+  features, press Back to the launcher and choose **Open in browser** (separate sign-in).
+
 ## Getting Started
 
 First, run the development server:

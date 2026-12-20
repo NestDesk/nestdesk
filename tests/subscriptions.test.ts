@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   computeSubscriptionEndDate, formatPlanAmount, getCheckoutPrice,
   getOrderBillingCycle, getPlanDisplayConfig, getPlanAmountPaiseForCycle, isPaidPlan,
-  listPlanDisplayConfigs, PAID_PLAN_FEATURES,
+  getStarterProrationBasis, listPlanDisplayConfigs, PAID_PLAN_FEATURES,
 } from "../src/lib/subscriptions";
 
 test("Food/Mess is a shared paid benefit, including Institution and excluding Free", () => {
@@ -20,9 +20,33 @@ test("standard card totals match the checkout charge without rounding each month
     assert.equal(getCheckoutPrice(plan, "yearly"), getPlanAmountPaiseForCycle(id, "yearly"));
   }
   const starter = getPlanDisplayConfig("starter");
-  assert.equal(getCheckoutPrice(starter, "yearly"), 538920);
-  assert.equal(formatPlanAmount(538920), "₹5,389.20");
-  assert.equal(formatPlanAmount(49900), "₹499");
+  assert.equal(getCheckoutPrice(starter, "monthly"), 29900);
+  assert.equal(getCheckoutPrice(starter, "yearly"), 322920);
+  assert.equal(formatPlanAmount(322920), "₹3,229.20");
+  assert.equal(formatPlanAmount(29900), "₹299");
+});
+
+test("Starter upgrades value the original term including credits applied at checkout", () => {
+  assert.equal(getStarterProrationBasis("monthly", { amount_paise: 49900, notes: null }), 49900);
+  assert.equal(getStarterProrationBasis("monthly", {
+    amount_paise: 39900,
+    notes: { total_credit_applied_paise: 10000, credit_used_paise: 10000 },
+  }), 49900);
+  assert.equal(getStarterProrationBasis("monthly", {
+    amount_paise: 0, notes: { credit_used_paise: 49900 },
+  }), 49900);
+  assert.equal(getStarterProrationBasis("yearly", {
+    amount_paise: 0, notes: { billing_cycle: "yearly", total_credit_applied_paise: 538920 },
+  }), 538920);
+});
+
+test("new Starter purchases and unmatched orders cannot claim the old rate", () => {
+  assert.equal(getStarterProrationBasis("monthly", { amount_paise: 29900, notes: null }), 29900);
+  assert.equal(getStarterProrationBasis("yearly", { amount_paise: 322920, notes: null }), 322920);
+  assert.equal(getStarterProrationBasis("monthly", null), 29900);
+  assert.equal(getStarterProrationBasis("monthly", {
+    amount_paise: 49900, notes: { billing_cycle: "yearly" },
+  }), 29900);
 });
 
 test("an assigned plan uses the exact annual quote, not a standard discount", () => {

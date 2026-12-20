@@ -1,0 +1,7 @@
+{
+  "appId": "in.nestdesk.app",
+  "appName": "NestDesk",
+  "webDir": "mobile",
+  "backgroundColor": "#f9f9fb",
+  "loggingBehavior": "none"
+}
