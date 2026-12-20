@@ -12,7 +12,7 @@ const navLinks = [
   { label: "How it works", href: "/#how-it-works" },
   { label: "Video", href: "/#video" },
   { label: "Features", href: "/#features" },
-  { label: "Pricing", href: "/#pricing" },
+  { label: "Pricing", href: "/pricing" },
   { label: "Help", href: "/help" },
 ];
 

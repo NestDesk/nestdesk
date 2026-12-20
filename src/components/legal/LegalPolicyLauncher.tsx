@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "../ui/button";
-import { LegalPolicyDialog } from "./LegalPolicyDialog";
+import dynamic from "next/dynamic";
 import type { LegalPolicyKey } from "./legal-policy-content";
+
+const LegalPolicyDialog = dynamic(() => import("./LegalPolicyDialog").then((mod) => mod.LegalPolicyDialog));
 
 const POLICIES: Array<{ value: LegalPolicyKey; label: string }> = [
   { value: "privacy", label: "Privacy Policy" },
@@ -18,25 +19,26 @@ export function LegalPolicyLauncher() {
 
   return (
     <>
-      <LegalPolicyDialog
+      {open && <LegalPolicyDialog
         open={open}
         onOpenChange={setOpen}
         defaultPolicy={activePolicy}
-      />
-      <ul className="space-y-2 text-sm text-muted-foreground">
+      />}
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-1">
         {POLICIES.map((item) => (
           <li key={item.value}>
-            <Button
-              type="button"
-              variant="link"
-              className="h-auto p-0 text-sm font-normal text-muted-foreground transition-colors hover:text-foreground"
-              onClick={() => {
+            <a
+              href={`/${item.value}`}
+              className="hover:text-primary hover:underline"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
                 setActivePolicy(item.value);
                 setOpen(true);
               }}
             >
               {item.label}
-            </Button>
+            </a>
           </li>
         ))}
       </ul>

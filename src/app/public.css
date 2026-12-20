@@ -226,6 +226,7 @@
 .business-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(1rem,2vw,1.7rem); }
 .business-grid h3 { font-size: 1.18rem; font-weight: 600; letter-spacing: -.035em; line-height: 1.28; }
 .business-grid p { margin-top: .45rem; font-size: .92rem; line-height: 1.55; color: hsl(var(--muted-foreground)); }
+.business-grid p a { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; }
 .business-figure {
   --tone: 166 76% 32%;
   position: relative; isolation: isolate; overflow: hidden; margin-bottom: 1.15rem;

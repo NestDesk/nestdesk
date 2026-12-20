@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveUserAccountRole, resolveUserRedirectPath } from "./lib/auth";
+import { PUBLIC_PAGE_PATHS } from "./lib/public-routes";
 import { validateSupabaseEnv } from "./lib/supabase/env-check";
 import { createAdminClient } from "./lib/supabase/admin";
 import {
@@ -11,18 +12,13 @@ import {
 
 const COMPANY_ADMIN_EMAIL = "support@nestdesk.in";
 
-const PUBLIC_PATHS = [
-  "/",
+const PUBLIC_UTILITY_PATHS = [
   "/login",
   "/register",
   "/verify-email",
   "/forgot-password",
   "/reset-password",
   "/join",
-  "/help",
-  "/manifest.webmanifest",
-  "/robots.txt",
-  "/sitemap.xml",
 ];
 
 const PUBLIC_PREFIXES = ["/.well-known/", "/.well-known"];
@@ -57,37 +53,22 @@ function isFreePlanAllowedPath(pathname: string) {
 
 function shouldBypassAuthCheck(pathname: string) {
   return (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
     pathname.startsWith("/api/") ||
+    pathname.startsWith("/_vercel/insights/") ||
     pathname.startsWith("/_next/") ||
-    pathname.startsWith("/favicon") ||
-    pathname.startsWith("/api/auth/") ||
-    pathname.startsWith("/api/join/") ||
-    pathname.startsWith("/api/admin/") ||
-    pathname.startsWith("/api/cron/") ||
-    pathname === "/api/subscription-plans" ||
-    pathname === "/api/tenant/register" ||
-    pathname.startsWith("/api/tenant/phone-otp/") ||
-    pathname.startsWith("/api/owner/phone-otp/")
+    pathname.startsWith("/favicon")
   );
 }
 
-function isPublic(pathname: string) {
+function isPublicUtility(pathname: string) {
   return (
-    PUBLIC_PATHS.some((p) => pathname === p) ||
+    PUBLIC_UTILITY_PATHS.includes(pathname) ||
     pathname.startsWith("/auth/") ||
-    pathname.startsWith("/help") ||
     pathname.startsWith("/join/") ||
     pathname.startsWith("/tenant/register") ||
-    pathname.startsWith("/_next/") ||
-    pathname.startsWith("/favicon") ||
-    pathname.startsWith("/api/auth/") ||
-    pathname.startsWith("/api/join/") ||
-    pathname.startsWith("/api/cron/") ||
-    pathname === "/api/subscription-plans" ||
-    pathname === "/api/tenant/register" ||
-    pathname.startsWith("/api/tenant/phone-otp/") ||
-    pathname.startsWith("/api/owner/phone-otp/") ||
-    pathname === "/manifest.webmanifest" ||
     PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   );
 }
@@ -116,8 +97,10 @@ function inferPreferredRole(pathname: string, redirectTo?: string | null) {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Skip auth lookup for static/HMR/auth API requests to reduce duplicate dev traffic.
-  if (shouldBypassAuthCheck(pathname)) {
+  // Anonymous public requests need no session lookup. Keep cookie refresh
+  // for existing sessions, including personalized home and help pages.
+  const isPublicPage = PUBLIC_PAGE_PATHS.some((path) => path === pathname);
+  if (shouldBypassAuthCheck(pathname) || (isPublicPage && !request.headers.has("cookie"))) {
     return NextResponse.next({ request });
   }
 
@@ -238,7 +221,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Protect non-public routes
-  if (!isLoggedIn && !isPublic(pathname)) {
+  if (!isLoggedIn && !isPublicPage && !isPublicUtility(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirectTo", pathname);
     return NextResponse.redirect(loginUrl);

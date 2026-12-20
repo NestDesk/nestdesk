@@ -1,20 +1,22 @@
+import { MarketingBreadcrumb } from "../../components/layout/MarketingBreadcrumb";
 import { ThemeToggle } from "../../components/layout/ThemeToggle";
-import type { Metadata } from "next";
+import { publicPageMetadata } from "../../lib/seo";
 import { LegalPolicyContent } from "../../components/legal/legal-policy-content";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description:
-    "Read NestDesk's Privacy Policy to understand how we collect, use, and protect your data.",
-  alternates: { canonical: "/privacy" },
-  robots: { index: true, follow: true },
-};
+export const metadata = publicPageMetadata(
+  "/privacy",
+  "Privacy Policy",
+  "Read NestDesk's Privacy Policy to understand how we collect, use, and protect your data.",
+);
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="legal-reading">
-      <div className="mb-4 flex justify-end"><ThemeToggle /></div>
+    <main className="legal-reading">
+      <div className="mb-6 flex items-center justify-between">
+        <MarketingBreadcrumb path="/privacy" label="Privacy Policy" />
+        <ThemeToggle />
+      </div>
       <LegalPolicyContent policy="privacy" />
-    </div>
+    </main>
   );
 }

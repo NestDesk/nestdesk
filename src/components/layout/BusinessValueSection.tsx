@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   ArrowDownLeft, ArrowUpRight, BedDouble, IdCard, Megaphone, ReceiptText, Wallet, Wrench,
 } from "lucide-react";
@@ -14,7 +15,7 @@ const workflows = [
   {
     icon: IdCard,
     title: "Simplify move-ins",
-    detail: "Review KYC documents, approve the stay and assign a room in one place.",
+    detail: <>Review KYC documents, approve the stay and assign a room in <Link href="/features/tenant-management">tenant management</Link>.</>,
   },
   {
     icon: Megaphone,
@@ -85,7 +86,7 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
               </dl>
             </div>
             <h3>Skip unnecessary rent reminders</h3>
-            <p>Check each tenant’s balance and send WhatsApp reminders only to those who still owe rent.</p>
+            <p>Check each tenant’s balance and send <Link href="/features/whatsapp-rent-reminders">WhatsApp reminders</Link> only to those who still owe rent.</p>
           </article>
 
           <article>
@@ -101,7 +102,7 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
               </div>
             </div>
             <h3>Answer vacancy enquiries faster</h3>
-            <p>Find an open bed by floor and room while a prospective tenant is still on the phone.</p>
+            <p>Check <Link href="/features/room-occupancy">room occupancy</Link> by floor and find an open bed while a prospective tenant is on the phone.</p>
           </article>
 
           <article>
@@ -120,7 +121,7 @@ export function BusinessValueSection({ preview }: { preview: OwnerPreview }) {
               </dl>
             </div>
             <h3>See what’s left after bills</h3>
-            <p>Compare rent collected and bills paid at each property before you budget for repairs.</p>
+            <p><Link href="/features/rent-tracking">Track rent collected</Link> and compare it with bills paid at each property before you budget for repairs.</p>
           </article>
         </div>
 
