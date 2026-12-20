@@ -34,12 +34,14 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
-  const otpType = searchParams.get("type") as EmailOtpType | null;
-  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const type = searchParams.get("type") as EmailOtpType | null;
+  // Older emails can have an extra layer of escaping on the reset path.
+  const nextPath = sanitizeNextPath(searchParams.get("next")?.replace(/^%2f/i, "/") ?? null);
   const isRecoveryFlow =
-    otpType === "recovery" ||
+    type === "recovery" ||
     nextPath === RESET_PASSWORD_PATH ||
     nextPath === LEGACY_RESET_PASSWORD_PATH;
+  const otpType = type ?? (isRecoveryFlow ? "recovery" : null);
 
   if (!code && !(tokenHash && otpType)) {
     return isRecoveryFlow
@@ -54,28 +56,23 @@ export async function GET(request: NextRequest) {
   });
 
   if (error || !data.session) {
+    if (error?.code === "pkce_code_verifier_not_found" && (isRecoveryFlow || (!type && !nextPath))) {
+      return buildErrorRedirect(origin, FORGOT_PASSWORD_PATH, "reset_browser_mismatch");
+    }
     return isRecoveryFlow
       ? buildErrorRedirect(origin, FORGOT_PASSWORD_PATH, "invalid_or_expired_link")
       : buildErrorRedirect(origin, "/login", "invalid_link");
   }
 
-  if (isRecoveryFlow) {
-    const recoveryResponse = NextResponse.redirect(
-      `${origin}${RESET_PASSWORD_PATH}`,
-    );
-
-    applySupabaseCookies(recoveryResponse, cookiesToSet);
-
-    return recoveryResponse;
-  }
-
-  const redirectPath =
-    nextPath && nextPath !== RESET_PASSWORD_PATH
-      ? nextPath
-      : await resolveUserRedirectPath(data.session.user);
+  // PKCE records recovery in the verifier cookie, even if Supabase drops
+  // the next parameter when falling back to the configured site URL.
+  const recovered = "redirectType" in data && data.redirectType === "recovery";
+  const redirectPath = isRecoveryFlow || recovered
+    ? RESET_PASSWORD_PATH
+    : nextPath ?? await resolveUserRedirectPath(data.session.user);
 
   const finalResponse = NextResponse.redirect(`${origin}${redirectPath}`);
-
+  finalResponse.headers.set("Cache-Control", "private, no-store");
   applySupabaseCookies(finalResponse, cookiesToSet);
 
   return finalResponse;

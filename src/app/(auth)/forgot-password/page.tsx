@@ -112,9 +112,14 @@ function ForgotPasswordPageContent() {
       </CardHeader>
 
       <CardContent className="px-6 pb-8">
-        {error === "invalid_or_expired_link" && (
+        {!submittedEmail && error === "invalid_or_expired_link" && (
           <AlertBanner variant="error">
             That reset link is invalid or has expired. Request a fresh one below.
+          </AlertBanner>
+        )}
+        {!submittedEmail && error === "reset_browser_mismatch" && (
+          <AlertBanner variant="error">
+            Open the link in the browser where you requested it, or request a new link below and open it in this browser.
           </AlertBanner>
         )}
 
@@ -134,7 +139,7 @@ function ForgotPasswordPageContent() {
                   <ul className="list-inside list-disc space-y-1 text-xs text-emerald-900/80 dark:text-emerald-100/75">
                     <li>Use the most recent email only</li>
                     <li>Check spam or promotions if it does not arrive soon</li>
-                    <li>The link opens a secure password reset session</li>
+                    <li>Open the link in this browser on this device</li>
                   </ul>
                 </div>
               </div>
