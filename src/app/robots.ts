@@ -1,26 +1,11 @@
 import type { MetadataRoute } from "next";
-
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://nestdesk.in";
+import { siteUrl } from "../lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: ["/", "/help", "/privacy", "/terms", "/cookies", "/refund", "/join"],
-        disallow: [
-          "/dashboard/",
-          "/tenant/",
-          "/admin/",
-          "/onboarding/",
-          "/api/",
-          "/login",
-          "/register",
-          "/forgot-password",
-          "/reset-password",
-        ],
-      },
-    ],
+    // Let crawlers see noindex on sign-in, registration and invite pages.
+    // The proxy, not robots.txt, enforces access to protected pages.
+    rules: { userAgent: "*", allow: "/", disallow: "/api/" },
     sitemap: `${siteUrl}/sitemap.xml`,
   };
 }

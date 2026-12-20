@@ -1,17 +1,16 @@
-import type { Metadata } from "next";
+import { homeMessage, publicPageMetadata, siteUrl } from "../lib/seo";
 import Link from "next/link";
 import { Button } from "../components/ui/button";
-import { NavbarLogo } from "../components/layout/Navbar";
+import { MarketingFooter } from "../components/layout/MarketingFooter";
+import { OwnerFaq } from "../components/layout/OwnerFaq";
 import { Badge } from "../components/ui/badge";
 import { LandingNavbar } from "../components/layout/LandingNavbar";
 import { ProductPreview } from "../components/layout/ProductPreview";
 import { BusinessValueSection } from "../components/layout/BusinessValueSection";
 import { createOwnerPreview } from "../lib/owner-preview";
 import { Card, CardContent } from "../components/ui/card";
-import { Separator } from "../components/ui/separator";
 import { getAuthenticatedUser } from "../lib/supabase/server";
 import { validateSupabaseEnv } from "../lib/supabase/env-check";
-import { LegalPolicyLauncher } from "../components/legal/LegalPolicyLauncher";
 import { PricingSection } from "../components/layout/PricingSection";
 import { PromoVideoSection } from "../components/layout/PromoVideoSection";
 import {
@@ -19,14 +18,11 @@ import {
   Zap,
   Users,
   Star,
-  Globe,
   MessageSquare,
   BadgeCheck,
   Check,
   MessageCircle,
   Megaphone,
-  MapPin,
-  Phone,
   ArrowRight,
   ArrowUpRight,
 } from "lucide-react";
@@ -44,7 +40,7 @@ const steps = [
   {
     step: "02",
     title: "Invite tenants to your property",
-    description: "Tenants will be onboarded on your property.",
+    description: "Share your invite link or QR code, then review applications and assign rooms.",
   },
   {
     step: "03",
@@ -84,7 +80,7 @@ const trustBadges = [
   { icon: MessageSquare, label: "Maintenance requests" },
   { icon: MessageCircle, label: "WhatsApp rent reminders" },
   { icon: Megaphone, label: "Broadcast tenant notices" },
-  { icon: Users, label: "Owner + tenant Dashboards" },
+  { icon: Users, label: "Owner and tenant dashboards" },
 ];
 
 const walkthroughPath = "/storage/v1/object/public/landing-videos/nestdesk-promo-video.mp4";
@@ -108,17 +104,12 @@ function getWalkthroughUrl() {
   return configured;
 }
 
-export const metadata: Metadata = {
-  title: "PG & Hostel Management Software | NestDesk",
-  description:
-    "NestDesk helps PG owners, hostel managers, and co-living operators manage tenants, collect rent, send notices, and track maintenance from one dashboard.",
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "PG & Hostel Management Software | NestDesk",
-    description:
-      "Manage tenants, rent, notices, and maintenance for your PG, hostel, or co-living space with NestDesk.",
-    url: "/",
-  },
+const description =
+  "Manage your PG or hostel with NestDesk. Track rent, check bed availability, onboard tenants and send WhatsApp rent reminders across India. Start free.";
+
+export const metadata = {
+  ...publicPageMetadata("/", "PG & Hostel Management Software in India", description),
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined },
 };
 
 const jsonLd = {
@@ -127,8 +118,9 @@ const jsonLd = {
     {
       "@type": "Organization",
       name: "NestDesk",
-      url: "https://nestdesk.in",
-      logo: "https://nestdesk.in/favicon.ico",
+      "@id": `${siteUrl}/#organization`,
+      url: siteUrl,
+      logo: `${siteUrl}/nestdesk.svg`,
       contactPoint: {
         "@type": "ContactPoint",
         email: "support@nestdesk.in",
@@ -137,19 +129,27 @@ const jsonLd = {
     },
     {
       "@type": "WebSite",
-      url: "https://nestdesk.in",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
       name: "NestDesk",
-      description:
-        "Modern property management platform for PGs, co-living spaces, hostels, and rentals.",
+      publisher: { "@id": `${siteUrl}/#organization` },
+      inLanguage: "en-IN",
+      description,
     },
     {
       "@type": "SoftwareApplication",
       name: "NestDesk",
+      "@id": `${siteUrl}/#software`,
+      url: siteUrl,
+      publisher: { "@id": `${siteUrl}/#organization` },
+      description,
+      image: `${siteUrl}/social-preview.png`,
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       offers: {
         "@type": "Offer",
-        price: "0",
+        url: `${siteUrl}/pricing`,
+        price: 0,
         priceCurrency: "INR",
         description: "Free plan available",
       },
@@ -176,25 +176,25 @@ export default async function LandingPage() {
             <div className="home-copy">
               <div className="home-kicker">
                 <BadgeCheck aria-hidden="true" className="size-[18px] shrink-0 text-primary" />
-                Built for Hostels, PGs, Colives &amp; Rentals in India
+                {homeMessage.audience}
               </div>
               <h1>
-                The modern way to <span>manage your property</span>
+                {homeMessage.lead} <span>{homeMessage.highlight}</span>
               </h1>
               <p className="home-description">
-                Tenants, rooms, payments, notices, and maintenance for PGs, colives, hostels, and rental
-                properties in one simple dashboard.
+                Track rent, find vacant beds and send WhatsApp reminders.
+                Manage tenants and maintenance across your properties from one dashboard.
               </p>
               <div className="home-actions">
                 <Button asChild size="lg">
                   <Link href="/register">
-                    Join as Owner
+                    Join as owner
                     <ArrowRight />
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="lg">
                   <Link href="/join">
-                    Join as Tenant
+                    Join as tenant
                     <ArrowUpRight />
                   </Link>
                 </Button>
@@ -315,58 +315,9 @@ export default async function LandingPage() {
 
           {/* ── Pricing ────────────────────────────── */}
           <PricingSection userId={user?.id} />
+          <OwnerFaq />
         </main>
-        {/* ── Footer ─────────────────────────────── */}
-        <footer className="border-t border-border bg-background">
-          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-            <div className="grid grid-cols-1 gap-12 lg:grid-cols-[1.5fr_1fr]">
-              <div className="max-w-sm">
-                <div className="mb-6">
-                  <NavbarLogo />
-                </div>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  Modern management software for PGs, colives, hostels, and rental properties. Simple,
-                  practical, and easy to use.
-                </p>
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Data stored in India &middot; Supabase (Mumbai region)
-                </p>
-              </div>
-
-              <div className="grid gap-10 sm:grid-cols-2">
-                <div className="space-y-4">
-                  <h4 className="text-sm font-semibold text-foreground">Contact</h4>
-                  <div className="space-y-3 text-sm text-muted-foreground">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                      <p>3/45 Vikrant Khand, Gomtinagar, Lucknow, Uttar Pradesh, India</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 shrink-0 text-primary" />
-                      <Link href="tel:+917081335246" className="transition-colors hover:text-foreground">
-                        +91 70813 35246
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <h4 className="text-sm font-semibold text-foreground">Legal</h4>
-                  <LegalPolicyLauncher />
-                </div>
-              </div>
-            </div>
-
-            <Separator className="my-10" />
-
-            <div className="flex flex-col items-center justify-between gap-4 text-xs text-muted-foreground sm:flex-row">
-              <span>&copy; {new Date().getFullYear()} NestDesk. All rights reserved.</span>
-              <span className="flex items-center gap-1.5">
-                <Globe className="h-3 w-3" /> Made in India
-              </span>
-            </div>
-          </div>
-        </footer>
+        <MarketingFooter />
       </div>
     </>
   );

@@ -18,8 +18,9 @@ export type CheckoutActions = {
   contactSales: () => void;
 };
 
-export function PlanCheckout({ isYearly, children }: {
+export function PlanCheckout({ isYearly, enableCheckout, children }: {
   isYearly: boolean;
+  enableCheckout: boolean;
   children: (actions: CheckoutActions) => ReactNode;
 }) {
   const [isCheckoutScriptReady, setIsCheckoutScriptReady] = useState(false);
@@ -223,15 +224,17 @@ export function PlanCheckout({ isYearly, children }: {
 
   return (
     <>
-      <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
-        strategy="afterInteractive"
-        onReady={() => setIsCheckoutScriptReady(true)}
-        onError={() => {
-          setIsCheckoutScriptReady(false);
-          toast.error("Failed to load Razorpay checkout script.");
-        }}
-      />
+      {enableCheckout && (
+        <Script
+          src="https://checkout.razorpay.com/v1/checkout.js"
+          strategy="afterInteractive"
+          onReady={() => setIsCheckoutScriptReady(true)}
+          onError={() => {
+            setIsCheckoutScriptReady(false);
+            toast.error("Failed to load Razorpay checkout script.");
+          }}
+        />
+      )}
       {children({ isBuyingPlan, previewUpgrade, contactSales: () => setIsLeadDialogOpen(true) })}
       <InstitutionSalesLeadDialog open={isLeadDialogOpen} onOpenChange={setIsLeadDialogOpen} />
       <Dialog open={isConfirmOpen} onOpenChange={(open) => !confirmingUpgrade && setIsConfirmOpen(open)}>

@@ -1,7 +1,13 @@
 "use client";
 
 import preview from "../../assets/screenshots/2.png";
+import { getImageProps } from "next/image";
 import { useEffect, useRef } from "react";
+
+// Deliver an optimized poster instead of the full-size dashboard screenshot.
+const { props: poster } = getImageProps({
+  src: preview, alt: "NestDesk owner dashboard walkthrough", width: 600,
+});
 
 export function PromoVideoSection({ videoUrl }: { videoUrl: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -56,11 +62,11 @@ export function PromoVideoSection({ videoUrl }: { videoUrl: string }) {
             ref={videoRef}
             src={videoUrl}
             aria-label="NestDesk owner workflow walkthrough"
-            poster={preview.src}
+            poster={poster.src}
             controls
             playsInline
             muted
-            preload="metadata"
+            preload="none"
             loop
             className="aspect-video w-full rounded-xl border border-white/10 bg-black"
           />

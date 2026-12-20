@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/geist";
 import { ThemeProvider } from "../providers/ThemeProvider";
 
+import { siteUrl } from "../lib/seo";
 import { Analytics } from "@vercel/analytics/next";
 
 import "./globals.css";
@@ -17,8 +18,6 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 };
 
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://nestdesk.in";
-
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
@@ -27,53 +26,11 @@ export const metadata: Metadata = {
   },
   description:
     "NestDesk is a modern property management platform for PGs, co-living spaces, hostels, and rentals. Manage tenants, rent, notices, and maintenance from one dashboard.",
-  keywords: [
-    "PG management software",
-    "hostel management system",
-    "co-living property management",
-    "rental management software",
-    "tenant management",
-    "property management India",
-  ],
   authors: [{ name: "NestDesk", url: siteUrl }],
   creator: "NestDesk",
   publisher: "NestDesk",
-  alternates: {
-    canonical: "/",
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-    },
-  },
-  openGraph: {
-    type: "website",
-    locale: "en_IN",
-    url: siteUrl,
-    siteName: "NestDesk",
-    title: "NestDesk – PG & Hostel Management Software",
-    description:
-      "Manage tenants, rent, notices, and maintenance for your PG, hostel, or co-living space with NestDesk.",
-    images: [
-      {
-        url: "/og-image.svg",
-        width: 1200,
-        height: 630,
-        alt: "NestDesk property management dashboard",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "NestDesk – PG & Hostel Management Software",
-    description:
-      "Manage tenants, rent, notices, and maintenance for your PG, hostel, or co-living space with NestDesk.",
-    images: ["/og-image.svg"],
-  },
+  // Only public content pages opt in to indexing with publicPageMetadata.
+  robots: { index: false, follow: false },
   icons: {
     icon: "/nestdesk.svg",
     shortcut: "/nestdesk.svg",

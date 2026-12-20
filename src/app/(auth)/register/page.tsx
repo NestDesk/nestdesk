@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { track } from "@vercel/analytics";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -80,6 +81,12 @@ function OwnerRegistration() {
           : [];
         setError(details.join(" ") || result.error || "Could not create your account.");
         return;
+      }
+      // Analytics must never interrupt a successful signup.
+      try {
+        track("Owner registered");
+      } catch {
+        // The account was created even if analytics is unavailable.
       }
       if (result.requiresEmailConfirmation) {
         setConfirmationEmail(data.email);

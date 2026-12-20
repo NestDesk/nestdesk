@@ -16,13 +16,14 @@ function PricingPlaceholder() {
   );
 }
 
-export function PricingSection({ userId }: { userId?: string }) {
+export function PricingSection({ userId, standalone = false }: { userId?: string; standalone?: boolean }) {
+  // The catalog is the primary content on /pricing, but can stream below the fold on home.
+  const plans = <PricingPlans userId={userId} />;
+
   return (
     <div id="pricing" className="bg-muted/20">
       <div className="mx-auto max-w-7xl tabular-nums [container:workspace/inline-size]">
-        <Suspense fallback={<PricingPlaceholder />}>
-          <PricingPlans userId={userId} />
-        </Suspense>
+        {standalone ? plans : <Suspense fallback={<PricingPlaceholder />}>{plans}</Suspense>}
       </div>
     </div>
   );

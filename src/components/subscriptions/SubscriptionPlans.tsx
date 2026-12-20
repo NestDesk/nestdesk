@@ -124,7 +124,7 @@ export function SubscriptionPlans(props: PlanProps) {
   const assignedPrice = assigned && getCheckoutPrice(assigned, cycle);
 
   return (
-    <PlanCheckout isYearly={isYearly}>
+    <PlanCheckout isYearly={isYearly} enableCheckout={props.mode !== "landing" || props.isLoggedIn}>
       {({ isBuyingPlan, previewUpgrade, contactSales }) => {
         function planAction(plan: PlanDisplayConfig) {
           const variant = plan === next || plan.customPlanId ? "default" : "outline";
