@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ThemeToggle } from "./ThemeToggle";
 import {
+  CircleHelp,
   CreditCard,
   LayoutDashboard,
   LogOut,
@@ -258,6 +259,13 @@ export function TopBar({
                   Subscriptions
                 </DropdownMenuItem>
               ) : null}
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => router.push(`/help?role=${portal}`)}
+              >
+                <CircleHelp className="h-4 w-4" />
+                Help Center
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleLogout}

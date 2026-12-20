@@ -16,7 +16,7 @@ const navLinks = [
   { label: "Help", href: "/help" },
 ];
 
-export async function LandingNavbar() {
+export async function LandingNavbar({ activeHref }: { activeHref?: string }) {
   const user = await getAuthenticatedUser();
   const account = user ? getPortalAccount(user, "NestDesk user") : null;
 
@@ -30,7 +30,12 @@ export async function LandingNavbar() {
         </>
       }
       center={navLinks.map(({ href, label }) => (
-        <Link key={href} href={href} className="transition-colors hover:text-foreground">
+        <Link
+          key={href}
+          href={href}
+          aria-current={activeHref === href ? "page" : undefined}
+          className="transition-colors hover:text-foreground aria-[current=page]:text-primary aria-[current=page]:after:![scale:1]"
+        >
           {label}
         </Link>
       ))}
