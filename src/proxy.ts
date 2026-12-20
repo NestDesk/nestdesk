@@ -95,7 +95,36 @@ function inferPreferredRole(pathname: string, redirectTo?: string | null) {
 }
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
+
+  // A reset email can return to the configured site URL instead of the
+  // requested callback. Exchange its one-time code before any session refresh
+  // or logged-in redirects can take over the request.
+  if (pathname === "/auth/callback") return NextResponse.next();
+
+  const resetPage = pathname === "/reset-password" || pathname === "/auth/reset-password";
+  const recoveryPage = resetPage || pathname === "/forgot-password";
+  if (recoveryPage || pathname === "/" || pathname === "/login") {
+    const code = searchParams.get("code");
+    const tokenHash = searchParams.get("token_hash");
+    const type = searchParams.get("type");
+    if (code || (tokenHash && (type || recoveryPage))) {
+      const callback = new URL("/auth/callback", request.url);
+      if (code) callback.searchParams.set("code", code);
+      if (tokenHash) callback.searchParams.set("token_hash", tokenHash);
+      if (type) callback.searchParams.set("type", type);
+      if (recoveryPage || searchParams.get("next") === "/reset-password") {
+        callback.searchParams.set("next", "/reset-password");
+      }
+      const redirect = NextResponse.redirect(callback);
+      redirect.headers.set("Cache-Control", "private, no-store");
+      redirect.headers.set("Referrer-Policy", "no-referrer");
+      return redirect;
+    }
+    if ((resetPage || type === "recovery") && (searchParams.has("error") || searchParams.has("error_code"))) {
+      return NextResponse.redirect(new URL("/forgot-password?error=invalid_or_expired_link", request.url));
+    }
+  }
 
   // Anonymous public requests need no session lookup. Keep cookie refresh
   // for existing sessions, including personalized home and help pages.
@@ -131,8 +160,17 @@ export async function proxy(request: NextRequest) {
 
   const isLoggedIn = !!user;
 
+  if (resetPage && !user) {
+    return NextResponse.redirect(new URL("/forgot-password?error=invalid_or_expired_link", request.url));
+  }
+  if (pathname === "/auth/reset-password") {
+    return NextResponse.redirect(new URL("/reset-password", request.url));
+  }
+
   // Redirect authenticated users away from auth-only pages
-  if (isLoggedIn && AUTH_ONLY_PATHS.includes(pathname)) {
+  const resetError = pathname === "/forgot-password" &&
+    ["invalid_or_expired_link", "reset_browser_mismatch"].includes(searchParams.get("error") ?? "");
+  if (isLoggedIn && AUTH_ONLY_PATHS.includes(pathname) && !resetError) {
     const requestedRedirectTo = request.nextUrl.searchParams.get("redirectTo");
     const safeRedirectTarget =
       requestedRedirectTo &&
