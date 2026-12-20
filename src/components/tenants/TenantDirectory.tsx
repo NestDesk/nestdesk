@@ -83,7 +83,7 @@ function TenantCard({ tenant, coverage, sortOption, actions }: RowProps) {
           aria-label={actions ? `Review profile for ${name}` : undefined}
         >
           {photoUrl ? (
-            <Image src={photoUrl} alt="" width={40} height={40} className="tenant-avatar object-cover" />
+            <Image unoptimized src={photoUrl} alt="" width={40} height={40} className="tenant-avatar object-cover" />
           ) : (
             <span className="tenant-avatar bg-accent text-accent-foreground" aria-hidden="true">{initials}</span>
           )}

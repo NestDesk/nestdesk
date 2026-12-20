@@ -5,6 +5,7 @@ import {
   Megaphone,
   UserCircle2,
   Users,
+  Utensils,
   Wrench,
 } from "lucide-react";
 
@@ -32,6 +33,12 @@ const tenantPageDetails = [
     title: "Notices",
     description: "Read announcements and updates from your property.",
     icon: Megaphone,
+  },
+  {
+    href: "/tenant/food-mess",
+    title: "Food/Mess",
+    description: "Check the weekly menu and tell the kitchen which meals you’ll have.",
+    icon: Utensils,
   },
   {
     href: "/tenant/maintenance",

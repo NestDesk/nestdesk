@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   CalendarDays, ChevronRight, CreditCard, DoorOpen, FileText, Megaphone,
-  Phone, ShieldCheck, UserCircle2, WalletCards, Wrench,
+  Phone, ShieldCheck, UserCircle2, Utensils, WalletCards, Wrench,
 } from "lucide-react";
 import { BuildingMark } from "../../../../components/hostels/setup/BuildingMark";
 import { ProgressLine, ProgressRing, rupees } from "../../../../components/layout/OverviewMetrics";
@@ -91,7 +91,7 @@ export default async function TenantDashboardPage() {
   const { data: tenant, error } = await admin
     .from("tenants")
     .select(
-      "id, full_name, email, phone, phone_verified, status, join_date, rent_start_date, move_out_date, agreed_rent_amount, hostel_id, occupation_type, institution_name, profile_photo_path, govt_id_front_path, govt_id_back_path, security_deposit, hostels(name, address, city, state, pincode, property_type), rooms(room_number, capacity)",
+      "id, full_name, email, phone, phone_verified, status, join_date, rent_start_date, move_out_date, agreed_rent_amount, hostel_id, occupation_type, institution_name, profile_photo_path, govt_id_front_path, govt_id_back_path, security_deposit, hostels!tenants_hostel_id_fkey(name, address, city, state, pincode, property_type), rooms(room_number, capacity)",
     )
     .eq("auth_user_id", user.id)
     .maybeSingle();
@@ -217,6 +217,9 @@ export default async function TenantDashboardPage() {
                 : `Joined ${formatDateInIndia(tenant.join_date)}`}
             </p>
           )}
+          {active && <Link href="/tenant/food-mess" className="overview-link mb-2 text-[13px] font-medium text-primary">
+            <Utensils /> Food/Mess <ChevronRight />
+          </Link>}
           <div className="occupancy-foot">
             <Link className="overview-link" href="/tenant/support-staff"><Phone /> Support staff <ChevronRight /></Link>
             <Link className="overview-link" href="/tenant/terms"><FileText /> Terms <ChevronRight /></Link>

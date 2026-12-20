@@ -30,12 +30,15 @@ export async function GET(request: NextRequest) {
 
   const admin = createAdminClient();
 
-  const { data: owner } = await admin
+  const { data: owner, error: ownerError } = await admin
     .from("owners")
     .select("id, plan")
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (ownerError) {
+    return NextResponse.json({ error: "Could not load owner account." }, { status: 500 });
+  }
   if (!owner) {
     return NextResponse.json({ error: "Owner account not found." }, { status: 403 });
   }

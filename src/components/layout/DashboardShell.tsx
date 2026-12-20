@@ -18,6 +18,16 @@ interface DashboardShellProps {
   account: PortalAccount;
 }
 
+export function OwnerLoadError({ message }: { message: string }) {
+  const router = useRouter();
+  return (
+    <div className="mx-auto max-w-xl space-y-3 p-6">
+      <p role="alert" className="font-medium">{message}</p>
+      <Button variant="outline" onClick={() => router.refresh()}>Try again</Button>
+    </div>
+  );
+}
+
 export function DashboardShell({
   children,
   title,

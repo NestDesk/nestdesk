@@ -7,7 +7,7 @@ import { Card } from "../../../components/ui/card";
 import { PortalLoading } from "../../../components/ui/portal-loading";
 
 export function TenantResource<T>({ resource, label, loading, children }: {
-  resource: "notices" | "support-staff" | "terms" | "payments";
+  resource: "notices" | "support-staff" | "terms" | "payments" | "food-mess";
   label: string;
   loading?: ReactNode;
   children: (data: T) => ReactNode;

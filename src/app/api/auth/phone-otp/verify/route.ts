@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeIndianPhone } from "../../../../../lib/phone";
 import { verifyOwnerPhoneOtp } from "../../../../../lib/otp/service";
-import { createPhoneVerificationToken } from "../../../../../lib/otp/token";
+import { createPhoneVerificationToken, verifyPhoneVerificationToken } from "../../../../../lib/otp/token";
 
 const verifySchema = z.object({
   phone: z.string().min(10, "Enter a valid phone number."),
   otpCode: z.string().regex(/^\d{4,8}$/, "Enter a valid OTP code."),
   purpose: z.literal("register-owner-phone"),
-  reqId: z.string().optional(),
+  reqId: z.string().min(1, "Please request a new code."),
 });
 
 export async function POST(request: NextRequest) {
@@ -29,11 +29,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const phoneE164 = normalizeIndianPhone(parsed.data.phone);
+    const challenge = verifyPhoneVerificationToken(parsed.data.reqId);
+    if (challenge.purpose !== "register-owner-phone-request" || challenge.phoneE164 !== phoneE164 || !challenge.reqId) {
+      return NextResponse.json({ error: "Invalid verification request. Please request a new code." }, { status: 400 });
+    }
 
     await verifyOwnerPhoneOtp({
       phoneE164,
       otpCode: parsed.data.otpCode,
-      reqId: parsed.data.reqId,
+      reqId: challenge.reqId,
       purpose: parsed.data.purpose,
     });
 

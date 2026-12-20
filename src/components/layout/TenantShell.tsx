@@ -27,7 +27,7 @@ export function TenantUnavailable({ missing }: { missing: boolean }) {
       <p className="text-sm text-muted-foreground">
         {missing
           ? "Check that you signed in with the email used to register, or contact the property owner."
-          : "Check your connection and try again."}
+          : "Please try again. If the problem continues, contact support."}
       </p>
       <Button variant="outline" disabled={pending} onClick={() => startTransition(() => router.refresh())}>
         {pending ? "Loading…" : "Try again"}

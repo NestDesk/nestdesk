@@ -173,6 +173,25 @@ export const tenantTopics: HelpTopic[] = [
     ],
   },
   {
+    id: "food-mess",
+    title: "Food/Mess",
+    summary: "Check the menu and let the kitchen know when you’ll eat.",
+    guides: [
+      {
+        id: "tenant-meals",
+        title: "View the weekly mess menu and choose meals",
+        steps: [
+          "Open **Food/Mess** to see the dishes, serving times and notes your property owner published.",
+          "In **My meal plan**, select today or one of the next six dates.",
+          "Choose **Attending** or **Skipping** for each meal. Select **Clear** to remove a response.",
+        ],
+        tip: "The menu repeats every week, but each response applies to one date only. The menu is available during an active stay.",
+        keywords: "food breakfast lunch dinner snacks timings skip",
+        action: { label: "Open Food/Mess", href: "/tenant/food-mess" },
+      },
+    ],
+  },
+  {
     id: "tenant-notices",
     title: "Notices & house rules",
     summary: "Find announcements and check the rules for your property.",

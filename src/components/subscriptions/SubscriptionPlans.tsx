@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowRight, Building2, Check, ChevronRight, Headphones, House, Landmark, Loader2, LockKeyhole,
+  ArrowRight, Building2, Check, ChevronRight, Headphones, IdCard, Landmark, Loader2, LockKeyhole,
   ShieldCheck, Sparkles, Tag, Users,
 } from "lucide-react";
 import {
@@ -109,8 +109,8 @@ export function SubscriptionPlans(props: PlanProps) {
   const free = freePlan && owner?.currentPlan === "free"
     ? { ...freePlan, maxProperties: owner.usage.maxProperties, maxTenants: owner.usage.maxTenants }
     : freePlan;
-  const freeLimits = free && planCapacity(free);
   const standard = plans.filter((plan) => plan.id !== "institution" && plan.id !== "free");
+  const cards = !owner && free ? [free, ...standard] : standard;
   const assigned = plans.find((plan) => plan.customPlanId);
   const institution = plans.find((plan) => plan.id === "institution" && !plan.customPlanId);
   const next = standard.find((plan) => {
@@ -196,9 +196,10 @@ export function SubscriptionPlans(props: PlanProps) {
               </div>
             )}
 
-            {standard.length > 0 && (
+            {cards.length > 0 && (
               <div className="tier-grid">
-                {standard.map((plan) => {
+                {cards.map((plan) => {
+                  const isFree = plan.id === "free";
                   const { properties, tenants } = planCapacity(plan);
                   const monthly = getPlanAmountPaiseForCycle(plan.id, "monthly");
                   const yearly = getPlanAmountPaiseForCycle(plan.id, "yearly");
@@ -217,13 +218,15 @@ export function SubscriptionPlans(props: PlanProps) {
                           <strong>{formatPlanAmount(price)}</strong> /mo
                         </p>
                         <p className="tier-term">
-                          {isYearly ? `${formatPlanAmount(yearly)} billed yearly` : "Billed monthly"}
+                          {isFree ? "No payment required" : isYearly ? `${formatPlanAmount(yearly)} billed yearly` : "Billed monthly"}
                         </p>
                       </div>
                       <ul className="tier-limits">
                         <li><Building2 /><span><b>{properties}</b> {properties === 1 ? "property" : "properties"}</span></li>
                         <li><Users /><span>Up to <b>{tenants.toLocaleString("en-IN")} tenants</b></span></li>
-                        <li><Headphones />{getPlanConfig(plan.id).support} support</li>
+                        {isFree
+                          ? <li><IdCard /><span>Tenant profiles, KYC &amp; rent receipts</span></li>
+                          : <li><Headphones />{getPlanConfig(plan.id).support} support</li>}
                       </ul>
                       {planAction(plan)}
                       {available && saving > 0 && (
@@ -254,19 +257,6 @@ export function SubscriptionPlans(props: PlanProps) {
                 ))}
               </ul>
             </div>
-            {!owner && free && freeLimits && (
-              <div className="plan-offer">
-                <House aria-hidden="true" />
-                <div className="flex-1">
-                  <h3>{free.name}</h3>
-                  <p>
-                    Manage {freeLimits.properties} {freeLimits.properties === 1 ? "property" : "properties"} and up to{" "}
-                    {freeLimits.tenants.toLocaleString("en-IN")} tenants with tenant profiles, KYC and rent receipts.
-                  </p>
-                </div>
-                {planAction(free)}
-              </div>
-            )}
             {institution && (
               <div className="plan-offer">
                 <Landmark aria-hidden="true" />

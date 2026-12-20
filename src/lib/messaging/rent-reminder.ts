@@ -53,7 +53,7 @@ export async function loadRentReminders(admin: Admin, scope: Scope, now = new Da
   const today = toIndianDateString(now);
   const reminders: RentReminder[] = [];
   const tenants = admin.from("tenants")
-    .select("id, full_name, phone, owner_id, hostel_id, agreed_rent_amount, rent_start_date, move_out_date, rooms(room_number, hostel_id, deleted_at), hostels!inner(name, owner_id, property_billing(upi_id))")
+    .select("id, full_name, phone, owner_id, hostel_id, agreed_rent_amount, rent_start_date, move_out_date, rooms(room_number, hostel_id, deleted_at), hostels!tenants_hostel_id_fkey!inner(name, owner_id, property_billing(upi_id))")
     .eq("status", "active").is("deleted_at", null)
     .not("rent_start_date", "is", null).gt("agreed_rent_amount", 0).order("id");
   if ("ownerId" in scope) {

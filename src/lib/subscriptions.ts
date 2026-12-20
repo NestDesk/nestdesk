@@ -117,6 +117,7 @@ const PLAN_CONFIG: Record<OwnerPlan, PlanConfig> = {
 const PLAN_DISPLAY_CONFIG: Record<OwnerPlan, PlanDisplayConfig> = {
   free: {
     ...PLAN_CONFIG.free,
+    maxTenants: 8,
     features: [
       "Up to 1 property and 8 tenants",
       "Tenant lifecycle management",

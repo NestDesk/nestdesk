@@ -159,7 +159,7 @@ export async function GET(
   const { data: tenant, error: tenantError } = await admin
     .from("tenants")
     .select(
-      "id, owner_id, hostel_id, room_id, security_deposit, security_deposit_returned, full_name, email, phone, phone_verified, status, occupation_type, institution_name, govt_id_type, govt_id_last4, aadhar_last4, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path, agreed_rent_amount, join_date, move_out_date, first_activated_at, created_at, updated_at, hostels(name, city, state), rooms(room_number)",
+      "id, owner_id, hostel_id, room_id, security_deposit, security_deposit_returned, full_name, email, phone, phone_verified, status, occupation_type, institution_name, govt_id_type, govt_id_last4, aadhar_last4, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path, agreed_rent_amount, join_date, move_out_date, first_activated_at, created_at, updated_at, hostels!tenants_hostel_id_fkey(name, city, state), rooms(room_number)",
     )
     .eq("id", parsedParams.data.id)
     .eq("owner_id", ctx.ownerId)

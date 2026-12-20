@@ -6,7 +6,6 @@ export const CURRENT_EXPENSE_CATEGORIES = [
   "government_fees",
   "insurance",
   "internet",
-  "mess_supplies",
   "maintenance_repairs",
   "miscellaneous",
   "painting",
@@ -23,13 +22,49 @@ export const CURRENT_EXPENSE_CATEGORIES = [
 
 // Older properties may still have bills under the original schema's labels.
 export const LEGACY_EXPENSE_CATEGORIES = [
-  "electricity", "housekeeping_cleaning", "kitchen_supplies", "laundry_linen",
+  "electricity", "housekeeping_cleaning", "laundry_linen",
   "legal_professional", "maintenance_repair", "marketing", "property_supplies",
   "security_services", "software_saas", "transportation",
 ] as const;
-export const EXPENSE_CATEGORIES = [...CURRENT_EXPENSE_CATEGORIES, ...LEGACY_EXPENSE_CATEGORIES] as const;
+export const CURRENT_MESS_EXPENSE_CATEGORIES = [
+  "mess_groceries", "mess_fuel", "mess_staff", "mess_catering", "mess_supplies",
+] as const;
+export const LEGACY_MESS_EXPENSE_CATEGORIES = ["kitchen_supplies"] as const;
+
+export const EXPENSE_CATEGORIES = [
+  ...CURRENT_EXPENSE_CATEGORIES, ...LEGACY_EXPENSE_CATEGORIES,
+  ...CURRENT_MESS_EXPENSE_CATEGORIES, ...LEGACY_MESS_EXPENSE_CATEGORIES,
+] as const;
 
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+// Both views use the same accounting records. Only the full financial reports combine them.
+export type ExpenseGroup = "property" | "mess";
+export const expenseGroups: Record<ExpenseGroup, {
+  current: readonly ExpenseCategory[];
+  legacy: readonly ExpenseCategory[];
+  all: readonly ExpenseCategory[];
+}> = {
+  property: {
+    current: CURRENT_EXPENSE_CATEGORIES,
+    legacy: LEGACY_EXPENSE_CATEGORIES,
+    all: [...CURRENT_EXPENSE_CATEGORIES, ...LEGACY_EXPENSE_CATEGORIES],
+  },
+  mess: {
+    current: CURRENT_MESS_EXPENSE_CATEGORIES,
+    legacy: LEGACY_MESS_EXPENSE_CATEGORIES,
+    all: [...CURRENT_MESS_EXPENSE_CATEGORIES, ...LEGACY_MESS_EXPENSE_CATEGORIES],
+  },
+};
+
+export function expenseCategoriesForRequest(params: URLSearchParams) {
+  const group = params.get("category_group") ?? "property";
+  return group === "property" || group === "mess" ? expenseGroups[group].all : null;
+}
+
+export function expenseMutationUrl(group: ExpenseGroup, id?: string) {
+  return "/api/expenses" + (id ? "/" + id : "") + (group === "mess" ? "?category_group=mess" : "");
+}
 
 export function getExpenseCategoryLabel(category: string | null | undefined) {
   if (!category) return "Category";

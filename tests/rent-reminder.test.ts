@@ -80,6 +80,8 @@ test("scheduled and manual sends share the reviewed MSG91 fields; no network or 
         return new Response(null, { status: 201 });
       }
       if (url.pathname === "/rest/v1/tenants") {
+        // mess_choices also links tenants to hostels, but isn't the tenant's stay.
+        assert.match(url.searchParams.get("select") ?? "", /hostels!tenants_hostel_id_fkey!inner\(/);
         assert.equal(url.searchParams.get("status"), "eq.active");
         assert.equal(url.searchParams.get("deleted_at"), "is.null");
         return Response.json([tenant, { ...tenant, id: "paid" }]);

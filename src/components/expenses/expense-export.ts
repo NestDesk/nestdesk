@@ -20,7 +20,8 @@ export async function exportExpenses(query: string) {
     rows.push(...batch.expenses);
   } while (rows.length < total);
 
-  const filename = (params.has("recurring") ? "recurring-" : "") + "expenses-" + toIndianDateString() + ".csv";
+  const prefix = params.get("category_group") === "mess" ? "mess-" : "";
+  const filename = prefix + (params.has("recurring") ? "recurring-" : "") + "expenses-" + toIndianDateString() + ".csv";
   await exportToCSV(rows.map((row) => ({
     Date: row.expense_date, Expense: row.title, Property: row.hostel_name,
     Category: getExpenseCategoryLabel(row.category), "Amount (INR)": row.amount,

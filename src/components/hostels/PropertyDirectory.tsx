@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpDown, BedDouble, DoorOpen, Layers3, PanelsTopLeft, Plus, RotateCcw } from "lucide-react";
-import { PROPERTY_TYPE_LABELS } from "../../lib/property-types";
+import { formatPropertyAddress, PROPERTY_TYPE_LABELS } from "../../lib/property-types";
 import { Button } from "../ui/button";
 import { DirectorySelect, DirectoryToolbar } from "../ui/DirectoryToolbar";
 import { ListCard } from "../ui/motion";
@@ -28,13 +28,6 @@ type Property = {
   beds: number;
 };
 
-function addressOf(property: Property) {
-  const parts = [property.address, property.city, property.state, property.pincode]
-    .filter(Boolean).flatMap((line) => line.split(",")).map((part) => part.trim()).filter(Boolean);
-  const keys = parts.map((part) => part.toLowerCase());
-  return parts.filter((_, index) => keys.indexOf(keys[index]) === index).join(", ");
-}
-
 function PropertyCard({ property, verified, index }: { property: Property; verified: boolean; index: number }) {
   const ready = property.floors > 0 && property.rooms > 0;
   const active = property.is_active;
@@ -50,7 +43,7 @@ function PropertyCard({ property, verified, index }: { property: Property; verif
               {active ? "Active" : ready ? "Inactive" : "Setup needed"}
             </span>
           </div>
-          <p>{property.property_type === "pg" ? "PG" : PROPERTY_TYPE_LABELS[property.property_type]} · {addressOf(property)}</p>
+          <p>{property.property_type === "pg" ? "PG" : PROPERTY_TYPE_LABELS[property.property_type]} · {formatPropertyAddress(property)}</p>
         </div>
       </div>
       {property.floors > 0 && (

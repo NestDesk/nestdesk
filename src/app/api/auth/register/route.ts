@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "../../../../lib/supabase/admin";
@@ -7,7 +8,6 @@ import {
   getPendingEmailVerification,
   isExistingUserError,
   registerWithEmailPassword,
-  upsertAuthUserMetadata,
 } from "../../../../lib/auth";
 
 function buildValidationDetails(issues: z.ZodIssue[]) {
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
   } = await registerWithEmailPassword(request, {
     email,
     password,
-    metadata: { full_name: fullName, role: "owner" },
+    metadata: { full_name: fullName, name: fullName, role: "owner" },
     emailConfirmRedirectTo: `${appUrl}/auth/callback?next=/onboarding`,
   });
 
@@ -111,29 +111,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { error: metadataError } = await upsertAuthUserMetadata(authUserId, {
-    full_name: fullName,
-    name: fullName,
-    role: "owner",
-  });
-
-  if (metadataError) {
-    return NextResponse.json(
-      { error: metadataError.message || "Failed to save your profile name." },
-      { status: 400 },
-    );
-  }
-
   const admin = createAdminClient();
   if (consentGiven && authUserId) {
+    const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0].trim()
+      || request.headers.get("cf-connecting-ip")?.trim();
     await admin.from("consent_records").insert({
       user_id: authUserId,
       consent_type: "data_collection",
       consent_given: true,
-      ip_address:
-        request.headers.get("x-forwarded-for") ||
-        request.headers.get("cf-connecting-ip") ||
-        undefined,
+      ip_address: clientIp && isIP(clientIp) ? clientIp : null,
       form_version: "owner_registration_v1",
     });
   }

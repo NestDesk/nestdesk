@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { formatDateInIndia } from "../../lib/date";
 import {
   EXPENSE_PAYMENT_MODES, EXPENSE_PAYMENT_MODE_LABEL, formatExpenseAmount,
-  getExpenseCategoryLabel, type ExpenseRow,
+  expenseMutationUrl, getExpenseCategoryLabel, type ExpenseRow,
 } from "../../lib/expenses";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -49,7 +49,7 @@ export function ExpenseDialog({ row, defaults, properties, onClose, onSaved }: {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch("/api/expenses/" + row.id, deleting ? { method: "DELETE" } : {
+      const response = await fetch(expenseMutationUrl(defaults.group, row.id), deleting ? { method: "DELETE" } : {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "paid", payment_mode: method }),

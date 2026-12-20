@@ -3,6 +3,7 @@ import type { EmailOtpType, User } from "@supabase/supabase-js";
 import type { NextRequest, NextResponse } from "next/server";
 import { cache } from "react";
 import { normalizeIndianPhone } from "./phone";
+import { createEmailVerificationToken, readVerifiedEmail } from "./otp/token";
 import { validateSupabaseEnv } from "./supabase/env-check";
 import { createAdminClient } from "./supabase/admin";
 
@@ -28,24 +29,14 @@ export function getPendingEmailVerification(request: NextRequest) {
     return null;
   }
 
-  const [rawEmail, expiresAtValue] = cookie.value.split("|");
-  if (!rawEmail || !expiresAtValue) {
-    return null;
-  }
-
-  const expiresAt = Number(expiresAtValue);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-    return null;
-  }
-
-  return decodeURIComponent(rawEmail).trim().toLowerCase();
+  return readVerifiedEmail(cookie.value);
 }
 
 export function setPendingEmailVerificationCookie(response: NextResponse, email: string) {
   const normalizedEmail = email.trim().toLowerCase();
   const expiresAt = Date.now() + PENDING_EMAIL_VERIFICATION_TTL_SECONDS * 1000;
 
-  response.cookies.set(PENDING_EMAIL_VERIFICATION_COOKIE, `${encodeURIComponent(normalizedEmail)}|${expiresAt}`, {
+  response.cookies.set(PENDING_EMAIL_VERIFICATION_COOKIE, createEmailVerificationToken(normalizedEmail, expiresAt), {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
@@ -399,15 +390,18 @@ export async function exchangeAuthForSession(
   };
 }
 
-export const getOwnerAccount = cache(async (userId: string) => {
+export const getOwnerAccountResult = cache(async (userId: string) => {
   const admin = createAdminClient();
-  const { data: owner } = await admin
+  return admin
     .from("owners")
     .select("id, full_name, plan, onboarding_completed, phone_verified")
     .eq("user_id", userId)
     .maybeSingle();
-  return owner;
 });
+
+export async function getOwnerAccount(userId: string) {
+  return (await getOwnerAccountResult(userId)).data;
+}
 
 // Callers pass the user returned by Supabase Auth, not session-cookie contents.
 export async function resolveUserAccountRole(user: User) {
@@ -429,11 +423,13 @@ export async function resolveUserAccountRole(user: User) {
     };
   }
 
-  const owner = await getOwnerAccount(user.id);
+  const { data: owner, error: ownerError } = await getOwnerAccountResult(user.id);
   if (metadataRole === "owner" || owner) {
     return {
       role: "owner" as const,
-      redirectPath: owner?.onboarding_completed ? "/dashboard" : "/onboarding",
+      // The dashboard can retry a failed read. Only a confirmed missing or
+      // incomplete profile should send an owner through setup.
+      redirectPath: ownerError || owner?.onboarding_completed ? "/dashboard" : "/onboarding",
     };
   }
 

@@ -84,7 +84,7 @@ export async function createOwnerPreview(today = toIndianDateString()) {
       ...billing, period: shortDate(from) + " – " + shortDate(to),
       expenses: expenseTotals.all.amount,
       overview: summarizeDashboardOccupancy(properties, tenants, rooms),
-      hasProperties: true, currentPlan: "micro" as const, status: "Active", expiresOn: next.to,
+      currentPlan: "micro" as const, status: "Active", expiresOn: next.to,
     },
     roomsByHostel, tenants, ledger, payments, expenses, expenseTotals, duesToday,
   };

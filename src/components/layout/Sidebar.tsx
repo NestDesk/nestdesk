@@ -20,6 +20,7 @@ import {
   Settings,
   AlertCircle,
   Megaphone,
+  Utensils,
   FileText,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -41,6 +42,7 @@ export const ownerNavItems = [
   { label: "Expenses", href: "/expenses", icon: WalletCards },
   { label: "Reports", href: "/reports", icon: BarChart2 },
   { label: "Notices", href: "/notices", icon: Megaphone },
+  { label: "Food/Mess", href: "/food-mess", icon: Utensils },
   { label: "Maintenance", href: "/maintenance", icon: Wrench },
   { label: "My Profile", href: "/profile", icon: UserCircle2 },
   { label: "Settings", href: "/settings", icon: Settings },
@@ -51,6 +53,7 @@ export const tenantNavItems = [
   { label: "Dashboard", href: "/tenant/dashboard", icon: LayoutDashboard },
   { label: "My Profile", href: "/tenant/profile", icon: UserCircle2 },
   { label: "Notices", href: "/tenant/notices", icon: Megaphone },
+  { label: "Food/Mess", href: "/tenant/food-mess", icon: Utensils },
   { label: "Maintenance", href: "/tenant/maintenance", icon: Wrench },
   { label: "Support Staff", href: "/tenant/support-staff", icon: Users },
   { label: "Payments", href: "/tenant/payments", icon: CreditCard },

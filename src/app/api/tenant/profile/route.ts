@@ -94,13 +94,17 @@ export async function GET() {
   }
 
   const admin = createAdminClient();
-  const { data: tenant } = await admin
+  const { data: tenant, error: tenantError } = await admin
     .from("tenants")
     .select(
-      "id, full_name, email, phone, phone_verified, phone_verified_at, status, occupation_type, institution_name, govt_id_type, govt_id_last4, govt_id_front_path, govt_id_back_path, aadhar_last4, profile_photo_path, alternate_id_path, first_activated_at, join_date, move_out_date, rooms(room_number), hostels(name, address, city, state, pincode, property_type)",
+      "id, full_name, email, phone, phone_verified, phone_verified_at, status, occupation_type, institution_name, govt_id_type, govt_id_last4, govt_id_front_path, govt_id_back_path, aadhar_last4, profile_photo_path, alternate_id_path, first_activated_at, join_date, move_out_date, rooms(room_number), hostels!tenants_hostel_id_fkey(name, address, city, state, pincode, property_type)",
     )
     .eq("auth_user_id", user.id)
     .maybeSingle();
+
+  if (tenantError) {
+    return NextResponse.json({ error: "Could not load your profile." }, { status: 500 });
+  }
 
   if (!tenant) {
     return NextResponse.json({ error: "Tenant not found." }, { status: 404 });
