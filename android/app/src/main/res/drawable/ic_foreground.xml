@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="76" android:viewportHeight="76">
+    <!-- NestDesk mark from public/nestdesk.svg, inset for launcher masks. -->
+    <group android:translateX="16" android:translateY="16">
+        <path android:fillColor="#fafafa"
+            android:pathData="M4.8,35 L13.1,9 h6.6 l-8.3,26 z M13.1,9 h6.6 l11.2,26 h-6.6 z" />
+        <path android:fillColor="#81f9cb"
+            android:pathData="M24.3,35 L32.6,9 h6.6 l-8.3,26 z" />
+    </group>
+</vector>

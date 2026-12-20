@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.nestdesk.app",
+      "sha256_cert_fingerprints": [
+        "7D:84:D1:7F:F3:1A:1C:8E:0E:22:84:B0:47:26:5A:30:18:BB:FB:62:0C:4C:3D:4D:38:F4:59:A1:BE:94:30:49"
+      ]
+    }
+  }
+]
