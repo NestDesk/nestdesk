@@ -37,6 +37,7 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
     currentPlanAmountPaise: number;
     newPlanAmountPaise: number;
     currentOwnerCreditPaise: number;
+    welcomeCreditPaise: number;
     prorationCreditPaise: number;
     availableCreditPaise: number;
     creditUsedPaise: number;
@@ -99,15 +100,18 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
             razorpay_signature: response.razorpay_signature,
             plan: planId,
           }),
-        });
+        }).catch(() => null);
 
-        const verifyData = (await verifyRes.json().catch(() => null)) as {
+        const verifyData = (await verifyRes?.json().catch(() => null)) as {
           success?: boolean;
           error?: string;
         } | null;
 
-        if (!verifyRes.ok || !verifyData?.success) {
-          toast.error(verifyData?.error || "Payment verification failed.");
+        if (!verifyRes?.ok || !verifyData?.success) {
+          toast.error(verifyData?.error || "We couldn’t confirm your payment.", {
+            description: "Don’t pay again. Check billing history or contact support with payment ID " + response.razorpay_payment_id + ".",
+            duration: 12000,
+          });
           return;
         }
 
@@ -177,6 +181,10 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
 
   async function confirmUpgrade() {
     if (!selectedPlanId || !previewData || confirmingUpgrade) return;
+    if (previewData.requiresCheckout && !isCheckoutScriptReady) {
+      toast.error("Razorpay checkout is not ready. Please refresh and try again.");
+      return;
+    }
 
     setConfirmingUpgrade(true);
     try {
@@ -189,6 +197,7 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
           plan: selectedPlanId,
           billingCycle: previewData.billingCycle,
           confirm: true,
+          expectedWelcomePaise: previewData.welcomeCreditPaise,
           customPlanId: previewData.customPlanId ?? undefined,
         }),
       });
@@ -229,10 +238,7 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
           src="https://checkout.razorpay.com/v1/checkout.js"
           strategy="afterInteractive"
           onReady={() => setIsCheckoutScriptReady(true)}
-          onError={() => {
-            setIsCheckoutScriptReady(false);
-            toast.error("Failed to load Razorpay checkout script.");
-          }}
+          onError={() => setIsCheckoutScriptReady(false)}
         />
       )}
       {children({ isBuyingPlan, previewUpgrade, contactSales: () => setIsLeadDialogOpen(true) })}
@@ -242,7 +248,7 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
           <DialogHeader>
             <DialogTitle className="break-words">Upgrade to {selectedPlanName}</DialogTitle>
             <DialogDescription>
-              Your new plan starts immediately. Any unused time on your current plan counts as credit.
+              Your new plan starts immediately. Only unused paid time counts toward your next upgrade.
             </DialogDescription>
           </DialogHeader>
           {previewData && (
@@ -266,14 +272,24 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
                 </div>
                 {previewData.availableCreditPaise > 0 && (
                   <>
-                    <div className="text-muted-foreground">
-                      <dt>Account credit</dt>
-                      <dd>{formatPlanAmount(previewData.currentOwnerCreditPaise)}</dd>
-                    </div>
-                    <div className="text-muted-foreground">
-                      <dt>Unused time</dt>
-                      <dd>{formatPlanAmount(previewData.prorationCreditPaise)}</dd>
-                    </div>
+                    {previewData.welcomeCreditPaise > 0 && (
+                      <div className="text-muted-foreground">
+                        <dt>Welcome credit · first month</dt>
+                        <dd>{formatPlanAmount(previewData.welcomeCreditPaise)}</dd>
+                      </div>
+                    )}
+                    {previewData.currentOwnerCreditPaise > 0 && (
+                      <div className="text-muted-foreground">
+                        <dt>Other account credit</dt>
+                        <dd>{formatPlanAmount(previewData.currentOwnerCreditPaise)}</dd>
+                      </div>
+                    )}
+                    {previewData.prorationCreditPaise > 0 && (
+                      <div className="text-muted-foreground">
+                        <dt>Unused paid time</dt>
+                        <dd>{formatPlanAmount(previewData.prorationCreditPaise)}</dd>
+                      </div>
+                    )}
                     <div className="text-primary">
                       <dt>Credit applied</dt>
                       <dd>−{formatPlanAmount(previewData.creditUsedPaise)}</dd>
@@ -291,6 +307,12 @@ export function PlanCheckout({ isYearly, enableCheckout, children }: {
                   </div>
                 )}
               </dl>
+              {previewData.welcomeCreditPaise > 0 && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Welcome credit applies once. Renew at {formatPlanAmount(previewData.newPlanAmountPaise)}/month
+                  or return to Free when this month ends. No automatic charges.
+                </p>
+              )}
               <p className="flex items-center gap-2 rounded-xl bg-accent p-3 text-xs text-accent-foreground">
                 <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
                 {previewData.requiresCheckout

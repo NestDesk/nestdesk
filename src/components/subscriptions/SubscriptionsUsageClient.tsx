@@ -1,6 +1,8 @@
-import { AlertCircle, ArrowDown, Building2, CalendarDays, ReceiptText, Users, Wallet } from "lucide-react";
-import { formatDateInIndia } from "../../lib/date";
+import type { ReactNode } from "react";
+import { AlertCircle, ArrowDown, Building2, CalendarDays, Gift, ReceiptText, Users, Wallet } from "lucide-react";
+import { formatDateInIndia, formatDateTimeInIndia } from "../../lib/date";
 import { formatPlanAmount } from "../../lib/subscriptions";
+import type { WelcomeCredit } from "../../lib/welcome-credit";
 import { ProgressLine } from "../layout/OverviewMetrics";
 import { ValueInfo } from "../ui/value-info";
 
@@ -15,6 +17,10 @@ type SubscriptionsUsageClientProps = PlanUsage & {
   showBillingHistory?: boolean;
   currentPlanDisplayName: string;
   unusedCreditPaise: number;
+  welcomeCredit?: WelcomeCredit | null;
+  welcomeCreditPaise?: number;
+  impact?: ReactNode;
+  displayStartsOn?: string | null;
   displayExpiresOn: string | null;
   downgradeNote: string | null;
   gracePeriod: boolean;
@@ -35,7 +41,8 @@ function CardPattern() {
 
 export function SubscriptionsUsageClient({
   currentPlanDisplayName, propertyCount, tenantCount, maxProperties, maxTenants,
-  unusedCreditPaise, displayExpiresOn, downgradeNote, gracePeriod, showBillingHistory = true,
+  unusedCreditPaise, welcomeCredit, welcomeCreditPaise = 0, impact,
+  displayStartsOn, displayExpiresOn, downgradeNote, gracePeriod, showBillingHistory = true,
 }: SubscriptionsUsageClientProps) {
   const usage = [
     { label: "Properties", count: propertyCount, max: maxProperties, Icon: Building2 },
@@ -44,6 +51,10 @@ export function SubscriptionsUsageClient({
   const daysLeft = displayExpiresOn
     ? Math.ceil((Date.parse(displayExpiresOn) - Date.now()) / 86_400_000)
     : null;
+  const totalDays = displayStartsOn && displayExpiresOn
+    ? Math.round((Date.parse(displayExpiresOn) - Date.parse(displayStartsOn)) / 86_400_000)
+    : null;
+  const remaining = unusedCreditPaise + welcomeCreditPaise;
 
   return (
     <section className="subscription-overview" aria-label="Current plan and usage">
@@ -63,12 +74,19 @@ export function SubscriptionsUsageClient({
             <Wallet aria-hidden="true" />
             <ValueInfo
               label="Available credit"
-              detail="This balance is automatically applied to your next plan purchase. Any credit left over stays on your account."
+              detail={welcomeCreditPaise > 0
+                ? `${formatPlanAmount(welcomeCreditPaise)} welcome credit applies first to monthly Starter, Micro or Pro. ${unusedCreditPaise > 0 ? `Your other ${formatPlanAmount(unusedCreditPaise)} stays available until used.` : "It can’t be transferred or withdrawn."}`
+                : "Unused credit applies automatically at checkout. Any remaining balance stays on your account."}
             >
-              {formatPlanAmount(unusedCreditPaise)} credit
+              {formatPlanAmount(remaining)} credit
             </ValueInfo>
           </span>
         </div>
+        {daysLeft !== null && totalDays !== null && totalDays > 0 && (
+          <p className="col-span-full text-xs text-emerald-100">
+            {Math.max(0, totalDays - daysLeft)} of {totalDays} days used this billing period
+          </p>
+        )}
       </div>
       <div className="usage-panel">
         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -91,6 +109,26 @@ export function SubscriptionsUsageClient({
           ))}
         </div>
       </div>
+      {impact && (
+        <div className="usage-panel col-span-full">
+          {impact}
+          {welcomeCredit && (
+            <div className="welcome-status" data-available={welcomeCreditPaise > 0}>
+              <Gift aria-hidden="true" />
+              {welcomeCreditPaise > 0 ? (
+                <p>
+                  <strong>{formatPlanAmount(welcomeCreditPaise)} welcome credit available.</strong>{" "}
+                  Use it by {formatDateTimeInIndia(welcomeCredit.expiresAt)} IST for the first month of Starter, Micro or Pro.
+                </p>
+              ) : welcomeCredit.usedAt ? (
+                <p>You used {formatPlanAmount(welcomeCredit.usedPaise)} in welcome credit on {formatDateInIndia(welcomeCredit.usedAt)}.</p>
+              ) : (
+                <p>Your {formatPlanAmount(welcomeCredit.amountPaise)} welcome credit expired unused on {formatDateInIndia(welcomeCredit.expiresAt)}.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {downgradeNote || (daysLeft !== null && daysLeft > 0 && daysLeft <= 7) ? (
         <p className="plan-expiry">
           <AlertCircle aria-hidden="true" />

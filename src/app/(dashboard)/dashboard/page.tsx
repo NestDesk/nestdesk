@@ -4,14 +4,16 @@ import { tenantInvites, type TenantInvite } from "../../../lib/messaging/tenant-
 import { OwnerLoadError } from "../../../components/layout/DashboardShell";
 import Link from "next/link";
 import { Button } from "../../../components/ui/button";
-import { Building2, ArrowRight, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
+import { Building2, ArrowRight, Gift, MapPin, AlertCircle, Wrench, Phone } from "lucide-react";
 import { getOwnerAccountResult } from "../../../lib/auth";
 import { getAuthenticatedUser } from "../../../lib/supabase/server";
 import { readAllPages, readPages } from "../../../lib/supabase/read-all-pages";
 import { summarizeDashboardBilling, summarizeDashboardOccupancy } from "../../../lib/dashboard-totals";
 import { createAdminClient } from "../../../lib/supabase/admin";
-import { formatDateInIndia } from "../../../lib/date";
+import { formatDateInIndia, formatDateTimeInIndia } from "../../../lib/date";
+import { availableWelcomePaise, getWelcomeCredit, type WelcomeCredit } from "../../../lib/welcome-credit";
 import {
+  formatPlanAmount,
   formatPlanLabel,
   getEffectivePlan,
   isSubscriptionCurrent,
@@ -45,6 +47,7 @@ export default async function DashboardPage() {
   let subscriptionEndsAt: string | null = null;
   let subscriptionStatusLabel = "Active";
   let previousPlanExpiredNote: string | null = null;
+  let welcomeCredit: WelcomeCredit | null = null;
   let overview = summarizeDashboardOccupancy([], [], []);
   const now = new Date();
   const monthStart = formatDateToLocalISO(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -63,7 +66,7 @@ export default async function DashboardPage() {
     if (error) return <OwnerLoadError message="Could not load your owner account." />;
 
     if (owner) {
-      const [subscriptionResult, hostelsResult] = await Promise.all([
+      const [subscriptionResult, hostelsResult, credit] = await Promise.all([
         admin
           .from("subscriptions")
           .select("plan, status, ends_at")
@@ -76,6 +79,7 @@ export default async function DashboardPage() {
           .select("id, name, is_active, address, city, state, pincode, tenant_join_token, property_code")
           .eq("owner_id", owner.id)
           .order("created_at", { ascending: true }),
+        getWelcomeCredit(admin, owner.id).catch(() => null),
       ]);
 
       if (hostelsResult.error || subscriptionResult.error) {
@@ -87,6 +91,7 @@ export default async function DashboardPage() {
       currentPlan = currentSubscription
         ? getEffectivePlan(currentSubscription)
         : normalizeOwnerPlan(owner.plan);
+      if (currentPlan === "free" && availableWelcomePaise(credit) > 0) welcomeCredit = credit;
       isPhoneVerified = owner.phone_verified;
 
       if (currentSubscription) {
@@ -238,6 +243,30 @@ export default async function DashboardPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {welcomeCredit && (
+          <aside className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-card p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+                <Gift className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Your {formatPlanAmount(welcomeCredit.amountPaise)} welcome credit is ready
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Get your first month of Starter free or save on Micro or Pro. Choose Monthly before{" "}
+                  <time className="font-medium text-foreground" dateTime={welcomeCredit.expiresAt}>
+                    {formatDateTimeInIndia(welcomeCredit.expiresAt)} IST
+                  </time>.
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="outline" className="shrink-0 rounded-lg">
+              <Link href="/subscriptions">Use welcome credit <ArrowRight aria-hidden="true" /></Link>
+            </Button>
+          </aside>
         )}
 
         {!isPhoneVerified && (

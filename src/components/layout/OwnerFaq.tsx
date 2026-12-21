@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
+import { formatPlanAmount, getPlanAmountPaise } from "../../lib/subscriptions";
+import { WELCOME_CREDIT_DAYS, WELCOME_CREDIT_PAISE } from "../../lib/welcome-credit";
 
 const questions = [
   {
@@ -8,6 +10,17 @@ const questions = [
       <>Yes. Start with tenant profiles, KYC and rent receipts on the free plan.
         Check <Link href="/pricing">plans and pricing</Link> for current property and tenant
         limits, or to compare paid features such as occupancy and expense tracking.</>
+    ),
+  },
+  {
+    question: "How does the new owner welcome credit work?",
+    answer: (
+      <>New owners receive {formatPlanAmount(WELCOME_CREDIT_PAISE)} once per verified mobile number.
+        Choose a monthly plan within {WELCOME_CREDIT_DAYS} days of verified signup and your first month
+        costs ₹0 for Starter, {formatPlanAmount(getPlanAmountPaise("micro") - WELCOME_CREDIT_PAISE)} for Micro
+        or {formatPlanAmount(getPlanAmountPaise("pro") - WELCOME_CREDIT_PAISE)} for Pro, before any other credit.
+        Regular prices apply on renewal. Yearly and custom plans are excluded.{" "}
+        <Link href="/help?role=owner&guide=welcome-credit">How to use your credit</Link>.</>
     ),
   },
   {

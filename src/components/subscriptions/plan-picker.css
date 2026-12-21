@@ -139,6 +139,9 @@
 }
 .tier-rate { display: flex; align-items: baseline; gap: .24rem; margin-top: .8rem; font-size: .85rem; color: var(--plan-muted); animation: nd-enter .23s var(--ease-out); }
 .tier-rate strong { font-size: clamp(1.75rem, 11cqw, 2.4rem); color: hsl(var(--foreground)); font-weight: 640; letter-spacing: -.057em; line-height: 1.15; }
+.tier-rate s { margin-left: .28rem; font-size: .85rem; text-decoration-thickness: 1.5px; }
+.tier-rate:has(s) { flex-wrap: wrap; }
+.tier-heading:has(.tier-rate s) .tier-art { width: min(40%,7.1rem); }
 .tier-term { color: var(--plan-muted); font-size: .775rem; margin-top: .22rem; }
 .tier-limits { display: grid; gap: .7rem; padding-block: 1rem 1.2rem; margin-block: 1rem 0; border-top: var(--plan-line); font-size: .875rem; }
 .tier-limits li { gap: .62rem; }
@@ -165,6 +168,11 @@
 .assigned-offer { margin-bottom: .75rem; }
 .checkout-note { justify-content: center; color: var(--plan-muted); font-size: .77rem; }
 
+.welcome-status { display: flex; align-items: center; gap: .65rem; padding-top: .85rem; border-top: var(--plan-line); color: var(--plan-muted); font-size: .82rem; line-height: 1.6; }
+.welcome-status[data-available=true] { border: 0; color: hsl(var(--accent-foreground)); background: hsl(var(--accent)); padding: .75rem 1rem; border-radius: .8rem; }
+.welcome-status strong { font-weight: 600; }
+.welcome-status svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .plan-picker .tier-card:hover { translate: 0 -3px; box-shadow: 0 12px 32px -19px hsl(var(--foreground) / .27); }
   .plan-picker .tier-card[data-recommended=true]:hover { box-shadow: 0 0 0 1px hsl(var(--brand)), 0 12px 34px -14px hsl(var(--brand) / .36); }
@@ -188,6 +196,8 @@
   .tier-button { padding-inline: .48rem; font-size: .815rem; }
 }
 @container workspace (max-width: 44rem) {
+  .welcome-status { align-items: start; }
+  .welcome-status svg { margin-top: .1rem; }
   .tier-grid { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
   .plan-picker-heading, .billing-header { align-items: stretch; flex-direction: column; gap: .9rem; }
   .plan-cycle { align-self: flex-start; }
@@ -214,6 +224,7 @@
   .checkout-note { align-items: start; }
 }
 @container tier (max-width: 16rem) {
+  .tier-heading:has(.tier-rate s) .tier-art { width: 35%; }
   .tier-rate strong { font-size: clamp(1.4rem, 11.5cqw, 1.65rem); }
   .tier-art { width: 41%; right: -.55rem; top: -.4rem; }
   .tier-rate { font-size: .76rem; }
