@@ -3,15 +3,12 @@ import { z } from "zod";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import {
-  computeSubscriptionEndDate,
-  getOrderBillingCycle,
-  getPlanConfig,
-  getPlanRank,
   isPaidPlan,
   normalizeOwnerPlan,
   OWNER_PLANS,
   type OwnerPlan,
 } from "../../../lib/subscriptions";
+import { settleSubscriptionOrder } from "../../../lib/subscription-settlement";
 import { verifyRazorpayPaymentSignature } from "../../../lib/subscriptions-signature";
 
 const RAZORPAY_CURRENCY = "INR" as const;
@@ -23,60 +20,8 @@ const verifySchema = z.object({
   plan: z.enum(OWNER_PLANS),
 });
 
-type PlanSnapshot = {
-  activePlanId: string | null;
-  activePlanName: string;
-};
-
-async function resolvePlanSnapshot(
-  admin: ReturnType<typeof createAdminClient>,
-  plan: OwnerPlan,
-  customPlanId: string | null,
-  notes: Record<string, unknown> | null,
-): Promise<PlanSnapshot> {
-  const notePlanId =
-    typeof notes?.purchased_plan_id === "string" ? notes.purchased_plan_id : null;
-  const notePlanName =
-    typeof notes?.purchased_plan_name === "string"
-      ? notes.purchased_plan_name.trim()
-      : "";
-
-  if (notePlanName) {
-    return {
-      activePlanId: notePlanId,
-      activePlanName: notePlanName,
-    };
-  }
-
-  if (plan === "institution" && customPlanId) {
-    const { data: customPlan } = await admin
-      .from("custom_institution_plans")
-      .select("id, name")
-      .eq("id", customPlanId)
-      .maybeSingle<{ id: string; name: string | null }>();
-
-    return {
-      activePlanId: customPlan?.id ?? customPlanId,
-      activePlanName: customPlan?.name?.trim() || getPlanConfig(plan).name,
-    };
-  }
-
-  const { data: globalPlan } = await admin
-    .from("subscription_plans")
-    .select("id, name")
-    .eq("code", plan)
-    .eq("is_active", true)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle<{ id: string; name: string | null }>();
-
-  return {
-    activePlanId: globalPlan?.id ?? null,
-    activePlanName: globalPlan?.name?.trim() || getPlanConfig(plan).name,
-  };
-}
-
 type RazorpayPaymentDetails = {
+  created_at?: number;
   order_id: string;
   currency: string;
   amount: number;
@@ -196,7 +141,7 @@ export async function POST(request: NextRequest) {
   const { data: paymentOrder, error: orderFetchError } = await ownerCtx.admin
     .from("payment_orders")
     .select(
-      "id, plan, status, amount_paise, razorpay_payment_id, custom_plan_id, notes",
+      "id, owner_id, plan, status, amount_paise, razorpay_order_id, razorpay_payment_id, currency, notes",
     )
     .eq("owner_id", ownerCtx.owner.id)
     .eq("razorpay_order_id", parsed.data.razorpay_order_id)
@@ -216,7 +161,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (paymentOrder.status !== "created") {
+  if (paymentOrder.status !== "created" &&
+      !(paymentOrder.status === "paid" && paymentOrder.razorpay_payment_id === parsed.data.razorpay_payment_id)) {
     return NextResponse.json(
       { error: "Payment order has already been processed." },
       { status: 400 },
@@ -225,30 +171,6 @@ export async function POST(request: NextRequest) {
 
   if (paymentOrder.plan !== plan) {
     return NextResponse.json({ error: "Payment plan mismatch." }, { status: 400 });
-  }
-
-  const { data: activeSubscription } = await ownerCtx.admin
-    .from("subscriptions")
-    .select("plan, status, starts_at, ends_at")
-    .eq("owner_id", ownerCtx.owner.id)
-    .in("status", ["active", "grace_period"])
-    .order("starts_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const now = new Date();
-  if (
-    activeSubscription?.ends_at &&
-    new Date(activeSubscription.ends_at) > now &&
-    getPlanRank(plan) < getPlanRank(normalizeOwnerPlan(activeSubscription.plan))
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Downgrades are blocked during an active subscription period. Cannot verify a lower-priced subscription.",
-      },
-      { status: 400 },
-    );
   }
 
   const isValidSignature = verifyRazorpayPaymentSignature({
@@ -286,6 +208,7 @@ export async function POST(request: NextRequest) {
   if (
     !isRazorpayPaymentDetails(paymentDetails) ||
     paymentDetails.order_id !== parsed.data.razorpay_order_id ||
+    paymentOrder.currency !== RAZORPAY_CURRENCY ||
     paymentDetails.currency !== RAZORPAY_CURRENCY ||
     paymentDetails.amount !== paymentOrder.amount_paise ||
     paymentDetails.status !== "captured"
@@ -296,172 +219,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const paymentOrderUpdate = await ownerCtx.admin
-    .from("payment_orders")
-    .update({
-      status: "paid",
-      razorpay_payment_id: parsed.data.razorpay_payment_id,
-      razorpay_signature: parsed.data.razorpay_signature,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", paymentOrder.id)
-    .eq("status", "created");
-
-  if (paymentOrderUpdate.error) {
-    return NextResponse.json(
-      { error: "Failed to record verified payment." },
-      { status: 500 },
-    );
-  }
-
-  const startedAt = new Date();
-  const startsAtIso = startedAt.toISOString();
-  const billingCycleFromOrder = getOrderBillingCycle(paymentOrder.notes);
-  const endsAtIso = computeSubscriptionEndDate(
-    plan,
-    startedAt,
-    billingCycleFromOrder,
-  ).toISOString();
-
-  const { error: expireError } = await ownerCtx.admin
-    .from("subscriptions")
-    .update({
-      status: "expired",
-      ends_at: startsAtIso,
-      updated_at: startsAtIso,
-    })
-    .eq("owner_id", ownerCtx.owner.id)
-    .eq("status", "active");
-
-  if (expireError) {
-    return NextResponse.json({ error: expireError.message }, { status: 500 });
-  }
-
-  const { data: createdSubscription, error: createSubscriptionError } =
-    await ownerCtx.admin
-      .from("subscriptions")
-      .insert({
-        owner_id: ownerCtx.owner.id,
-        plan,
-        custom_plan_id: paymentOrder.custom_plan_id ?? null,
-        status: "active",
-        razorpay_sub_id: parsed.data.razorpay_payment_id,
-        starts_at: startsAtIso,
-        ends_at: endsAtIso,
-      })
-      .select("id")
-      .maybeSingle();
-
-  if (createSubscriptionError || !createdSubscription?.id) {
-    await ownerCtx.admin
-      .from("payment_orders")
-      .update({ status: "created" })
-      .eq("id", paymentOrder.id);
-
-    return NextResponse.json(
-      {
-        error:
-          createSubscriptionError?.message ??
-          "Failed to create subscription record.",
-      },
-      { status: 500 },
-    );
-  }
-
-  const ownerUpdates: Record<string, unknown> = {
-    plan,
-    updated_at: startsAtIso,
-  };
-
-  const purchasedPlanSnapshot = await resolvePlanSnapshot(
-    ownerCtx.admin,
-    plan,
-    paymentOrder.custom_plan_id ?? null,
-    (paymentOrder.notes ?? null) as Record<string, unknown> | null,
-  );
-
-  ownerUpdates.active_plan_id = purchasedPlanSnapshot.activePlanId;
-  ownerUpdates.active_plan_name = purchasedPlanSnapshot.activePlanName;
-
-  const leftoverCreditAfter =
-    typeof paymentOrder.notes?.unused_credit_paise_after === "number"
-      ? paymentOrder.notes.unused_credit_paise_after
-      : null;
-
-  if (leftoverCreditAfter !== null) {
-    ownerUpdates.unused_credit_paise = leftoverCreditAfter;
-  }
-
-  const { error: ownerUpdateError } = await ownerCtx.admin
-    .from("owners")
-    .update(ownerUpdates)
-    .eq("id", ownerCtx.owner.id);
-
-  if (ownerUpdateError) {
-    await ownerCtx.admin
-      .from("subscriptions")
-      .delete()
-      .eq("id", createdSubscription.id);
-
-    await ownerCtx.admin
-      .from("payment_orders")
-      .update({ status: "created" })
-      .eq("id", paymentOrder.id);
-
-    return NextResponse.json({ error: ownerUpdateError.message }, { status: 500 });
-  }
-
-  const creditUsedPaise =
-    typeof paymentOrder.notes?.credit_used_paise === "number"
-      ? paymentOrder.notes.credit_used_paise
-      : 0;
-
-  if (creditUsedPaise > 0) {
-    const balanceBefore =
-      typeof paymentOrder.notes?.available_credit_paise === "number"
-        ? paymentOrder.notes.available_credit_paise
-        : typeof paymentOrder.notes?.previous_owner_credit_paise === "number"
-          ? paymentOrder.notes.previous_owner_credit_paise
-        : 0;
-
-    const balanceAfter =
-      typeof leftoverCreditAfter === "number" ? leftoverCreditAfter : 0;
-
-    await ownerCtx.admin.from("credit_transactions").insert({
-      owner_id: ownerCtx.owner.id,
-      payment_order_id: paymentOrder.id,
-      event_type: "credit_used",
-      amount_paise: creditUsedPaise,
-      balance_before: balanceBefore,
-      balance_after: balanceAfter,
-      note: paymentOrder.notes?.billing_cycle ?? null,
-      created_by: null,
-      metadata: {
-        payment_order_id: paymentOrder.id,
-        razorpay_order_id: parsed.data.razorpay_order_id,
-      },
-    });
-  }
-
-  await ownerCtx.admin.from("audit_logs").insert({
-    owner_id: ownerCtx.owner.id,
-    action: "subscription_payment_verified",
-    table_name: "subscriptions",
-    new_value: {
-      plan,
-      status: "active",
-      razorpay_payment_id: parsed.data.razorpay_payment_id,
-      razorpay_order_id: parsed.data.razorpay_order_id,
-      starts_at: startsAtIso,
-      ends_at: endsAtIso,
-    },
-  });
-
-  return NextResponse.json({
-    success: true,
-    plan,
-    status: "active",
-    starts_at: startsAtIso,
-    ends_at: endsAtIso,
+  return settleSubscriptionOrder(ownerCtx.admin, paymentOrder, {
+    id: parsed.data.razorpay_payment_id,
+    signature: parsed.data.razorpay_signature,
+    createdAt: paymentDetails.created_at,
   });
 }

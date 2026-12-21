@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowRight, Building2, Check, ChevronRight, Headphones, IdCard, Landmark, Loader2, LockKeyhole,
+  ArrowRight, Building2, Check, ChevronRight, Gift, Headphones, IdCard, Landmark, Loader2, LockKeyhole,
   ShieldCheck, Sparkles, Tag, Users,
 } from "lucide-react";
 import {
   formatPlanAmount, getCheckoutPrice, getPlanAmountPaiseForCycle, getPlanConfig, getPlanRank, PAID_PLAN_FEATURES,
   type OwnerPlan, type PlanDisplayConfig,
 } from "../../lib/subscriptions";
+import { getAmountDuePaise, isWelcomePlan, WELCOME_CREDIT_DAYS } from "../../lib/welcome-credit";
+import { AlertBanner } from "../ui/alert-banner";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Indicator } from "../ui/motion";
@@ -24,7 +26,12 @@ type OwnerPlanProps = {
   usage: PlanUsage;
 };
 
-type PlanProps = { plans: PlanDisplayConfig[] } & (
+type PlanProps = {
+  plans: PlanDisplayConfig[];
+  checkoutUnavailable?: boolean;
+  welcomeCreditPaise: number;
+  unusedCreditPaise?: number;
+} & (
   | OwnerPlanProps
   | { mode: "landing"; isLoggedIn: boolean }
 );
@@ -100,7 +107,7 @@ function CompareFeatures({ free, standard }: { free: PlanDisplayConfig; standard
 
 export function SubscriptionPlans(props: PlanProps) {
   const [isYearly, setIsYearly] = useState(false);
-  const { plans } = props;
+  const { plans, welcomeCreditPaise, unusedCreditPaise = 0, checkoutUnavailable = false } = props;
   const owner = props.mode === "landing" ? null : props;
   const freePlan = plans.find((plan) => plan.id === "free");
   const free = freePlan && owner?.currentPlan === "free"
@@ -119,17 +126,26 @@ export function SubscriptionPlans(props: PlanProps) {
   });
   const cycle = isYearly ? "yearly" : "monthly";
   const assignedPrice = assigned && getCheckoutPrice(assigned, cycle);
+  const showWelcome = welcomeCreditPaise > 0 && !isYearly;
+  const intro = showWelcome && !owner
+    ? `${props.mode === "landing" && !props.isLoggedIn ? "New verified owners get" : "You have"} ${formatPlanAmount(welcomeCreditPaise)} off the first month of Starter, Micro or Pro. Redeem within ${WELCOME_CREDIT_DAYS} days of signup.`
+    : isYearly && welcomeCreditPaise > 0
+      ? "Yearly billing saves 10% on standard rates. Welcome credit is for monthly plans only."
+      : owner ? upgradeMessage(owner.usage, next) : "Choose a plan based on how many properties and tenants you manage.";
 
   return (
-    <PlanCheckout isYearly={isYearly} enableCheckout={props.mode !== "landing" || props.isLoggedIn}>
+    <PlanCheckout isYearly={isYearly} enableCheckout={!checkoutUnavailable && (props.mode !== "landing" || props.isLoggedIn)}>
       {({ isBuyingPlan, previewUpgrade, contactSales }) => {
-        function planAction(plan: PlanDisplayConfig) {
+        function planAction(plan: PlanDisplayConfig, freeFirstMonth = false) {
           const variant = plan === next || plan.customPlanId ? "default" : "outline";
           if (props.mode === "landing" && (!props.isLoggedIn || plan.id === "free")) {
-            const href = props.isLoggedIn ? "/subscriptions" : `${plan.ctaHref}?plan=${plan.id}`;
+            const cycleParam = isYearly && plan.id !== "free" ? "&billingCycle=yearly" : "";
+            const href = props.isLoggedIn ? "/subscriptions" : `${plan.ctaHref}?plan=${plan.id}${cycleParam}`;
             return (
               <Button asChild className="tier-button" variant={variant}>
-                <Link href={href}>{props.isLoggedIn ? "View subscription" : plan.ctaLabel} <ArrowRight /></Link>
+                <Link href={href}>
+                  {props.isLoggedIn ? "View subscription" : freeFirstMonth ? `Try ${plan.name} free` : plan.ctaLabel} <ArrowRight />
+                </Link>
               </Button>
             );
           }
@@ -137,11 +153,12 @@ export function SubscriptionPlans(props: PlanProps) {
           const current = owner?.currentPlan === plan.id && (!plan.customPlanId || owner.currentCustomPlanId === plan.customPlanId);
           const lower = !!owner && getPlanRank(plan.id) < getPlanRank(owner.currentPlan);
           const busy = isBuyingPlan === plan.id;
-          const label = plan.customPlanId ? "Choose plan" : owner ? `Upgrade to ${plan.name}` : plan.ctaLabel;
+          const label = freeFirstMonth ? `Activate ${plan.name} free`
+            : plan.customPlanId ? "Choose plan" : owner ? `Upgrade to ${plan.name}` : plan.ctaLabel;
           return (
             <Button
               className="tier-button"
-              disabled={current || lower || !!isBuyingPlan || getCheckoutPrice(plan, cycle) == null}
+              disabled={checkoutUnavailable || current || lower || !!isBuyingPlan || getCheckoutPrice(plan, cycle) == null}
               variant={variant}
               onClick={() => previewUpgrade(plan.id, plan.name, plan.customPlanId)}
             >
@@ -158,7 +175,7 @@ export function SubscriptionPlans(props: PlanProps) {
             <div className="plan-picker-heading">
               <div>
                 <h2 id="plan-heading">{owner && next ? "Choose your next plan" : "Plans & pricing"}</h2>
-                <p>{owner ? upgradeMessage(owner.usage, next) : "Choose a plan based on how many properties and tenants you manage."}</p>
+                <p>{intro}</p>
               </div>
               <div className="plan-cycle" role="group" aria-label="Billing cycle">
                 {["Monthly", "Yearly"].map((label) => {
@@ -176,6 +193,12 @@ export function SubscriptionPlans(props: PlanProps) {
               </div>
             </div>
 
+            {checkoutUnavailable && (
+              <AlertBanner variant="warning">
+                We couldn’t verify your welcome credit. Plan changes are paused so you don’t miss a discount.{" "}
+                <button type="button" className="font-medium underline" onClick={() => window.location.reload()}>Try again</button>
+              </AlertBanner>
+            )}
             {assigned && (
               <div className="plan-offer assigned-offer">
                 <Landmark aria-hidden="true" />
@@ -201,9 +224,11 @@ export function SubscriptionPlans(props: PlanProps) {
                   const monthly = getPlanAmountPaiseForCycle(plan.id, "monthly");
                   const yearly = getPlanAmountPaiseForCycle(plan.id, "yearly");
                   const saving = monthly * 12 - yearly;
-                  const price = isYearly ? Math.round(yearly / 12) : monthly;
                   const recommended = plan === next;
                   const available = !owner || getPlanRank(plan.id) > getPlanRank(owner.currentPlan);
+                  const offer = available && showWelcome && isWelcomePlan(plan.id, cycle);
+                  const price = offer ? getAmountDuePaise(monthly, welcomeCreditPaise + unusedCreditPaise, welcomeCreditPaise)
+                    : isYearly ? Math.round(yearly / 12) : monthly;
 
                   return (
                     <article key={plan.id} className="tier-card" data-tier={plan.id} data-recommended={recommended}>
@@ -212,10 +237,12 @@ export function SubscriptionPlans(props: PlanProps) {
                         <PlanArtwork plan={plan.id} />
                         <h3>{plan.name}</h3>
                         <p className="tier-rate" key={cycle}>
-                          <strong>{formatPlanAmount(price)}</strong> /mo
+                          <strong>{formatPlanAmount(price)}</strong>
+                          {offer ? <s aria-label={`Regular monthly price ${formatPlanAmount(monthly)}`}>{formatPlanAmount(monthly)}</s> : " /mo"}
                         </p>
                         <p className="tier-term">
-                          {isFree ? "No payment required" : isYearly ? `${formatPlanAmount(yearly)} billed yearly` : "Billed monthly"}
+                          {offer ? <>First month · then {formatPlanAmount(monthly)}/mo</>
+                            : isFree ? "No payment required" : isYearly ? `${formatPlanAmount(yearly)} billed yearly` : "Billed monthly"}
                         </p>
                       </div>
                       <ul className="tier-limits">
@@ -225,10 +252,15 @@ export function SubscriptionPlans(props: PlanProps) {
                           ? <li><IdCard /><span>Tenant profiles, KYC &amp; rent receipts</span></li>
                           : <li><Headphones />{getPlanConfig(plan.id).support} support</li>}
                       </ul>
-                      {planAction(plan)}
+                      {planAction(plan, offer && price === 0)}
                       {available && saving > 0 && (
                         <div className="tier-savings">
-                          {isYearly ? (
+                          {offer ? (
+                            <span>
+                              <Gift aria-hidden="true" />{formatPlanAmount(monthly - price)}
+                              {props.mode === "landing" && !props.isLoggedIn ? " welcome offer" : " credit applied"}
+                            </span>
+                          ) : isYearly ? (
                             <span><Tag />You save {formatPlanAmount(saving)} a year</span>
                           ) : (
                             <button type="button" disabled={!!isBuyingPlan} onClick={() => setIsYearly(true)}>

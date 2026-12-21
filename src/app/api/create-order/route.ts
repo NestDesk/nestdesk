@@ -15,6 +15,8 @@ import {
   type BillingCycle,
   type OwnerPlan,
 } from "../../../lib/subscriptions";
+import { getWelcomeCredit, quoteSubscriptionCredits, welcomeAppliedToTerm } from "../../../lib/welcome-credit";
+import { settleSubscriptionOrder } from "../../../lib/subscription-settlement";
 
 const MINIMUM_AMOUNT_PAISE = 100;
 const RAZORPAY_CURRENCY = "INR" as const;
@@ -26,6 +28,7 @@ const createOrderSchema = z.object({
   billingCycle: z.enum(BILLING_CYCLES).optional(),
   preview: z.boolean().optional(),
   confirm: z.boolean().optional(),
+  expectedWelcomePaise: z.number().int().nonnegative().optional(),
 });
 
 type PlanSnapshot = {
@@ -188,6 +191,9 @@ export async function POST(request: NextRequest) {
   const requestedPlan: OwnerPlan = normalizeOwnerPlan(
     parsed.data.plan ?? ownerCtx.owner.plan,
   );
+  if (requestedPlan === "free") {
+    return NextResponse.json({ error: "Choose a paid plan to upgrade." }, { status: 400 });
+  }
   const billingCycle = parsed.data.billingCycle === "yearly" ? "yearly" : "monthly";
   const preview = parsed.data.preview === true;
   const confirm = parsed.data.confirm === true;
@@ -226,18 +232,25 @@ export async function POST(request: NextRequest) {
 
   const currentOwnerCreditPaise = ownerCtx.owner.unused_credit_paise ?? 0;
 
-  const { data: activeSubscription, error: subscriptionError } = await admin
-    .from("subscriptions")
-    .select("id, plan, status, starts_at, ends_at, custom_plan_id, razorpay_sub_id, created_at")
-    .eq("owner_id", ownerCtx.owner.id)
-    .in("status", ["active", "grace_period"])
-    .order("starts_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [{ data: activeSubscription, error: subscriptionError }, welcome] = await Promise.all([
+    admin.from("subscriptions")
+      .select("id, plan, status, starts_at, ends_at, custom_plan_id, razorpay_sub_id, created_at")
+      .eq("owner_id", ownerCtx.owner.id)
+      .in("status", ["active", "grace_period"])
+      .order("starts_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    getWelcomeCredit(admin, ownerCtx.owner.id).catch(() => undefined),
+  ]);
 
   if (subscriptionError) {
     return NextResponse.json({ error: "Could not verify subscription." }, { status: 500 });
   }
+
+  if (welcome === undefined) {
+    return NextResponse.json({ error: "Could not check welcome credit. Please try again." }, { status: 503 });
+  }
+  const previousWelcomePaise = welcomeAppliedToTerm(welcome, activeSubscription?.id);
 
   const now = new Date();
   let activeSubscriptionPlan: OwnerPlan = "free";
@@ -289,7 +302,7 @@ export async function POST(request: NextRequest) {
         ? requestedCustomPlanId === activeCustomPlanId
         : customPlan?.id === activeCustomPlanId);
 
-  if (samePlan && !preview && !confirm) {
+  if (samePlan) {
     return NextResponse.json(
       { error: "You are already on this plan." },
       { status: 400 },
@@ -311,7 +324,7 @@ export async function POST(request: NextRequest) {
           ? activeCustomPricing.yearly_price_paise
           : activeCustomPricing.monthly_price_paise
         : getPlanAmountPaiseForCycle(activeSubscriptionPlan, activeBillingCycle);
-    } else if (activeSubscriptionPlan === "starter" && activeSubscription) {
+    } else if (activeSubscriptionPlan === "starter" && activeSubscription && !previousWelcomePaise) {
       const paidOrders = admin
         .from("payment_orders")
         .select("amount_paise, notes")
@@ -319,8 +332,7 @@ export async function POST(request: NextRequest) {
         .eq("plan", "starter")
         .eq("status", "paid");
 
-      // Credit-only checkout inserts its order between setting starts_at and
-      // inserting the subscription. It has no Razorpay payment ID to join on.
+      // Legacy credit-only orders have only this timestamp range to join on.
       const { data: order, error } = await (activeSubscription.razorpay_sub_id
         ? paidOrders.eq("razorpay_payment_id", activeSubscription.razorpay_sub_id)
         : paidOrders
@@ -341,6 +353,9 @@ export async function POST(request: NextRequest) {
       );
     }
   }
+  // A free Starter month has no paid time to refund on an upgrade. Micro
+  // and Pro retain the value paid with cash and ordinary account credit.
+  currentAmountPaise = Math.max(0, currentAmountPaise - previousWelcomePaise);
   const newAmountPaise =
     requestedPlan === "institution" && customPlan
       ? billingCycle === "yearly"
@@ -368,16 +383,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const availableCreditPaise = Math.max(
-    0,
-    currentOwnerCreditPaise + prorationCreditPaise,
-  );
-  const totalCreditAppliedPaise = Math.min(availableCreditPaise, newAmountPaise);
-  const leftoverCreditPaise = Math.max(
-    0,
-    availableCreditPaise - totalCreditAppliedPaise,
-  );
-  const amountDuePaise = Math.max(0, newAmountPaise - availableCreditPaise);
+  const {
+    welcomeCreditPaise, availableCreditPaise, creditUsedPaise, leftoverCreditPaise, amountDuePaise,
+  } = quoteSubscriptionCredits({
+    plan: requestedPlan, cycle: billingCycle, pricePaise: newAmountPaise, welcome,
+    ownerCreditPaise: currentOwnerCreditPaise, prorationPaise: prorationCreditPaise, now: now.getTime(),
+  });
+
+  if (!preview && parsed.data.expectedWelcomePaise !== undefined &&
+      parsed.data.expectedWelcomePaise !== welcomeCreditPaise) {
+    return NextResponse.json(
+      { error: "Your welcome credit changed. Please review the updated price." },
+      { status: 409 },
+    );
+  }
 
   if (preview) {
     return NextResponse.json({
@@ -393,7 +412,8 @@ export async function POST(request: NextRequest) {
       currentOwnerCreditPaise,
       prorationCreditPaise,
       availableCreditPaise,
-      creditUsedPaise: totalCreditAppliedPaise,
+      welcomeCreditPaise,
+      creditUsedPaise,
       leftoverCreditPaise,
       amountDuePaise,
       currentPlanEndsAt,
@@ -418,146 +438,48 @@ export async function POST(request: NextRequest) {
     buildOrderReceipt(ownerCtx.owner.id, requestedPlan);
   const purchasedPlanSnapshot = await resolvePlanSnapshot(requestedPlan, customPlan);
 
-  if (amountDuePaise === 0 && confirm) {
-    const nowIso = now.toISOString();
-    const newEndsAtIso = new Date(
-      new Date(now).setMonth(now.getMonth() + (billingCycle === "yearly" ? 12 : 1)),
-    ).toISOString();
-
-    const { data: createdOrder, error: createOrderError } = await admin
-      .from("payment_orders")
-      .insert({
-        owner_id: ownerCtx.owner.id,
-        plan: requestedPlan,
-        custom_plan_id: customPlan?.id ?? null,
-        status: "paid",
-        amount_paise: 0,
-        currency: RAZORPAY_CURRENCY,
-        receipt,
-        razorpay_order_id: `CREDIT-${receipt}`,
-        razorpay_payment_id: null,
-        notes: {
-          owner_id: ownerCtx.owner.id,
-          owner_email: ownerCtx.user.email ?? "",
-          plan: requestedPlan,
-          purchased_plan_id: purchasedPlanSnapshot.activePlanId,
-          purchased_plan_name: purchasedPlanSnapshot.activePlanName,
-          billing_cycle: billingCycle,
-          current_plan: activeSubscriptionPlan,
-          current_plan_billing_cycle: activeBillingCycle,
-          current_plan_ends_at: currentPlanEndsAt,
-          previous_owner_credit_paise: currentOwnerCreditPaise,
-          proration_credit_paise: prorationCreditPaise,
-          credit_used_paise: totalCreditAppliedPaise,
-          total_credit_applied_paise: totalCreditAppliedPaise,
-          available_credit_paise: availableCreditPaise,
-          unused_credit_paise_after: leftoverCreditPaise,
-          amount_due_paise: amountDuePaise,
-          is_proration: prorationCreditPaise > 0,
-        },
-      })
-      .select("id")
-      .maybeSingle();
-
-    if (createOrderError || !createdOrder?.id) {
-      return NextResponse.json(
-        { error: createOrderError?.message ?? "Failed to create order record." },
-        { status: 500 },
-      );
-    }
-
-    const previousSubscriptionId = activeSubscription?.id ?? null;
-    const previousSubscriptionEndsAt = activeSubscription?.ends_at ?? null;
-    const previousSubscriptionStatus = activeSubscription?.status ?? null;
-
-    const { error: expireError } = previousSubscriptionId
-      ? await admin
-          .from("subscriptions")
-          .update({
-            status: "expired",
-            ends_at: nowIso,
-            updated_at: nowIso,
-          })
-          .eq("id", previousSubscriptionId)
-      : { error: null };
-
-    if (expireError) {
-      await admin.from("payment_orders").delete().eq("id", createdOrder.id);
-      return NextResponse.json({ error: expireError.message }, { status: 500 });
-    }
-
-    const { data: createdSubscription, error: createSubscriptionError } = await admin
-      .from("subscriptions")
-      .insert({
-        owner_id: ownerCtx.owner.id,
-        plan: requestedPlan,
-        custom_plan_id: customPlan?.id ?? null,
-        status: "active",
-        razorpay_sub_id: null,
-        starts_at: nowIso,
-        ends_at: newEndsAtIso,
-      })
-      .select("id")
-      .maybeSingle();
-
-    if (createSubscriptionError || !createdSubscription?.id) {
-      if (previousSubscriptionId) {
-        await admin
-          .from("subscriptions")
-          .update({
-            status: previousSubscriptionStatus,
-            ends_at: previousSubscriptionEndsAt,
-            updated_at: nowIso,
-          })
-          .eq("id", previousSubscriptionId);
-      }
-      await admin.from("payment_orders").delete().eq("id", createdOrder.id);
-
-      return NextResponse.json(
-        {
-          error:
-            createSubscriptionError?.message ??
-            "Failed to create subscription record.",
-        },
-        { status: 500 },
-      );
-    }
-
-    const { error: ownerUpdateError } = await admin
-      .from("owners")
-      .update({
-        plan: requestedPlan,
-        active_plan_id: purchasedPlanSnapshot.activePlanId,
-        active_plan_name: purchasedPlanSnapshot.activePlanName,
-        unused_credit_paise: leftoverCreditPaise,
-        updated_at: nowIso,
-      })
-      .eq("id", ownerCtx.owner.id);
-
-    if (ownerUpdateError) {
-      await admin.from("subscriptions").delete().eq("id", createdSubscription.id);
-      if (previousSubscriptionId) {
-        await admin
-          .from("subscriptions")
-          .update({
-            status: previousSubscriptionStatus,
-            ends_at: previousSubscriptionEndsAt,
-            updated_at: nowIso,
-          })
-          .eq("id", previousSubscriptionId);
-      }
-      await admin.from("payment_orders").delete().eq("id", createdOrder.id);
-
-      return NextResponse.json({ error: ownerUpdateError.message }, { status: 500 });
-    }
-
-    return NextResponse.json({
-      success: true,
-      requiresCheckout: false,
+  const order = {
+    owner_id: ownerCtx.owner.id,
+    plan: requestedPlan,
+    custom_plan_id: customPlan?.id ?? null,
+    status: "created",
+    amount_paise: amountDuePaise,
+    currency: RAZORPAY_CURRENCY,
+    receipt,
+    notes: {
+      owner_id: ownerCtx.owner.id,
+      owner_email: ownerCtx.user.email ?? "",
       plan: requestedPlan,
-      starts_at: now.toISOString(),
-      ends_at: newEndsAtIso,
-    });
+      custom_plan_id: customPlan?.id ?? null,
+      purchased_plan_id: purchasedPlanSnapshot.activePlanId,
+      purchased_plan_name: purchasedPlanSnapshot.activePlanName,
+      billing_cycle: billingCycle,
+      previous_subscription_id: activeSubscription?.id ?? null,
+      current_plan: activeSubscriptionPlan,
+      current_plan_billing_cycle: activeBillingCycle,
+      current_plan_ends_at: currentPlanEndsAt,
+      plan_price_paise: newAmountPaise,
+      previous_owner_credit_paise: currentOwnerCreditPaise,
+      welcome_credit_paise: welcomeCreditPaise,
+      proration_credit_paise: prorationCreditPaise,
+      available_credit_paise: availableCreditPaise,
+      credit_used_paise: creditUsedPaise,
+      total_credit_applied_paise: creditUsedPaise,
+      unused_credit_paise_after: leftoverCreditPaise,
+      amount_due_paise: amountDuePaise,
+      is_proration: prorationCreditPaise > 0,
+    },
+  };
+
+  if (amountDuePaise === 0) {
+    const { data, error } = await admin.from("payment_orders")
+      .insert({ ...order, razorpay_order_id: `CREDIT-${crypto.randomUUID()}` })
+      .select("id, owner_id, plan, razorpay_order_id, notes")
+      .single();
+    if (error || !data) {
+      return NextResponse.json({ error: "Could not record the upgrade." }, { status: 500 });
+    }
+    return settleSubscriptionOrder(admin, data);
   }
 
   if (!Number.isFinite(amountDuePaise) || amountDuePaise < MINIMUM_AMOUNT_PAISE) {
@@ -603,6 +525,7 @@ export async function POST(request: NextRequest) {
         current_plan: activeSubscriptionPlan,
         current_plan_billing_cycle: activeBillingCycle,
         current_plan_ends_at: currentPlanEndsAt,
+        welcome_credit_paise: welcomeCreditPaise,
         proration_credit_paise: prorationCreditPaise,
         amount_due_paise: amountDuePaise,
         is_proration: prorationCreditPaise > 0,
@@ -648,48 +571,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  await createAdminClient()
-    .from("payment_orders")
-    .insert({
-      owner_id: ownerCtx.owner.id,
-      plan: requestedPlan,
-      custom_plan_id: customPlan?.id ?? null,
-      status: "created",
-      amount_paise: responseJson.amount ?? amountDuePaise,
-      currency: responseJson.currency ?? currency,
-      receipt,
-      razorpay_order_id: responseJson.id,
-      notes: {
-        owner_id: ownerCtx.owner.id,
-        owner_email: ownerCtx.user.email ?? "",
-        plan: requestedPlan,
-        custom_plan_id: customPlan?.id ?? null,
-        purchased_plan_id: purchasedPlanSnapshot.activePlanId,
-        purchased_plan_name: purchasedPlanSnapshot.activePlanName,
-        billing_cycle: billingCycle,
-        current_plan: activeSubscriptionPlan,
-        current_plan_billing_cycle: activeBillingCycle,
-        current_plan_ends_at: currentPlanEndsAt,
-        previous_owner_credit_paise: currentOwnerCreditPaise,
-        proration_credit_paise: prorationCreditPaise,
-        available_credit_paise: availableCreditPaise,
-        credit_used_paise: totalCreditAppliedPaise,
-        total_credit_applied_paise: totalCreditAppliedPaise,
-        unused_credit_paise_after: leftoverCreditPaise,
-        amount_due_paise: amountDuePaise,
-        is_proration: prorationCreditPaise > 0,
-      },
-    })
-    .then(({ error }) => {
-      if (error) {
-        console.error("Failed to record payment order:", error.message);
-      }
-    });
+  if (responseJson.amount !== amountDuePaise || responseJson.currency !== currency) {
+    return NextResponse.json({ error: "Checkout price mismatch." }, { status: 502 });
+  }
+  const { error: orderError } = await admin.from("payment_orders")
+    .insert({ ...order, razorpay_order_id: responseJson.id });
+  if (orderError) {
+    return NextResponse.json({ error: "Could not record the payment order. Please try again." }, { status: 500 });
+  }
 
   return NextResponse.json({
     order_id: responseJson.id,
-    amount: responseJson.amount ?? amountDuePaise,
-    currency: responseJson.currency ?? currency,
+    amount: amountDuePaise,
+    currency,
     plan: requestedPlan,
     key_id: keyId,
   });

@@ -47,6 +47,14 @@ export default async function PricingPage() {
                 </dd>
               </div>
               <div className="py-5">
+                <dt>Can I use welcome credit on a yearly plan?</dt>
+                <dd>
+                  No. The <Link href="/help?role=owner&guide=welcome-credit">new owner welcome credit</Link>{" "}
+                  applies once to the first month of Starter, Micro or Pro with monthly billing.
+                  Yearly and custom plans don’t qualify.
+                </dd>
+              </div>
+              <div className="py-5">
                 <dt>When should I move from free to paid?</dt>
                 <dd>
                   Free covers <Link href="/features/tenant-management">tenant profiles</Link>,

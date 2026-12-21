@@ -1,11 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
-import {
-  computeSubscriptionEndDate,
-  getOrderBillingCycle,
-  normalizeOwnerPlan,
-} from "../../../../lib/subscriptions";
+import { settleSubscriptionOrder } from "../../../../lib/subscription-settlement";
 
 type RazorpayWebhookPayload = {
   event?: string;
@@ -88,7 +84,8 @@ export async function POST(request: NextRequest) {
   const currency = paymentEntity.currency;
   const status = paymentEntity.status;
 
-  if (!razorpayPaymentId || !razorpayOrderId || typeof amount !== "number") {
+  if (typeof razorpayPaymentId !== "string" || !razorpayPaymentId ||
+      typeof razorpayOrderId !== "string" || !razorpayOrderId || typeof amount !== "number") {
     return NextResponse.json(
       { error: "Missing payment fields in webhook payload." },
       { status: 400 },
@@ -106,7 +103,7 @@ export async function POST(request: NextRequest) {
   const { data: paymentOrder, error: orderFetchError } = await admin
     .from("payment_orders")
     .select(
-      "id, owner_id, plan, status, amount_paise, currency, custom_plan_id, notes",
+      "id, owner_id, plan, status, amount_paise, currency, razorpay_order_id, notes",
     )
     .eq("razorpay_order_id", razorpayOrderId)
     .maybeSingle();
@@ -141,107 +138,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Payment is not captured." }, { status: 400 });
   }
 
-  const { error: paymentOrderUpdateError } = await admin
-    .from("payment_orders")
-    .update({
-      status: "paid",
-      razorpay_payment_id: razorpayPaymentId,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", paymentOrder.id)
-    .eq("status", "created");
-
-  if (paymentOrderUpdateError) {
-    return NextResponse.json(
-      { error: "Failed to update payment order." },
-      { status: 500 },
-    );
-  }
-
-  const plan = normalizeOwnerPlan(paymentOrder.plan);
-  const startedAt = new Date();
-  const startsAtIso = startedAt.toISOString();
-  const endsAtIso = computeSubscriptionEndDate(
-    plan, startedAt, getOrderBillingCycle(paymentOrder.notes),
-  ).toISOString();
-
-  const { error: expireError } = await admin
-    .from("subscriptions")
-    .update({
-      status: "expired",
-      ends_at: startsAtIso,
-      updated_at: startsAtIso,
-    })
-    .eq("owner_id", paymentOrder.owner_id)
-    .eq("status", "active");
-
-  if (expireError) {
-    return NextResponse.json({ error: expireError.message }, { status: 500 });
-  }
-
-  const { data: createdSubscription, error: createSubscriptionError } = await admin
-    .from("subscriptions")
-    .insert({
-      owner_id: paymentOrder.owner_id,
-      plan,
-      custom_plan_id: paymentOrder.custom_plan_id ?? null,
-      status: "active",
-      razorpay_sub_id: razorpayPaymentId,
-      starts_at: startsAtIso,
-      ends_at: endsAtIso,
-    })
-    .select("id")
-    .maybeSingle();
-
-  if (createSubscriptionError || !createdSubscription?.id) {
-    return NextResponse.json(
-      {
-        error:
-          createSubscriptionError?.message ??
-          "Failed to create subscription record.",
-      },
-      { status: 500 },
-    );
-  }
-
-  const ownerUpdates: Record<string, unknown> = {
-    plan,
-    updated_at: startsAtIso,
-  };
-
-  if (paymentOrder.custom_plan_id) {
-    const { data: customPlan } = await admin
-      .from("custom_institution_plans")
-      .select("id, name")
-      .eq("id", paymentOrder.custom_plan_id)
-      .maybeSingle<{ id: string; name: string | null }>();
-
-    ownerUpdates.active_plan_id = customPlan?.id ?? paymentOrder.custom_plan_id;
-    ownerUpdates.active_plan_name = customPlan?.name?.trim() || "Institution";
-  }
-
-  const { error: ownerUpdateError } = await admin
-    .from("owners")
-    .update(ownerUpdates)
-    .eq("id", paymentOrder.owner_id);
-
-  if (ownerUpdateError) {
-    return NextResponse.json({ error: ownerUpdateError.message }, { status: 500 });
-  }
-
-  await admin.from("audit_logs").insert({
-    owner_id: paymentOrder.owner_id,
-    action: "subscription_payment_webhook",
-    table_name: "subscriptions",
-    new_value: {
-      plan,
-      status: "active",
-      razorpay_payment_id: razorpayPaymentId,
-      razorpay_order_id: razorpayOrderId,
-      starts_at: startsAtIso,
-      ends_at: endsAtIso,
-    },
+  return settleSubscriptionOrder(admin, paymentOrder, {
+    id: razorpayPaymentId,
+    createdAt: typeof paymentEntity.created_at === "number" ? paymentEntity.created_at : undefined,
   });
-
-  return NextResponse.json({ success: true });
 }

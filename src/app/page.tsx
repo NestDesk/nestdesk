@@ -10,11 +10,14 @@ import { BusinessValueSection } from "../components/layout/BusinessValueSection"
 import { createOwnerPreview } from "../lib/owner-preview";
 import { Card, CardContent } from "../components/ui/card";
 import { getAuthenticatedUser } from "../lib/supabase/server";
+import { formatPlanAmount } from "../lib/subscriptions";
+import { WELCOME_CREDIT_DAYS, WELCOME_CREDIT_PAISE } from "../lib/welcome-credit";
 import { validateSupabaseEnv } from "../lib/supabase/env-check";
 import { PricingSection } from "../components/layout/PricingSection";
 import { PromoVideoSection } from "../components/layout/PromoVideoSection";
 import {
   Building2,
+  Gift,
   Zap,
   Users,
   Star,
@@ -187,10 +190,27 @@ export default async function LandingPage() {
                 Track rent, find vacant beds and send WhatsApp reminders.
                 Manage tenants and maintenance across your properties from one dashboard.
               </p>
+              {!user && (
+                <div className="mt-5 text-sm leading-relaxed">
+                  <p className="inline-flex items-center gap-2 font-semibold text-primary">
+                    <Gift aria-hidden="true" className="size-4 shrink-0" />
+                    New owners get {formatPlanAmount(WELCOME_CREDIT_PAISE)} in welcome credit
+                  </p>
+                  <p className="mt-0.5 text-balance text-muted-foreground">
+                    Get your first month of Starter free or save on Micro or Pro.{" "}
+                    <Link href="#pricing" className="font-medium text-foreground underline underline-offset-4">
+                      See plans
+                    </Link>
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Monthly plans only. Redeem within {WELCOME_CREDIT_DAYS} days of verified signup.
+                  </p>
+                </div>
+              )}
               <div className="home-actions">
                 <Button asChild size="lg">
-                  <Link href="/register">
-                    Join as owner Free
+                  <Link href={user ? "/dashboard" : "/register"}>
+                    {user ? "My dashboard" : "Join as owner FREE"}
                     <ArrowRight />
                   </Link>
                 </Button>
@@ -202,15 +222,17 @@ export default async function LandingPage() {
                 </Button>
               </div>
               <div className="home-fine">
-                <p>
-                  Already using NestDesk?{" "}
-                  <Link
-                    href="/login"
-                    className="font-medium text-foreground underline-offset-4 hover:underline"
-                  >
-                    Log in
-                  </Link>
-                </p>
+                {!user && (
+                  <p>
+                    Already using NestDesk?{" "}
+                    <Link
+                      href="/login"
+                      className="font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                      Log in
+                    </Link>
+                  </p>
+                )}
                 <p className="home-benefits">
                   {["Free plan available", "No contracts", "No setup fees"].map((label) => (
                     <span key={label}>

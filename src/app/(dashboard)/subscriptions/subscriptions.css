@@ -72,6 +72,53 @@
 .plan-expiry { grid-column: 1/-1; padding: .85rem 1rem; border-radius: .9rem; color: hsl(var(--warning)); background: hsl(var(--warning) / .075); font-size: .85rem; }
 .plan-expiry svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 
+.owner-impact { position: relative; font-variant-numeric: tabular-nums; }
+.impact-heading, .impact-activity dt, .impact-guide summary { display: flex; align-items: center; gap: .5rem; }
+.impact-heading { justify-content: space-between; flex-wrap: wrap; gap: .85rem; }
+.impact-heading p, .impact-money dd + dd, .impact-date, .impact-guide { font-size: .77rem; color: var(--plan-muted); }
+.impact-heading .plan-cycle button { font-size: .8rem; min-height: 1.95rem; padding-inline: .9rem; }
+.impact-money, .impact-activity {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--plan-gap);
+  margin-block: 1.15rem;
+}
+.impact-money > div { padding-inline-start: var(--plan-gap); border-inline-start: var(--plan-line); }
+.impact-money > div:first-child { padding: 0; border: none; }
+.impact-money dt, .impact-activity dt { font-size: .81rem; color: var(--plan-muted); }
+.impact-money dd:first-of-type {
+  margin-block: .15rem;
+  font-size: clamp(1.22rem, 2.15cqw, 1.65rem);
+  font-weight: 610;
+  line-height: 1.3;
+  letter-spacing: -.043em;
+  overflow-wrap: anywhere;
+}
+.impact-money > div:last-child dd:first-of-type { color: hsl(var(--primary)); }
+.impact-activity {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: hsl(var(--muted) / .5);
+  border-radius: .85rem;
+  gap: .75rem clamp(1.3rem,4cqw,4rem);
+  padding: 1rem;
+  margin-bottom: .85rem;
+}
+.impact-activity > div { display: flex; justify-content: space-between; align-items: center; gap: .45rem; }
+.impact-activity dt { color: hsl(var(--foreground) / .84); }
+.impact-activity svg { color: hsl(var(--primary)); width: 1rem; height: 1rem; flex-shrink: 0; }
+.impact-activity dd { font-size: .95rem; letter-spacing: -.02em; font-weight: 600; }
+.impact-date { padding-right: 9rem; }
+.impact-guide { line-height: 1.6; }
+.impact-guide summary {
+  position: absolute; right: 0; bottom: 0;
+  list-style: none; cursor: pointer; color: hsl(var(--primary)); font-weight: 520;
+}
+.impact-guide summary::-webkit-details-marker { display: none; }
+.impact-guide summary svg { width: .85rem; height: .85rem; }
+.impact-guide[open] summary svg { rotate: 180deg; }
+.impact-guide[open] summary { position: static; margin-top: .5rem; }
+.impact-guide p { margin-top: .45rem; max-width: 95ch; }
+
 .billing-panel { padding-inline: var(--plan-pad); scroll-margin-top: 1rem; }
 .billing-panel:focus { outline: none; }
 .billing-header { padding-block: 1rem; }
@@ -99,9 +146,12 @@
 
 @container workspace (max-width: 58rem) {
   .membership-meta { gap: .4rem .9rem; }
+  .impact-activity { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @container workspace (max-width: 44rem) {
   .subscription-overview { grid-template-columns: minmax(0,1fr); }
+  .impact-money { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .impact-money > div:nth-child(odd) { border: 0; padding: 0; }
   .billing-record { grid-template-columns: auto minmax(0,1fr) auto; gap: .65rem; }
   .billing-record > button { grid-column: 2/-1; justify-self: start; }
 }
@@ -118,4 +168,19 @@
   .usage-quantity span { font-size: 1.35rem; }
   .usage-stats { gap: 1rem; }
   .billing-panel .plan-cycle button { padding-inline: .4rem; }
+  .impact-heading .plan-cycle { flex: 1 0 100%; }
+  .impact-heading .plan-cycle button { padding-inline: .3rem; font-size: .76rem; }
+  .impact-money { margin-block: 1rem; }
+  .impact-activity { gap: .75rem; padding: .85rem; }
+  .impact-activity > div { display: block; }
+  .impact-activity dt { font-size: .73rem; gap: .35rem; align-items: start; }
+  .impact-activity svg { width: .85rem; height: .85rem; margin-top: .1rem; }
+  .impact-activity dd { margin-left: 1.2rem; }
+  .impact-date { padding-right: 0; }
+  .impact-guide summary { position: static; min-height: 2.25rem; }
+}
+@container workspace (max-width: 24rem) {
+  .impact-money { column-gap: .65rem; }
+  .impact-money > div:nth-child(even) { padding-inline-start: .6rem; }
+  .impact-money dd:first-of-type { font-size: clamp(.88rem, 4.8cqw, 1.22rem); }
 }

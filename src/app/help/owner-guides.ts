@@ -1,4 +1,6 @@
 import { type HelpTopic, resetPassword } from "./guides";
+import { formatPlanAmount } from "../../lib/subscriptions";
+import { WELCOME_CREDIT_DAYS, WELCOME_CREDIT_PAISE } from "../../lib/welcome-credit";
 
 export const ownerTopics: HelpTopic[] = [
   {
@@ -370,11 +372,25 @@ export const ownerTopics: HelpTopic[] = [
         action: { label: "Open settings", href: "/settings" },
       },
       {
+        id: "welcome-credit",
+        title: "Use your new owner welcome credit",
+        steps: [
+          `Finish owner setup and verify your mobile number. New owners receive **${formatPlanAmount(WELCOME_CREDIT_PAISE)}** once per verified number. You have **${WELCOME_CREDIT_DAYS} days** from verified signup to use it.`,
+          "Open **Subscriptions & Usage** to see your available credit and its expiry. Select **Monthly** and choose **Starter**, **Micro** or **Pro**. The offer doesn’t apply to yearly or custom plans.",
+          "Review the amount due. NestDesk applies welcome credit first, then any other available subscription credit. Confirm to activate the plan if nothing is due, or pay the remaining amount.",
+          "Check **Billing history** for the credit used. The welcome discount only applies to the first month. Renewals use the regular plan price.",
+        ],
+        tip: "The welcome credit can’t be transferred or withdrawn. Its expiry doesn’t affect other unused subscription credit.",
+        keywords: "299 discount signup bonus offer pricing balance expire free month redemption",
+        action: { label: "View subscriptions & usage", href: "/subscriptions" },
+      },
+      {
         id: "check-plan-limits",
         title: "Check your subscription and usage limits",
         steps: [
           "Open **Subscriptions & Usage** and check **Current plan** and its expiry date.",
           "Under **Plan usage**, compare **Properties** and **Active tenants** with the limits shown.",
+          "In **Your NestDesk Impact**, switch between **All time**, **This month** or **Current cycle** on an active paid plan. Check rent, expenses, savings and activity across your properties. Open **How totals work** to see what’s counted.",
           "If a page asks you to upgrade, check whether your plan is **Free**. Occupancy, Rent Reminders, Expenses, Reports, Food/Mess, Notices and Maintenance require a paid plan.",
           "If you need more capacity, compare the available plans under **Monthly** and **Yearly**. Select **Billing history** to review earlier purchases.",
         ],

@@ -5,7 +5,7 @@ import { track } from "@vercel/analytics";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, Loader2, Mail, UserRound } from "lucide-react";
+import { ArrowRight, Gift, Loader2, Mail, UserRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AccountLoading } from "../../../components/auth/AccountFrame";
@@ -15,7 +15,8 @@ import { AlertBanner } from "../../../components/ui/alert-banner";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { normalizeOwnerPlan, formatPlanLabel } from "../../../lib/subscriptions";
+import { formatPlanAmount, formatPlanLabel, normalizeOwnerPlan } from "../../../lib/subscriptions";
+import { WELCOME_CREDIT_DAYS, WELCOME_CREDIT_PAISE } from "../../../lib/welcome-credit";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name.").max(100)
@@ -42,6 +43,7 @@ function OwnerRegistration() {
   const router = useRouter();
   const params = useSearchParams();
   const plan = normalizeOwnerPlan(params.get("plan") ?? "free");
+  const yearly = params.get("billingCycle") === "yearly" && plan !== "free";
   const [error, setError] = useState("");
   const [confirmationEmail, setConfirmationEmail] = useState("");
   const [redirecting, setRedirecting] = useState(false);
@@ -115,7 +117,18 @@ function OwnerRegistration() {
     <>
       <div className="account-heading">
         <h1>Create owner account</h1>
-        <p>Selected plan: <strong className="font-semibold text-primary">{formatPlanLabel(plan)}</strong></p>
+        {params.has("plan") && (
+          <p>Selected plan: <strong className="font-semibold text-primary">{formatPlanLabel(plan)}{yearly && " · Yearly"}</strong></p>
+        )}
+        {!yearly && plan !== "institution" && (
+          <p className="flex items-start gap-2">
+            <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>
+              New owners get <strong className="font-semibold text-foreground">{formatPlanAmount(WELCOME_CREDIT_PAISE)} in welcome credit</strong> after
+              phone verification. Use it within {WELCOME_CREDIT_DAYS} days for your first month of Starter, Micro or Pro.
+            </span>
+          </p>
+        )}
       </div>
       <form className="account-form" noValidate onSubmit={handleSubmit(onSubmit)}>
         <div className="account-field">
