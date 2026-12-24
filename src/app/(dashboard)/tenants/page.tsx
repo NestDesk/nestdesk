@@ -7,6 +7,7 @@ import { formatDateInIndia } from "../../../lib/date";
 import {
   Camera,
   CheckCircle2,
+  Download,
   FileImage,
   IndianRupee,
   Loader2,
@@ -53,6 +54,7 @@ import type {
   TenantSortOption,
   TenantPaymentCoverage,
   TenantStatus,
+  TenantProfileDetail,
 } from "../../../components/tenants/tenant-types";
 
 type TenantsResponse = {
@@ -82,40 +84,6 @@ type TenantDraft = {
   joinDate: string;
   rentStartDate: string;
   moveOutDate: string;
-};
-
-type TenantProfileDetail = {
-  id: string;
-  hostel_id: string;
-  hostel_name: string;
-  hostel_location: string | null;
-  room_id: string | null;
-  room_number: string | null;
-  full_name: string;
-  email: string | null;
-  phone: string | null;
-  phone_verified: boolean;
-  status: TenantStatus;
-  occupation_type: string | null;
-  institution_name: string | null;
-  govt_id_type: string | null;
-  govt_id_last4: string | null;
-  aadhar_last4: string | null;
-  profile_photo_url: string | null;
-  govt_id_front_url: string | null;
-  govt_id_back_url: string | null;
-  alternate_id_url: string | null;
-  profile_completion_percentage: number;
-  profile_completion_missing: string[];
-  agreed_rent_amount: number | null;
-  security_deposit: number | null;
-  security_deposit_returned: number | null;
-  join_date: string | null;
-  rent_start_date: string | null;
-  move_out_date: string | null;
-  first_activated_at: string | null;
-  created_at: string;
-  updated_at: string;
 };
 
 type ApprovalDraft = {
@@ -262,6 +230,7 @@ export default function OwnerTenantsPage() {
     null,
   );
   const [reviewEditing, setReviewEditing] = useState(false);
+  const [applicationDownloading, setApplicationDownloading] = useState(false);
   const [reviewEditSaving, setReviewEditSaving] = useState(false);
   const [reviewUploading, setReviewUploading] = useState<UploadDocType | null>(
     null,
@@ -812,6 +781,28 @@ export default function OwnerTenantsPage() {
       setApproveSaving(false);
       setReviewEditing(false);
       setReviewUploading(null);
+    }
+  }
+
+  async function downloadApplication() {
+    if (!reviewTenant) return;
+    setApplicationDownloading(true);
+    try {
+      const [profileResponse, termsResponse, { downloadTenantApplication }] = await Promise.all([
+        fetch(`/api/tenants/${reviewTenant.id}`, { cache: "no-store" }),
+        fetch("/api/settings/property-terms", { cache: "no-store" }),
+        import("../../../lib/tenant-application-pdf"),
+      ]);
+      if (!profileResponse.ok) throw new Error("Could not refresh the tenant profile.");
+      if (!termsResponse.ok) throw new Error("Could not load property terms.");
+      const { tenant } = await profileResponse.json() as { tenant: TenantProfileDetail };
+      const entries: { hostel_id: string; content: string }[] = await termsResponse.json();
+      const terms = entries.find((entry) => entry.hostel_id === tenant.hostel_id)?.content ?? null;
+      await downloadTenantApplication(tenant, terms);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not download application.");
+    } finally {
+      setApplicationDownloading(false);
     }
   }
 
@@ -1538,39 +1529,57 @@ export default function OwnerTenantsPage() {
       <Dialog open={reviewOpen} onOpenChange={closeReview}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader className="pr-8">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <DialogTitle>Tenant Profile Review</DialogTitle>
               {reviewTenant ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={reviewEditing ? "outline" : "default"}
-                  className="h-8 shrink-0 rounded-lg px-3 text-xs"
-                  onClick={() => {
-                    if (reviewEditing) {
-                      setReviewEditing(false);
-                      setReviewEditDraft({
-                        fullName: reviewTenant.full_name,
-                        phone: normalizePhone(reviewTenant.phone ?? ""),
-                        occupationType: reviewTenant.occupation_type ?? "",
-                        institutionName: reviewTenant.institution_name ?? "",
-                        aadharNumber: "",
-                      });
-                    } else {
-                      setReviewEditing(true);
-                    }
-                  }}
-                  disabled={reviewEditSaving || Boolean(reviewUploading)}
-                >
-                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                  {reviewEditing ? "Cancel Edit" : "Edit"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-lg px-3 text-xs"
+                    disabled={reviewEditing || reviewEditSaving || Boolean(reviewUploading) || applicationDownloading}
+                    aria-busy={applicationDownloading}
+                    onClick={downloadApplication}
+                  >
+                    {applicationDownloading ? (
+                      <Loader2 aria-hidden="true" className="animate-spin" />
+                    ) : (
+                      <Download aria-hidden="true" />
+                    )}
+                    <span aria-live="polite">{applicationDownloading ? "Preparing PDF..." : "Download PDF"}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={reviewEditing ? "outline" : "default"}
+                    className="h-8 shrink-0 rounded-lg px-3 text-xs"
+                    onClick={() => {
+                      if (reviewEditing) {
+                        setReviewEditing(false);
+                        setReviewEditDraft({
+                          fullName: reviewTenant.full_name,
+                          phone: normalizePhone(reviewTenant.phone ?? ""),
+                          occupationType: reviewTenant.occupation_type ?? "",
+                          institutionName: reviewTenant.institution_name ?? "",
+                          aadharNumber: "",
+                        });
+                      } else {
+                        setReviewEditing(true);
+                      }
+                    }}
+                    disabled={reviewEditSaving || Boolean(reviewUploading)}
+                  >
+                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                    {reviewEditing ? "Cancel Edit" : "Edit"}
+                  </Button>
+                </div>
               ) : null}
             </div>
             <DialogDescription>
               {reviewEditing
-                ? "Update tenant details or replace profile documents."
-                : "Review complete profile and uploaded documents before approving this tenant as active."}
+                ? "Save or cancel your edits before downloading the application."
+                : "Review the tenant’s details and documents. The application PDF includes uploaded ID images and any saved property terms."}
             </DialogDescription>
           </DialogHeader>
 

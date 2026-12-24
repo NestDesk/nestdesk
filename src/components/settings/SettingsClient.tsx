@@ -450,7 +450,10 @@ function TermsSection({ properties }: { properties: Hostel[] }) {
       return;
     }
     fetch("/api/settings/property-terms")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Could not load property terms.");
+        return r.json();
+      })
       .then((data: TermsEntry[]) => {
         const map: Record<string, string> = {};
         for (const entry of data) {
@@ -459,7 +462,10 @@ function TermsSection({ properties }: { properties: Hostel[] }) {
         setTermsMap(map);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        toast.error("Could not load property terms.");
+        setLoading(false);
+      });
   }, [properties]);
 
   async function saveTerms(hostelId: string) {
@@ -935,7 +941,7 @@ export function SettingsClient({ properties }: SettingsClientProps) {
                   Terms & Conditions
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Set tenancy terms per property — visible to tenants
+                  Set tenancy terms per property — visible to tenants and included in application downloads when saved
                 </p>
               </div>
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />

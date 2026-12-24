@@ -135,6 +135,18 @@ export const ownerTopics: HelpTopic[] = [
         action: { label: "Open tenants", href: "/tenants" },
       },
       {
+        id: "download-tenant-application",
+        title: "Download a tenant application form",
+        steps: [
+          "Open **Tenants** and select the tenant’s name to review their profile.",
+          "Check the details and ID images. If you edit the profile, save your changes first.",
+          "Select **Download PDF**. The printable form includes spaces for both signatures, followed by any saved property terms and uploaded ID copies.",
+        ],
+        tip: "Keep the PDF private. To update the terms, go to **Settings** → **Terms & Conditions**, save them for the right property and download the form again.",
+        keywords: "registration application form PDF print photo KYC signature",
+        action: { label: "Open tenants", href: "/tenants" },
+      },
+      {
         id: "update-tenancy",
         title: "Move a tenant to another room or update rent",
         steps: [
