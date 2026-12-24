@@ -159,7 +159,7 @@ export async function GET(
   const { data: tenant, error: tenantError } = await admin
     .from("tenants")
     .select(
-      "id, owner_id, hostel_id, room_id, security_deposit, security_deposit_returned, full_name, email, phone, phone_verified, status, occupation_type, institution_name, govt_id_type, govt_id_last4, aadhar_last4, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path, agreed_rent_amount, join_date, move_out_date, first_activated_at, created_at, updated_at, hostels!tenants_hostel_id_fkey(name, city, state), rooms(room_number)",
+      "id, owner_id, hostel_id, room_id, security_deposit, security_deposit_returned, full_name, email, phone, phone_verified, status, gender, occupation_type, institution_name, govt_id_type, govt_id_last4, aadhar_last4, profile_photo_path, govt_id_front_path, govt_id_back_path, alternate_id_path, agreed_rent_amount, join_date, rent_start_date, move_out_date, first_activated_at, created_at, updated_at, hostels!tenants_hostel_id_fkey(name, address, city, state, pincode), rooms(room_number)",
     )
     .eq("id", parsedParams.data.id)
     .eq("owner_id", ctx.ownerId)
@@ -177,8 +177,10 @@ export async function GET(
   // @ts-expect-error supabase nested select type
   const hostel = tenant.hostels as {
     name: string;
+    address: string | null;
     city: string;
     state: string;
+    pincode: string | null;
   } | null;
   // @ts-expect-error supabase nested select type
   const room = tenant.rooms as { room_number: string | null } | null;
@@ -213,6 +215,8 @@ export async function GET(
       hostel_name: hostel?.name ?? "Property",
       hostel_location:
         [hostel?.city, hostel?.state].filter(Boolean).join(", ") || null,
+      hostel_address:
+        [hostel?.address, hostel?.city, hostel?.state, hostel?.pincode].filter(Boolean).join(", ") || null,
       room_id: tenant.room_id,
       room_number: room?.room_number ?? null,
       full_name: tenant.full_name,
@@ -220,6 +224,7 @@ export async function GET(
       phone: tenant.phone,
       phone_verified: tenant.phone_verified ?? false,
       status: tenant.status,
+      gender: tenant.gender,
       occupation_type: tenant.occupation_type,
       institution_name: tenant.institution_name,
       govt_id_type: tenant.govt_id_type,
@@ -229,12 +234,19 @@ export async function GET(
       govt_id_front_url: govtFrontUrl,
       govt_id_back_url: govtBackUrl,
       alternate_id_url: alternateIdUrl,
+      document_presence: {
+        profile_photo: Boolean(tenant.profile_photo_path),
+        govt_id_front: Boolean(tenant.govt_id_front_path),
+        govt_id_back: Boolean(tenant.govt_id_back_path),
+        alternate_id: Boolean(tenant.alternate_id_path),
+      },
       profile_completion_percentage: completion.percentage,
       profile_completion_missing: completion.missingFields,
       agreed_rent_amount: tenant.agreed_rent_amount,
       security_deposit: tenant.security_deposit,
       security_deposit_returned: tenant.security_deposit_returned,
       join_date: tenant.join_date,
+      rent_start_date: tenant.rent_start_date,
       move_out_date: tenant.move_out_date,
       first_activated_at: tenant.first_activated_at,
       created_at: tenant.created_at,

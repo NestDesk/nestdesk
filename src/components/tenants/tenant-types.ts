@@ -1,3 +1,5 @@
+import type { UploadDocType } from "../../lib/image-upload";
+
 export type TenantStatus = "pending" | "active" | "moved_out" | "rejected";
 
 export type TenantSummary = {
@@ -91,6 +93,23 @@ export type TenantRow = {
   coverageUnavailable?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type TenantProfileDetail = Omit<TenantRow, "covered_till" | "coverageUnavailable" | "has_profile_photo"> & {
+  hostel_address: string | null;
+  gender: string | null;
+  phone_verified: boolean;
+  occupation_type: string | null;
+  institution_name: string | null;
+  govt_id_type: string | null;
+  govt_id_last4: string | null;
+  aadhar_last4: string | null;
+  profile_photo_url: string | null;
+  govt_id_front_url: string | null;
+  govt_id_back_url: string | null;
+  alternate_id_url: string | null;
+  document_presence: Record<UploadDocType, boolean>;
+  profile_completion_missing: string[];
 };
 
 export type RoomSummary = {
