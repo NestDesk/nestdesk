@@ -1,129 +1,124 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAdmin } from "../../../../../../lib/admin/access";
+import { propertyCapacity } from "../../../../../../lib/admin/customers";
 import { createAdminClient } from "../../../../../../lib/supabase/admin";
+import { readAllPages } from "../../../../../../lib/supabase/read-all-pages";
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ ownerId: string }> }
-) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ ownerId: string }> }) {
+  const { denied } = await requireAdmin("customers");
+  if (denied) return denied;
+  const { ownerId } = await params;
+  if (!z.string().uuid().safeParse(ownerId).success) {
+    return NextResponse.json({ error: "Invalid owner." }, { status: 400 });
+  }
+  const admin = createAdminClient();
   try {
-    const { ownerId } = await params;
-    const admin = createAdminClient();
-
-    const { data: hostels, error: hostelsError } = await admin
-      .from("hostels")
-      .select("id, name, city, state, is_active")
-      .eq("owner_id", ownerId)
-      .order("created_at", { ascending: true });
-
-    if (hostelsError) throw hostelsError;
-
-    const hostelRows = (hostels ?? []);
-    const hostelIds = hostelRows.map((h) => h.id);
-
-    if (hostelIds.length === 0) {
-      return NextResponse.json({ properties: [] });
-    }
-
-    const [
-      { data: floors, error: floorsError },
-      { data: rooms, error: roomsError },
-      { data: tenants, error: tenantsError },
-    ] = await Promise.all([
+    const hostels = await readAllPages((from, to) =>
       admin
-        .from("floors")
-        .select("id, hostel_id, name")
-        .in("hostel_id", hostelIds)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: true }),
-      admin
-        .from("rooms")
-        .select("id, hostel_id, floor_id, room_number, capacity, rent_amount, status")
-        .in("hostel_id", hostelIds)
-        .is("deleted_at", null)
-        .order("room_number", { ascending: true }),
-      admin
-        .from("tenants")
-        .select(
-          "id, hostel_id, room_id, full_name, phone, status, join_date, agreed_rent_amount"
-        )
+        .from("hostels")
+        .select("id, owner_id, name, city, state, is_active")
         .eq("owner_id", ownerId)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false }),
-    ]);
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    );
 
-    if (floorsError) throw floorsError;
-    if (roomsError) throw roomsError;
-    if (tenantsError) throw tenantsError;
+    const properties = [];
+    // Bound the ID list in each PostgREST request, including large portfolios.
+    for (let start = 0; start < hostels.length; start += 50) {
+      const subset = hostels.slice(start, start + 50);
+      const ids = subset.map((p) => p.id);
+      const [floors, rooms, stays] = await Promise.all([
+        readAllPages((from, to) =>
+          admin
+            .from("floors")
+            .select("id, hostel_id, name")
+            .in("hostel_id", ids)
+            .is("deleted_at", null)
+            .order("created_at")
+            .order("id")
+            .range(from, to),
+        ),
+        readAllPages((from, to) =>
+          admin
+            .from("rooms")
+            .select("id, hostel_id, floor_id, room_number, capacity, status")
+            .in("hostel_id", ids)
+            .is("deleted_at", null)
+            .order("room_number")
+            .order("id")
+            .range(from, to),
+        ),
+        readAllPages((from, to) =>
+          admin
+            .from("tenants")
+            .select("id, hostel_id, room_id, full_name, status")
+            .in("hostel_id", ids)
+            .eq("owner_id", ownerId)
+            .eq("status", "active")
+            .is("deleted_at", null)
+            .order("id")
+            .range(from, to),
+        ),
+      ]);
 
-    const floorRows = (floors ?? []);
-    const roomRows = (rooms ?? []);
-    const tenantRows = (tenants ?? []);
-
-    const floorsByHostel = new Map<string, typeof floorRows>();
-    for (const floor of floorRows) {
-      const current = floorsByHostel.get(floor.hostel_id) ?? [];
-      current.push(floor);
-      floorsByHostel.set(floor.hostel_id, current);
-    }
-
-    const roomsByFloor = new Map<string, typeof roomRows>();
-    for (const room of roomRows) {
-      const current = roomsByFloor.get(room.floor_id) ?? [];
-      current.push(room);
-      roomsByFloor.set(room.floor_id, current);
-    }
-
-    const tenantsByRoom = new Map<string, typeof tenantRows>();
-    for (const tenant of tenantRows) {
-      if (!tenant.room_id) continue;
-      const current = tenantsByRoom.get(tenant.room_id) ?? [];
-      current.push(tenant);
-      tenantsByRoom.set(tenant.room_id, current);
-    }
-
-    const properties = hostelRows.map((hostel) => {
-      const hostelFloors = floorsByHostel.get(hostel.id) ?? [];
-      const mappedFloors = hostelFloors.map((floor) => {
-        const floorRooms = roomsByFloor.get(floor.id) ?? [];
-        const mappedRooms = floorRooms.map((room) => {
-          const roomTenants = tenantsByRoom.get(room.id) ?? [];
-          return {
-            id: room.id,
-            roomNumber: room.room_number,
-            capacity: room.capacity,
-            rentAmount: room.rent_amount,
-            status: room.status,
-            occupiedCount: roomTenants.length,
-            availableCount: Math.max(0, room.capacity - roomTenants.length),
-            assignedTenants: roomTenants.map((t) => ({
-              id: t.id,
-              full_name: t.full_name,
-              phone: t.phone,
-              status: t.status,
-              join_date: t.join_date,
-              agreed_rent_amount: t.agreed_rent_amount,
-            })),
-          };
+      for (const property of subset) {
+        const propertyRooms = rooms.filter((r) => r.hostel_id === property.id);
+        const propertyStays = stays.filter((s) => s.hostel_id === property.id);
+        const capacity = propertyCapacity(property, propertyRooms, propertyStays);
+        const byRoom = new Map<string, typeof propertyStays>();
+        for (const stay of propertyStays) {
+          const assigned = byRoom.get(stay.room_id) ?? [];
+          assigned.push(stay);
+          byRoom.set(stay.room_id, assigned);
+        }
+        const mappedFloors = floors
+          .filter((floor) => floor.hostel_id === property.id)
+          .map((floor) => ({
+            id: floor.id,
+            name: floor.name,
+            rooms: propertyRooms
+              .filter((room) => room.floor_id === floor.id)
+              .map((room) => {
+                const assigned = byRoom.get(room.id) ?? [];
+                const usable =
+                  property.is_active && room.status !== "inactive" && room.status !== "maintenance";
+                return {
+                  id: room.id,
+                  roomNumber: room.room_number,
+                  capacity: room.capacity,
+                  status: room.status,
+                  rentAmount: null,
+                  occupiedCount: assigned.length,
+                  availableCount: usable ? Math.max(0, room.capacity - assigned.length) : 0,
+                  assignedTenants: assigned.map(({ id, full_name, status }) => ({
+                    id,
+                    full_name,
+                    status,
+                    phone: null,
+                    join_date: null,
+                    agreed_rent_amount: null,
+                  })),
+                };
+              }),
+          }));
+        properties.push({
+          id: property.id,
+          name: property.name,
+          city: property.city,
+          state: property.state,
+          isActive: property.is_active,
+          floors: mappedFloors,
+          totalRooms: capacity.rooms,
+          totalBeds: capacity.beds,
+          occupiedBeds: capacity.occupied,
+          vacantBeds: capacity.beds - capacity.occupied,
         });
-        return {
-          id: floor.id,
-          name: floor.name,
-          rooms: mappedRooms,
-        };
-      });
-      return {
-        id: hostel.id,
-        name: hostel.name,
-        city: hostel.city,
-        state: hostel.state,
-        isActive: hostel.is_active,
-        floors: mappedFloors,
-      };
-    });
-
-    return NextResponse.json({ properties });
-  } catch (error) {
-    console.error("[api/admin/owners/occupancy] error:", error);
-    return NextResponse.json({ error: "Failed to load occupancy" }, { status: 500 });
+      }
+    }
+    return NextResponse.json({ properties }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Failed to load occupancy." }, { status: 500 });
   }
 }

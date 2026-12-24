@@ -196,6 +196,49 @@
 .walkthrough { display: grid; align-items: center; gap: 2rem; }
 .walkthrough p { margin-top: 1rem; line-height: 1.6; }
 .walkthrough h2 { margin-top: 1.25rem; }
+
+/* A quiet, editorial invitation that sits naturally between the landing sections. */
+.demo-layout { display: grid; align-items: center; gap: clamp(2rem, 5vw, 4.5rem); }
+.demo-intro { max-width: 35rem; }
+.demo-eyebrow {
+  display: flex; align-items: center; gap: .55rem; color: hsl(var(--primary));
+  font-size: .72rem; font-weight: 650; letter-spacing: .09em; text-transform: uppercase;
+}
+.demo-eyebrow span { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+.demo-highlights { display: grid; gap: 1.25rem; margin-top: 2rem; }
+.demo-highlight { display: flex; align-items: flex-start; gap: .85rem; }
+.demo-highlight-icon {
+  display: grid; flex: none; place-items: center; width: 2.45rem; height: 2.45rem;
+  border: 1px solid hsl(var(--border)); border-radius: .8rem;
+  background: hsl(var(--card)); color: hsl(var(--primary));
+}
+.demo-highlight-icon svg { width: 1.1rem; height: 1.1rem; stroke-width: 1.7; }
+.demo-highlight h3 { margin-top: .05rem; font-size: .9rem; font-weight: 600; }
+.demo-highlight p { margin-top: .2rem; color: hsl(var(--muted-foreground)); font-size: .825rem; line-height: 1.5; }
+.demo-card {
+  min-width: 0; padding: clamp(1.35rem, 3vw, 2.25rem); border: 1px solid hsl(var(--border));
+  border-radius: 1.35rem; background: hsl(var(--card)); box-shadow: var(--shadow-soft);
+}
+.demo-card:focus-within { border-color: hsl(var(--primary) / .3); box-shadow: var(--shadow-lift); }
+.demo-free-label {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .65rem;
+  border: 1px solid hsl(var(--primary) / .16); border-radius: 999px;
+  background: hsl(var(--primary) / .05); color: hsl(var(--primary)); font-size: .7rem; font-weight: 600;
+}
+.demo-free-label svg { width: .8rem; height: .8rem; }
+@media (min-width: 900px) {
+  .demo-layout { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-card { transition: border-color var(--motion-standard), box-shadow var(--motion-standard); }
+  .demo-highlight-icon svg, .demo-submit svg { transition: transform var(--motion-standard) var(--ease-out); }
+  .demo-highlight:hover .demo-highlight-icon svg { transform: translateY(-2px); }
+  .demo-submit:hover svg { transform: translateX(3px); }
+  @supports (animation-timeline: view()) {
+    .demo-intro, .demo-card { animation: demo-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+    @keyframes demo-arrive { from { transform: translateY(12px); } }
+  }
+}
 .landing :is(#video,.testimonials) span.uppercase, .landing .testimonials .uppercase {
   border: 0; padding: 0; color: hsl(var(--primary)); background: none; font-size: .72rem; letter-spacing: .09em;
 }

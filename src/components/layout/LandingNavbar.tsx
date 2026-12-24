@@ -13,6 +13,7 @@ const navLinks = [
   { label: "Video", href: "/#video" },
   { label: "Features", href: "/#features" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Request demo", href: "/#request-demo" },
   { label: "Help", href: "/help" },
 ];
 

@@ -17,35 +17,93 @@ import {
   Coins,
   BarChart3,
   Tag,
+  Inbox,
+  Activity,
+  UserRound,
+  KeyRound,
+  ChartNoAxesCombined,
+  type LucideIcon,
 } from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "../ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 
-export const adminNavItems = [
-  { label: "Overview", href: "/admin", icon: LayoutDashboard, exact: true },
-  { label: "Owners", href: "/admin/owners", icon: Users },
-  { label: "Properties", href: "/admin/properties", icon: Building2 },
-  { label: "Payments", href: "/admin/payments", icon: CreditCard },
-  { label: "Subscriptions", href: "/admin/subscriptions", icon: BarChart3 },
-  { label: "Custom Plans", href: "/admin/planner", icon: Tag },
-  { label: "Credits", href: "/admin/credits", icon: Coins },
-  { label: "Leads", href: "/admin/leads", icon: TrendingUp },
-  { label: "Maintenance", href: "/admin/maintenance", icon: Wrench },
-  { label: "Notices", href: "/admin/notices", icon: Megaphone },
-  { label: "Audit Logs", href: "/admin/audit", icon: ShieldCheck },
+import type { AdminPermission } from "../../lib/admin/permissions";
+
+export const adminNavItems: {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  group: string;
+  permission: AdminPermission;
+}[] = [
+  { label: "Overview", href: "/admin", icon: LayoutDashboard, group: "Workspace", permission: "overview" },
+  { label: "Inbox", href: "/admin/inbox", icon: Inbox, group: "Workspace", permission: "inbox" },
+  { label: "Owners", href: "/admin/owners", icon: Users, group: "Customers", permission: "customers" },
+  { label: "Tenants", href: "/admin/tenants", icon: UserRound, group: "Customers", permission: "customers" },
+  {
+    label: "Properties",
+    href: "/admin/properties",
+    icon: Building2,
+    group: "Customers",
+    permission: "customers",
+  },
+  {
+    label: "Activation",
+    href: "/admin/growth",
+    icon: ChartNoAxesCombined,
+    group: "Growth",
+    permission: "leads",
+  },
+  { label: "Leads", href: "/admin/leads", icon: TrendingUp, group: "Growth", permission: "leads" },
+  {
+    label: "Subscriptions",
+    href: "/admin/subscriptions",
+    icon: BarChart3,
+    group: "Company billing",
+    permission: "billing",
+  },
+  { label: "Custom plans", href: "/admin/planner", icon: Tag, group: "Company billing", permission: "plans" },
+  { label: "Credits", href: "/admin/credits", icon: Coins, group: "Company billing", permission: "credits" },
+  {
+    label: "Rent & receipts",
+    href: "/admin/payments",
+    icon: CreditCard,
+    group: "Property operations",
+    permission: "operations",
+  },
+  {
+    label: "Maintenance",
+    href: "/admin/maintenance",
+    icon: Wrench,
+    group: "Property operations",
+    permission: "operations",
+  },
+  {
+    label: "Notices",
+    href: "/admin/notices",
+    icon: Megaphone,
+    group: "Property operations",
+    permission: "operations",
+  },
+  {
+    label: "System health",
+    href: "/admin/health",
+    icon: Activity,
+    group: "Platform",
+    permission: "operations",
+  },
+  { label: "Team & access", href: "/admin/access", icon: KeyRound, group: "Platform", permission: "access" },
+  { label: "Audit trail", href: "/admin/audit", icon: ShieldCheck, group: "Platform", permission: "audit" },
 ];
 
 interface AdminSidebarProps {
+  permissions: readonly AdminPermission[];
   collapsed?: boolean;
   mobile?: boolean;
   onNavigate?: () => void;
 }
 
 export function AdminSidebar({
+  permissions,
   collapsed = false,
   mobile = false,
   onNavigate,
@@ -72,9 +130,7 @@ export function AdminSidebar({
               <span className="text-lg font-semibold leading-tight tracking-tight text-sidebar-foreground">
                 NestDesk
               </span>
-              <span className="text-[11px] leading-tight text-muted-foreground">
-                Admin Console
-              </span>
+              <span className="text-[11px] leading-tight text-muted-foreground">Admin Console</span>
             </span>
           )}
         </BrandHomeLink>
@@ -82,57 +138,61 @@ export function AdminSidebar({
 
       <TooltipProvider delayDuration={100}>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {adminNavItems.map(({ label, href, icon: Icon, exact }) => {
-            const isActive = exact
-              ? pathname === href
-              : pathname === href || pathname.startsWith(`${href}/`);
+          {adminNavItems
+            .filter((item) => permissions.includes(item.permission))
+            .map(({ label, href, icon: Icon, group }, index, items) => {
+              const isActive =
+                href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
-            const navLink = (
-              <Link
-                key={href}
-                href={href}
-                data-break={["/admin/payments", "/admin/leads", "/admin/audit"].includes(href) || undefined}
-                aria-label={label}
-                onClick={onNavigate}
-                className={cn(
-                  "relative isolate flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  collapsed && !mobile && "justify-center px-2",
-                  isActive
-                    ? "text-sidebar-accent-foreground"
-                    : "text-sidebar-foreground/90 hover:bg-[hsl(var(--sidebar-accent))]/90 hover:text-sidebar-accent-foreground",
-                )}
-                aria-current={isActive ? "page" : undefined}
-              >
-                {isActive && <Indicator id={mobile ? "sheet-nav" : "sidebar-nav"} className="absolute inset-0 -z-10 rounded-lg bg-sidebar-accent ring-1 ring-inset ring-primary/10" />}
-                <Icon className="h-4 w-4 shrink-0" />
-                {(!collapsed || mobile) && <span>{label}</span>}
-              </Link>
-            );
-
-            if (collapsed && !mobile) {
-              return (
-                <Tooltip key={href}>
-                  <TooltipTrigger asChild>{navLink}</TooltipTrigger>
-                  <TooltipContent side="right">{label}</TooltipContent>
-                </Tooltip>
+              const navLink = (
+                <Link
+                  key={href}
+                  href={href}
+                  prefetch={false}
+                  aria-label={label}
+                  onClick={onNavigate}
+                  className={cn(
+                    "relative isolate flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors",
+                    collapsed && !mobile && "justify-center px-2",
+                    isActive
+                      ? "text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground/90 hover:bg-[hsl(var(--sidebar-accent))]/90 hover:text-sidebar-accent-foreground",
+                  )}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  {isActive && (
+                    <Indicator
+                      id={mobile ? "sheet-nav" : "sidebar-nav"}
+                      className="absolute inset-0 -z-10 rounded-lg bg-sidebar-accent ring-1 ring-inset ring-primary/10"
+                    />
+                  )}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {(!collapsed || mobile) && <span>{label}</span>}
+                </Link>
               );
-            }
 
-            return navLink;
-          })}
+              if (collapsed && !mobile) {
+                return (
+                  <Tooltip key={href}>
+                    <TooltipTrigger asChild>{navLink}</TooltipTrigger>
+                    <TooltipContent side="right">{label}</TooltipContent>
+                  </Tooltip>
+                );
+              }
+
+              return (
+                <div key={href}>
+                  {items[index - 1]?.group !== group && (
+                    <div className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                      {group}
+                    </div>
+                  )}
+                  {navLink}
+                </div>
+              );
+            })}
         </nav>
       </TooltipProvider>
-
-      {(!collapsed || mobile) && (
-        <div className="border-t border-sidebar-border px-4 py-3">
-          <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-            Company Admin
-          </p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            support@nestdesk.in
-          </p>
-        </div>
-      )}
     </aside>
   );
 }

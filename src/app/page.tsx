@@ -15,6 +15,7 @@ import { WELCOME_CREDIT_DAYS, WELCOME_CREDIT_PAISE } from "../lib/welcome-credit
 import { validateSupabaseEnv } from "../lib/supabase/env-check";
 import { PricingSection } from "../components/layout/PricingSection";
 import { PromoVideoSection } from "../components/layout/PromoVideoSection";
+import { RequestDemoSection } from "../components/layout/RequestDemoSection";
 import {
   Building2,
   Gift,
@@ -222,6 +223,7 @@ export default async function LandingPage() {
                 </Button>
               </div>
               <div className="home-fine">
+                <p><Link href="#request-demo" className="font-medium text-primary underline-offset-4 hover:underline">Prefer a walkthrough? Request a free demo</Link></p>
                 {!user && (
                   <p>
                     Already using NestDesk?{" "}
@@ -255,6 +257,8 @@ export default async function LandingPage() {
               ))}
             </ul>
           </div>
+
+          <RequestDemoSection />
 
           {/* ── How It Works ───────────────────────── */}
           <section id="how-it-works" className="border-b bg-muted/20">

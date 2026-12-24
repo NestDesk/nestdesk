@@ -1,30 +1,12 @@
+import { maskedContact } from "../../../../lib/admin/customers";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "../../../../lib/supabase/server";
+import { requireAdmin } from "../../../../lib/admin/access";
 import { createAdminClient } from "../../../../lib/supabase/admin";
-
-const COMPANY_ADMIN_EMAIL = "support@nestdesk.in";
-
-async function requireAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user || user.email !== COMPANY_ADMIN_EMAIL) {
-    return {
-      user: null,
-      denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
-    };
-  }
-
-  return { user, denied: null };
-}
 
 const VALID_PLANS = ["free", "starter", "micro", "pro", "institution"];
 
 export async function GET(request: NextRequest) {
-  const { denied } = await requireAdmin();
+  const { denied, permissions } = await requireAdmin("billing");
   if (denied) return denied;
 
   const url = new URL(request.url);
@@ -53,9 +35,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const ownerIds = (subscriptions ?? []).map(
-    (subscription) => subscription.owner_id,
-  );
+  const ownerIds = (subscriptions ?? []).map((subscription) => subscription.owner_id);
   const customPlanIds = Array.from(
     new Set(
       (subscriptions ?? [])
@@ -64,18 +44,13 @@ export async function GET(request: NextRequest) {
     ),
   );
 
-  const { data: hostels } = ownerIds.length
-    ? await admin
-        .from("hostels")
-        .select("id, owner_id, name, city, state")
-        .in("owner_id", ownerIds)
-    : { data: [] };
+  const { data: hostels } =
+    permissions.includes("customers") && ownerIds.length
+      ? await admin.from("hostels").select("id, owner_id, name, city, state").in("owner_id", ownerIds)
+      : { data: [] };
 
   const { data: customPlans } = customPlanIds.length
-    ? await admin
-        .from("custom_institution_plans")
-        .select("id, name")
-        .in("id", customPlanIds)
+    ? await admin.from("custom_institution_plans").select("id, name").in("id", customPlanIds)
     : { data: [] };
 
   const hostelsByOwner = new Map<
@@ -95,9 +70,7 @@ export async function GET(request: NextRequest) {
     ]);
   }
 
-  const customPlanById = new Map(
-    (customPlans ?? []).map((plan) => [plan.id, plan.name ?? null]),
-  );
+  const customPlanById = new Map((customPlans ?? []).map((plan) => [plan.id, plan.name ?? null]));
 
   const payload = {
     plan,
@@ -115,14 +88,14 @@ export async function GET(request: NextRequest) {
       created_at: subscription.created_at,
       owner: (() => {
         const owner = Array.isArray(subscription.owners)
-          ? subscription.owners[0] ?? null
-          : subscription.owners ?? null;
+          ? (subscription.owners[0] ?? null)
+          : (subscription.owners ?? null);
 
         return owner
           ? {
               id: subscription.owner_id,
               full_name: owner.full_name,
-              email: owner.email,
+              email: maskedContact({ email: owner.email, phone: null }).email,
             }
           : null;
       })(),

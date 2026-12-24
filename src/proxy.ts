@@ -4,13 +4,13 @@ import { resolveUserAccountRole, resolveUserRedirectPath } from "./lib/auth";
 import { PUBLIC_PAGE_PATHS } from "./lib/public-routes";
 import { validateSupabaseEnv } from "./lib/supabase/env-check";
 import { createAdminClient } from "./lib/supabase/admin";
+import { getAdminRole } from "./lib/admin/staff";
+import { canAdmin, permissionForAdminPath } from "./lib/admin/permissions";
 import {
   getEffectivePlan,
   normalizeOwnerPlan,
   type SubscriptionRecord,
 } from "./lib/subscriptions";
-
-const COMPANY_ADMIN_EMAIL = "support@nestdesk.in";
 
 const PUBLIC_UTILITY_PATHS = [
   "/login",
@@ -187,27 +187,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(dest, request.url));
   }
 
-  // Company admin: redirect away from owner/tenant areas into /admin
-  if (isLoggedIn && user.email === COMPANY_ADMIN_EMAIL) {
-    if (
-      pathname.startsWith("/dashboard") ||
-      isTenantRoute(pathname) ||
-      pathname.startsWith("/onboarding") ||
-      pathname.startsWith("/subscriptions")
-    ) {
+  if (user && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
+    const role = await getAdminRole(user);
+    if (!role) return NextResponse.redirect(new URL("/dashboard", request.url));
+    const permission = permissionForAdminPath(pathname);
+    if (!permission || !canAdmin(role, permission)) {
       return NextResponse.redirect(new URL("/admin", request.url));
     }
-  }
-
-  // Non-admin: block access to /admin
-  if (
-    isLoggedIn &&
-    user.email !== COMPANY_ADMIN_EMAIL &&
-    pathname.startsWith("/admin")
-  ) {
-    const roleState = await resolveUserAccountRole(user);
-    const fallbackPath = roleState.role === "tenant" ? "/tenant/dashboard" : "/dashboard";
-    return NextResponse.redirect(new URL(fallbackPath, request.url));
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    return response;
   }
 
   const restrictTenants =
@@ -215,8 +204,9 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/subscriptions") ||
     pathname === "/onboarding";
   const tenantRoute = isTenantRoute(pathname);
-  if (isLoggedIn && user.email !== COMPANY_ADMIN_EMAIL && (tenantRoute || restrictTenants)) {
+  if (isLoggedIn && (tenantRoute || restrictTenants)) {
     const roleState = await resolveUserAccountRole(user);
+    if (roleState.redirectPath === "/admin") return NextResponse.redirect(new URL("/admin", request.url));
 
     if (tenantRoute && roleState.role !== "tenant") {
       const fallbackPath = roleState.role === "owner" ? "/dashboard" : "/onboarding";
@@ -230,7 +220,6 @@ export async function proxy(request: NextRequest) {
 
   if (
     isLoggedIn &&
-    user.email !== COMPANY_ADMIN_EMAIL &&
     (pathname.startsWith("/dashboard") || pathname === "/rent-reminders" || pathname.startsWith("/rent-reminders/")) &&
     !isFreePlanAllowedPath(pathname)
   ) {

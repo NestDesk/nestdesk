@@ -1,417 +1,346 @@
-import { createAdminClient } from "../../../lib/supabase/admin";
+import Link from "next/link";
+import { AdminInfo } from "../../../components/admin/AdminInfo";
+import { Heading, Metric, Unavailable } from "../../../components/admin/AdminUI";
+import { requireAdminPage } from "../../../lib/admin/access";
+import { loadActiveDues, loadAdminRent } from "../../../lib/admin/billing";
 import { formatDateInIndia } from "../../../lib/date";
+import { formatPlanAmount } from "../../../lib/subscriptions";
+import { createAdminClient } from "../../../lib/supabase/admin";
+import { readCountedPage } from "../../../lib/supabase/read-all-pages";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "../../../components/ui/card";
-import { CreditCard, AlertCircle, CheckCircle2, Clock } from "lucide-react";
-
-function fmt(rupees: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(rupees);
-}
-
-function toLocalISO(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-const METHOD_LABELS: Record<string, string> = {
-  cash: "Cash",
-  upi: "UPI",
-  bank_transfer: "Bank",
-  razorpay: "Razorpay",
-  other: "Other",
-};
-
-const STATUS_COLORS: Record<string, string> = {
-  paid: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  pending: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  overdue: "bg-red-500/10 text-red-700 dark:text-red-400",
-  disputed: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
-};
+  ReceiptFilter,
+  ReportError,
+  ReportTable,
+  reportOptions,
+  type BillingQuery,
+} from "../subscriptions/ReportControls";
 
 export const dynamic = "force-dynamic";
+const path = "/admin/payments";
+const views = {
+  receipts: {
+    label: "Rent recorded",
+    help: "Sum of paid property receipts by paid-on date, including advances and payments for earlier months. Never NestDesk income.",
+  },
+  dues: {
+    label: "Unpaid rent today",
+    help: "Prorated rent through today from the first uncovered day for active stays, including those with no payment row. This is a coverage estimate, not a count of overdue invoices.",
+  },
+  disputes: {
+    label: "Open disputes",
+    help: "All rent receipts still marked disputed, regardless of payment date. Disputed payments do not count as paid coverage.",
+  },
+  history: {
+    label: "All records",
+    help: "All property payment records across every date and status. A recorded status does not measure a resident’s total accrued balance.",
+  },
+  focus: {
+    label: "Payment details",
+    help: "A single payment or stay history across all dates. The cards above remain portfolio-wide.",
+  },
+};
+const methods: Record<string, string> = {
+  cash: "Cash",
+  upi: "UPI",
+  bank_transfer: "Bank transfer",
+  razorpay: "Razorpay",
+  other: "Other",
+  unknown: "Not specified",
+};
 
-export default async function AdminPaymentsPage() {
-  const admin = createAdminClient();
-  const now = new Date();
-  const monthStart = toLocalISO(new Date(now.getFullYear(), now.getMonth(), 1));
-  const monthEnd = toLocalISO(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-  const monthLabel = now.toLocaleString("en-IN", { month: "long", year: "numeric" });
+type Report = NonNullable<ReturnType<typeof reportOptions>>;
+type Property = { name: string; owner_id: string; owners: { full_name: string } | null };
+type Receipt = {
+  id: string;
+  amount: number;
+  method: string | null;
+  status: string;
+  paid_on: string;
+  receipt_number: string | null;
+  billing_start: string | null;
+  billing_end: string | null;
+  hostel_id: string;
+  tenant_id: string;
+  hostels: Property | null;
+  tenants: { full_name: string; deleted_at: string | null } | null;
+};
+type StayName = { id: string; full_name: string; hostels: Property | null };
 
-  const [
-    { data: allPaymentsThisMonth },
-    { data: overduePayments },
-    { data: disputedPayments },
-    { data: recentPayments },
-  ] = await Promise.all([
-    admin
-      .from("payments")
-      .select("amount, status, method")
-      .gte("paid_on", monthStart)
-      .lte("paid_on", monthEnd),
-    admin
-      .from("payments")
-      .select("id, amount, method, paid_on, notes, tenant_id, hostel_id, created_at")
-      .eq("status", "overdue")
-      .order("paid_on", { ascending: true })
-      .limit(20),
-    admin
-      .from("payments")
-      .select("id, amount, method, paid_on, notes, tenant_id, hostel_id, created_at")
-      .eq("status", "disputed")
-      .order("created_at", { ascending: false })
-      .limit(20),
-    admin
-      .from("payments")
-      .select(
-        "id, amount, status, method, paid_on, receipt_number, tenant_id, hostel_id, created_at, hostels!inner(name), owners!inner(full_name, email, phone)",
-      )
-      .order("created_at", { ascending: false })
-      .limit(20),
-  ]);
-
-  const collected = (allPaymentsThisMonth ?? [])
-    .filter((p) => p.status === "paid")
-    .reduce((s, p) => s + Number(p.amount), 0);
-
-  const pending = (allPaymentsThisMonth ?? [])
-    .filter((p) => p.status === "pending")
-    .reduce((s, p) => s + Number(p.amount), 0);
-
-  const overdue = (allPaymentsThisMonth ?? [])
-    .filter((p) => p.status === "overdue")
-    .reduce((s, p) => s + Number(p.amount), 0);
-
-  const disputed = (allPaymentsThisMonth ?? [])
-    .filter((p) => p.status === "disputed")
-    .reduce((s, p) => s + Number(p.amount), 0);
-
-  const methodCounts: Record<string, number> = {};
-  for (const p of allPaymentsThisMonth ?? []) {
-    if (p.method && p.status === "paid") {
-      methodCounts[p.method] = (methodCounts[p.method] ?? 0) + 1;
-    }
+async function loadRows(
+  admin: ReturnType<typeof createAdminClient>,
+  report: Report,
+  balances: Awaited<ReturnType<typeof loadActiveDues>> | null,
+  method?: string,
+) {
+  const { view, start, end, focus, key, size } = report;
+  if (view === "dues") {
+    if (!balances) return null;
+    const total = balances.dues.length;
+    const page = Math.min(report.page, Math.max(1, Math.ceil(total / size)));
+    const selected = balances.dues.slice((page - 1) * size, page * size);
+    const { data, error } = selected.length
+      ? await admin
+          .from("tenants")
+          .select("id, full_name, hostels(name, owner_id, owners(full_name))")
+          .in(
+            "id",
+            selected.map((row) => row.id),
+          )
+          .is("deleted_at", null)
+          .overrideTypes<StayName[], { merge: false }>()
+      : { data: [], error: null };
+    if (error) return null;
+    const names = new Map(data?.map((row) => [row.id, row]));
+    return {
+      page,
+      total,
+      rows: selected.map(({ id, hostel_id, from, amount }) => ({
+        id,
+        tenant: id,
+        property: hostel_id,
+        name: names.get(id)?.full_name,
+        building: names.get(id)?.hostels,
+        amount,
+        from,
+        through: report.today,
+        payment: null,
+      })),
+    };
   }
 
-  const summaryCards = [
-    {
-      label: "Collected",
-      value: fmt(collected),
-      sub: `${(allPaymentsThisMonth ?? []).filter((p) => p.status === "paid").length} payments`,
-      icon: CheckCircle2,
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10",
-    },
-    {
-      label: "Pending",
-      value: fmt(pending),
-      sub: `${(allPaymentsThisMonth ?? []).filter((p) => p.status === "pending").length} payments`,
-      icon: Clock,
-      color: "text-amber-500",
-      bg: "bg-amber-500/10",
-    },
-    {
-      label: "Overdue",
-      value: fmt(overdue),
-      sub: `${(allPaymentsThisMonth ?? []).filter((p) => p.status === "overdue").length} payments`,
-      icon: AlertCircle,
-      color: "text-red-500",
-      bg: "bg-red-500/10",
-    },
-    {
-      label: "Disputed",
-      value: fmt(disputed),
-      sub: `${(allPaymentsThisMonth ?? []).filter((p) => p.status === "disputed").length} payments`,
-      icon: AlertCircle,
-      color: "text-orange-500",
-      bg: "bg-orange-500/10",
-    },
-  ];
+  const receipts = admin
+    .from("payments")
+    .select(
+      "id, tenant_id, hostel_id, amount, method, status, receipt_number, paid_on, billing_start, billing_end, tenants(full_name, deleted_at), hostels(name, owner_id, owners(full_name))",
+      { count: "exact" },
+    )
+    .order("paid_on", { ascending: false })
+    .order("id");
+  if (view === "receipts") {
+    receipts.eq("status", "paid").gte("paid_on", start).lte("paid_on", end);
+    if (method === "unknown") receipts.is("method", null);
+    else if (method) receipts.eq("method", method);
+  } else if (view === "disputes") {
+    receipts.eq("status", "disputed");
+  } else if (focus) {
+    receipts.eq(key === "payment" ? "id" : "tenant_id", focus);
+  }
+  const fetchPage = (page: number) =>
+    readCountedPage(
+      (from, to) => receipts.range(from, to).overrideTypes<Receipt[], { merge: false }>(),
+      (page - 1) * size,
+      size,
+    );
+  const requested = await fetchPage(report.page);
+  const page = Math.min(report.page, Math.max(1, Math.ceil(requested.total / size)));
+  const { rows, total } = page === report.page ? requested : await fetchPage(page);
+  return {
+    page,
+    total,
+    rows: rows.map((payment) => ({
+      id: payment.id,
+      tenant: payment.tenant_id,
+      property: payment.hostel_id,
+      name: payment.tenants?.deleted_at ? null : payment.tenants?.full_name,
+      building: payment.hostels,
+      amount: payment.amount,
+      from: payment.billing_start,
+      through: payment.billing_end,
+      payment,
+    })),
+  };
+}
+
+export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<BillingQuery> }) {
+  const { permissions } = await requireAdminPage("operations");
+  const query = await searchParams;
+  const report = reportOptions(query, path, views, ["payment", "tenant"]);
+  if (!report) return <ReportError path={path} invalid />;
+  const { start, end, today, period, view, href } = report;
+  const method =
+    view === "receipts" &&
+    typeof query.method === "string" &&
+    Object.prototype.hasOwnProperty.call(methods, query.method)
+      ? query.method
+      : undefined;
+  const admin = createAdminClient();
+  const [rent, balances] = await Promise.all([
+    loadAdminRent(admin, start, end).catch(() => null),
+    loadActiveDues(admin, today).catch(() => null),
+  ]);
+  const records = await loadRows(admin, report, balances, method).catch(() => null);
+  const dues = view === "dues";
+  const canOpen = permissions.includes("customers");
+  const link = (href: string, label: string) =>
+    canOpen ? (
+      <Link href={href} prefetch={false} className="font-medium text-primary hover:underline">
+        {label}
+      </Link>
+    ) : (
+      label
+    );
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start gap-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
-          <CreditCard className="size-5 text-primary" />
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-            Payment Health
-          </p>
-          <h1 className="mt-0.5 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
-            Payments
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Platform-wide payment activity for {monthLabel}.
-          </p>
-        </div>
+    <div className="space-y-5">
+      <Heading
+        title="Rent & receipts"
+        description="Customer property activity only. These amounts belong to owners, not NestDesk."
+        help="Payment date, billing coverage and today’s unpaid rent answer different questions. For a disagreement, open the receipt, compare its coverage with the stay and ask the owner to verify any missing payment."
+      />
+      <ReceiptFilter
+        report={report}
+        help="Select the inclusive dates on which rent was paid. Applying opens paid receipts. Current balances, disputes and history are not restricted to this period."
+      />
+      <div className="admin-stats grid gap-3 sm:grid-cols-3">
+        <Metric
+          {...views.receipts}
+          href={href("receipts")}
+          value={rent ? formatPlanAmount(Math.round(rent.rentRupees * 100)) : null}
+          detail={rent ? `${rent.receiptCount} receipts · ${period}` : "Unavailable"}
+          accent={view === "receipts"}
+        />
+        <Metric
+          {...views.dues}
+          href={href("dues")}
+          value={balances ? formatPlanAmount(Math.round(balances.total * 100)) : null}
+          detail={
+            balances
+              ? `${balances.dues.length} active stays · ${formatDateInIndia(today)}`
+              : "Coverage unavailable"
+          }
+          accent={dues}
+        />
+        <Metric
+          {...views.disputes}
+          href={href("disputes")}
+          value={rent?.disputeCount}
+          detail={rent ? "All dates · Needs owner review" : "Unavailable"}
+          accent={view === "disputes"}
+        />
       </div>
-
-      {/* Summary cards */}
-      <div className="admin-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {summaryCards.map(({ label, value, sub, icon: Icon, color, bg }) => (
-          <Card
-            key={label}
-            className="rounded-2xl border-border bg-card"
-          >
-            <CardContent className="flex items-start gap-4 p-5">
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${bg}`}
-              >
-                <Icon className={`h-5 w-5 ${color}`} />
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {label}
-                </p>
-                <p className="mt-0.5 text-2xl font-bold text-foreground">{value}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Payment method breakdown */}
-      {Object.keys(methodCounts).length > 0 && (
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold">
-              Payment Methods (This Month)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3 pb-5">
-            {Object.entries(methodCounts)
-              .sort((a, b) => b[1] - a[1])
-              .map(([method, count]) => (
-                <div
-                  key={method}
-                  className="flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2"
-                >
-                  <span className="text-sm font-semibold text-foreground">
-                    {METHOD_LABELS[method] ?? method}
-                  </span>
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
-                    {count}
-                  </span>
-                </div>
-              ))}
-          </CardContent>
-        </Card>
+      {(!rent || !balances) && (
+        <Unavailable>Some totals could not be verified. Missing values are not zero.</Unavailable>
       )}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Overdue Payments */}
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <AlertCircle className="h-4 w-4 text-red-500" />
-              Overdue Payments
-              {(overduePayments ?? []).length > 0 && (
-                <span className="ml-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-bold text-red-600 dark:text-red-400">
-                  {overduePayments?.length}
-                </span>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pb-5">
-            {(overduePayments ?? []).length === 0 ? (
-              <div className="py-6 text-center">
-                <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500/60" />
-                <p className="mt-2 text-sm text-muted-foreground">
-                  No overdue payments.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {(overduePayments ?? []).map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between rounded-xl bg-red-500/5 px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">
-                        Hostel ID:{" "}
-                        <span className="font-mono text-[10px]">
-                          {p.hostel_id.slice(0, 8)}…
-                        </span>
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Due:{" "}
-                        {formatDateInIndia(p.paid_on, {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </p>
+      {!!balances?.incomplete && (
+        <Unavailable>
+          {balances.incomplete} active stays with missing dates or non-positive rent are excluded from
+          calculated dues.
+        </Unavailable>
+      )}
+      {records ? (
+        <ReportTable
+          report={report}
+          total={records.total}
+          page={records.page}
+          filters={method ? { method } : undefined}
+          columns={[
+            [
+              "Tenant",
+              "Open the associated stay to compare its paid-through date, monthly rent and move-in date.",
+            ],
+            [
+              "Property",
+              "Open the property or its owner. A payment’s property is recorded separately from the current stay.",
+            ],
+            [
+              dues ? "Unpaid rent" : "Amount",
+              dues
+                ? views.dues.help
+                : "The amount entered by the property. Only paid rows count as rent received.",
+            ],
+            [
+              dues ? "Uncovered dates" : "Billing coverage",
+              dues
+                ? "From the day after the latest paid-through date, or the rent start date if no paid coverage exists, through today."
+                : "The dates the receipt pays for, which may differ from the calendar month it was paid.",
+            ],
+            [
+              dues ? "History" : "Receipt",
+              dues
+                ? "View all payment records for this tenant, regardless of date and status."
+                : "Open the receipt to check the recorded method, amount, payment date and coverage.",
+            ],
+          ]}
+          rows={records.rows.map(
+            ({ id, name, tenant, property, building, amount, from, through, payment }) => ({
+              id,
+              cells: [
+                name ? link("/admin/tenants/" + tenant, name) : "Stay unavailable",
+                <div key="property">
+                  {link("/admin/properties/" + property, building?.name || property.slice(0, 8))}
+                  {building?.owners && (
+                    <div className="mt-1 text-xs">
+                      {link("/admin/owners/" + building.owner_id, building.owners.full_name)}
                     </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-semibold text-red-600 dark:text-red-400">
-                        {fmt(Number(p.amount))}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {p.method ? (METHOD_LABELS[p.method] ?? p.method) : "—"}
-                      </p>
+                  )}
+                </div>,
+                <div key="amount" className="tabular-nums">
+                  <strong>{formatPlanAmount(Math.round(Number(amount) * 100))}</strong>
+                  {payment && (
+                    <div className="mt-1 text-xs capitalize text-muted-foreground">
+                      {payment.status} · {methods[payment.method || "unknown"]}
                     </div>
+                  )}
+                </div>,
+                <div key="coverage" className="text-xs text-muted-foreground">
+                  {from || through ? (
+                    <>
+                      {formatDateInIndia(from)}
+                      <br />
+                      to {formatDateInIndia(through)}
+                    </>
+                  ) : (
+                    "Not recorded"
+                  )}
+                </div>,
+                payment ? (
+                  <div key="receipt" className="break-all text-xs">
+                    <Link href={path + "?payment=" + id} className="font-medium text-primary hover:underline">
+                      {payment.receipt_number || id}
+                    </Link>
+                    <div className="mt-1 text-muted-foreground">{formatDateInIndia(payment.paid_on)}</div>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Disputed Payments */}
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <AlertCircle className="h-4 w-4 text-orange-500" />
-              Disputed Payments
-              {(disputedPayments ?? []).length > 0 && (
-                <span className="ml-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold text-orange-600 dark:text-orange-400">
-                  {disputedPayments?.length}
-                </span>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pb-5">
-            {(disputedPayments ?? []).length === 0 ? (
-              <div className="py-6 text-center">
-                <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500/60" />
-                <p className="mt-2 text-sm text-muted-foreground">
-                  No disputed payments.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {(disputedPayments ?? []).map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between rounded-xl bg-orange-500/5 px-3 py-2.5"
+                ) : (
+                  <Link
+                    key="history"
+                    className="text-xs font-medium text-primary"
+                    href={path + "?tenant=" + tenant}
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">
-                        Hostel:{" "}
-                        <span className="font-mono text-[10px]">
-                          {p.hostel_id.slice(0, 8)}…
-                        </span>
-                      </p>
-                      {p.notes && (
-                        <p className="max-w-36 truncate text-xs text-muted-foreground">
-                          {p.notes}
-                        </p>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-semibold text-orange-600 dark:text-orange-400">
-                        {fmt(Number(p.amount))}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {formatDateInIndia(p.created_at, {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent payments */}
-      <Card className="rounded-2xl border-border bg-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-semibold">
-            Recent Payments (All Properties)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0 pb-2">
-          <div tabIndex={0} className="overflow-x-auto">
-            <table className="data-records w-full text-sm">
-              <thead>
-                <tr className="border-b border-border/60 bg-muted/30">
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Amount
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Owner
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Property
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Method
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Receipt
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Date
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {(recentPayments ?? []).map((p) => {
-                  const owner = Array.isArray(p.owners)
-                    ? p.owners[0] ?? null
-                    : p.owners ?? null;
-                  const hostel = Array.isArray(p.hostels)
-                    ? p.hostels[0] ?? null
-                    : p.hostels ?? null;
-
-                  return (
-                  <tr key={p.id} className="hover:bg-muted/30">
-                    <td data-label="Amount" className="px-4 py-3 font-semibold text-foreground">
-                      {fmt(Number(p.amount))}
-                    </td>
-                    <td data-label="Owner" className="px-4 py-3 text-foreground">
-                      <div className="font-medium">{owner?.full_name ?? "—"}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {owner?.email ?? owner?.phone ?? "No contact details"}
-                      </div>
-                    </td>
-                    <td data-label="Status" className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${STATUS_COLORS[p.status] ?? ""}`}
-                      >
-                        {p.status}
-                      </span>
-                    </td>
-                    <td data-label="Property" className="px-4 py-3 text-foreground">
-                      {hostel?.name ?? "—"}
-                    </td>
-                    <td data-label="Method" className="px-4 py-3 text-muted-foreground">
-                      {p.method ? (METHOD_LABELS[p.method] ?? p.method) : "—"}
-                    </td>
-                    <td data-label="Receipt" className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      {p.receipt_number ?? "—"}
-                    </td>
-                    <td data-label="Date" className="px-4 py-3 text-right text-xs text-muted-foreground">
-                      {formatDateInIndia(p.paid_on, {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </td>
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                    View records →
+                  </Link>
+                ),
+              ],
+            }),
+          )}
+        >
+          {view === "receipts" && rent && (
+            <div className="flex flex-wrap items-center gap-3 px-5 pb-4 text-xs">
+              <span>
+                Payment method{" "}
+                <AdminInfo
+                  label="Payment method"
+                  text="Filter the list by recorded method. Counts cover all paid receipts in the period; the summary still includes every method."
+                />
+              </span>
+              <Link href={href("receipts")} className="font-medium text-primary">
+                All ({rent.receiptCount})
+              </Link>
+              {Array.from(rent.methods).map(([key, count]) => (
+                <Link
+                  key={key}
+                  href={href("receipts", { method: key })}
+                  className="text-primary hover:underline aria-[current=page]:font-bold"
+                  aria-current={method === key ? "page" : undefined}
+                >
+                  {methods[key] || key} ({count})
+                </Link>
+              ))}
+            </div>
+          )}
+        </ReportTable>
+      ) : (
+        <ReportError path={href(view)} />
+      )}
     </div>
   );
 }

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>NestDesk · Admin console / Design walkthrough</title>
+<style>
+@font-face{font-family:Geist;src:url(../src/app/fonts/GeistVF.woff);font-weight:100 900;font-display:swap}
+:root{--ink:#192624;--muted:#586965;--line:#dfe6e3;--teal:#086458;--mint:#ddf5ec;--paper:#f6f8f7;--white:#fff;--red:#a43337;--amber:#945315;--rail:212px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 Geist,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #148777;outline-offset:2px}
+svg{width:18px;height:18px;flex:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.22;font-weight:640}
+h2{font-size:17px;letter-spacing:-.028em;font-weight:630}
+h3{font-size:14px;letter-spacing:-.01em;font-weight:620}
+b,strong{font-weight:600}
+small,.muted{font-size:12px;color:var(--muted)}
+small{display:block}
+.row,.between,.nav,.logo,header,.bar,.top,.chip,.action,.tag{display:flex;align-items:center;gap:10px}
+.between,.top,.bar{justify-content:space-between}
+.stack{display:grid;gap:16px}
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:22px 14px 16px;border-right:1px solid var(--line);background:#fcfdfc;display:flex;flex-direction:column;z-index:3;overflow:auto}
+.logo{padding:0 9px 20px;font-size:20px;letter-spacing:-.05em;font-weight:690;line-height:1.1}
+.logo small{letter-spacing:.01em;font-size:11px;font-weight:500;margin-top:4px}
+.logo img{width:35px}
+.label{font-size:10.5px;text-transform:uppercase;letter-spacing:.105em;font-weight:620;color:var(--muted)}
+nav .label{padding:20px 11px 6px}
+.nav{width:100%;margin:2px 0;padding:9px 11px;border-radius:8px;color:#3c504b;font-weight:500;font-size:13px}
+.nav.current,.chip.current{color:var(--teal);background:var(--mint);font-weight:620}
+.nav:hover,.chip:hover,.boxbutton:hover,.entry:hover,.search:hover,.outline:hover,.icon:hover,.step:hover,.linkrow:hover{background:#eef6f2}
+.count{margin-left:auto;background:#eee;color:var(--ink);padding:1px 7px;border-radius:6px;font-size:11px}
+.foot{margin-top:auto;padding:26px 9px 0}
+.help{padding:13px;border-radius:10px;background:#edf3ef;line-height:1.55}
+.help p{margin:5px 0 10px;font-size:12px;color:#455a52}
+main{margin-left:var(--rail)}
+header{position:sticky;top:0;border-bottom:1px solid var(--line);background:#fffffff7;height:68px;padding:0 3.3%;z-index:2;gap:18px}
+.search{display:flex;align-items:center;gap:9px;color:#536560;border:1px solid var(--line);background:#f8faf9;border-radius:9px;font-size:13px;padding:8px 12px;width:min(56%,510px);margin-right:auto;white-space:nowrap;min-width:0}
+.search span{overflow:hidden;text-overflow:ellipsis}
+kbd{margin-left:auto;background:white;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font:11px/1.6 Geist,sans-serif;white-space:nowrap}
+.avatar,.symbol{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:#ebf3f0;color:var(--teal);font-size:12px;font-weight:620}
+.avatar{border-radius:50%;background:#153b34;color:#b5f9d9}
+.tag{display:inline-flex;gap:6px;font-size:11.5px;line-height:1.45;border-radius:6px;padding:3px 8px;color:var(--teal);background:#e2f6ef;font-weight:560;white-space:nowrap}
+.warn{color:var(--amber);background:#fff0da}
+.bad{color:var(--red);background:#fff0ee}
+.neutral{background:#edf1f0;color:#50605d}
+#screen{padding:28px 3.3% 42px;margin:auto;max-width:1480px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.top{flex-wrap:wrap;gap:14px}
+.top p{font-size:13px;color:var(--muted);margin-top:6px}
+.linebtn,select,.action,.chip,.outline{border-radius:8px;border:1px solid var(--line);padding:8px 12px;background:white;font-weight:540;font-size:13px}
+select{cursor:pointer}
+.action{justify-content:center;background:var(--teal);color:white;border-color:var(--teal);padding:10px 14px}
+.action:hover{background:#084a42}
+.link{color:var(--teal);font-size:12.5px;font-weight:600}
+.link:hover{text-decoration:underline}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.panel,.cards>button{border:1px solid var(--line);border-radius:14px;background:white;box-shadow:0 2px 3px #172e2204;min-width:0;overflow:hidden}
+.cards>button{display:flex;flex-direction:column;gap:8px;padding:17px 18px;transition:border-color .15s}
+.cards>button:hover,.stats button:hover{border-color:#83ac9c;background:#fbfffd}
+.cards .between,.stats .between{width:100%;font-size:13px;font-weight:530;color:#425750}
+.cards .between svg,.stats svg,.entry>svg{width:15px;color:#71857e}
+.cards strong{font-size:clamp(26px,2.25vw,36px);letter-spacing:-.05em;line-height:1.14}
+.cards small{margin-top:auto}
+.cards>button:first-child{background:#0c493f;border-color:#0c493f;color:#fff}
+.cards>button:first-child .between,.cards>button:first-child svg,.cards>button:first-child small{color:#bfedda}
+.cards>button:first-child:hover{background:#0e584c}
+.split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:18px}
+.bar{padding:18px 20px 15px}
+.bar small{margin-top:3px}
+.entry,.linkrow{width:100%;display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid #edf0ef}
+.entry>span:nth-child(2),.linkrow>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.entry b,.linkrow b{font-size:13.5px;font-weight:575}
+.entry small,.linkrow small{margin-top:2px}
+.entry .meta{text-align:right;white-space:nowrap}
+.entry .meta small{font-size:11px}
+.step{display:block;padding:7px 20px 9px;width:100%;font-size:13px}
+.track{height:8px;margin-top:6px;background:#ecf1ef;border-radius:4px;overflow:hidden}
+.fill{background:#359684;height:100%;border-radius:4px}
+.step:nth-of-type(1) .fill{background:#155e54}
+.step:nth-of-type(2) .fill{background:#227b6c}
+.step:nth-of-type(4) .fill{background:#5bb49e}
+.hint{background:#f0f6f3;padding:13px 15px;border-radius:9px;color:#35534a;font-size:13px;line-height:1.6}
+.inset{margin:11px 20px 18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 8px 18px}
+.stats button{padding:0 14px;border-left:1px solid var(--line)}
+.stats button:first-child{border:0}
+.stats strong{display:block;font-size:23px;letter-spacing:-.045em;margin:3px 0}
+.stats .between{font-size:12px}
+.wrap{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.chip{font-size:12px;padding:6px 11px;border-radius:20px}
+.chip.current{border-color:#add8c8}
+.icon{display:grid;place-items:center;flex:none;border-radius:8px;width:34px;height:34px}
+.empty{padding:28px;text-align:center;color:var(--muted);font-size:13px}
+dialog{border:none;color:inherit;padding:0;max-height:100dvh;max-width:100vw;background:white}
+dialog::backdrop{background:#132c2759}
+body:has(dialog[open]){overflow:hidden}
+#drawer{inset:0 0 0 auto;width:480px;height:100dvh;margin:0;box-shadow:-8px 0 36px #10302815}
+#lookup{width:min(620px,94vw);border-radius:15px;margin:10vh auto;max-height:80vh}
+#lookup .row{position:sticky;top:0;background:white;padding:14px 16px;border-bottom:1px solid var(--line)}
+#query{flex:1;min-width:0;border:none;background:transparent;font-size:16px;outline:none}
+#results .entry{padding:12px 18px}
+#results .label{margin:15px 18px 10px}
+#drawer>.between{padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1;background:#fff}
+.inner{padding:22px;display:grid;gap:20px}
+.inner h2{font-size:25px;line-height:1.23;margin:6px 0}
+.inner h3{margin-bottom:8px}
+.facts{margin:0}
+.facts>div{display:flex;justify-content:space-between;align-items:baseline;gap:18px;padding:9px 0;border-bottom:1px solid #edf0ef;font-size:13px}
+dt{color:var(--muted)}
+dd{margin:0;text-align:right;font-weight:550;overflow-wrap:anywhere}
+.inner .entry{padding:12px 0}
+.inner .entry .meta{display:none}
+.item{padding:6px 0;font-size:13px;display:flex;align-items:baseline;gap:10px;line-height:1.6}
+.item:before{content:"";height:7px;width:7px;flex:none;background:#69bca8;border-radius:50%}
+label{display:grid;gap:6px;font-size:13px;font-weight:570}
+label select{width:100%;font-weight:400;min-width:0}
+.banner{background:#fff1d9;color:#733e0f;padding:12px;border-radius:10px;font-size:13px}
+#menu{display:none}
+@media(min-width:1450px){:root{--rail:240px}.entry{padding-block:17px}.step{padding-block:10px}.cards>button{padding:21px}}
+@media(max-width:1160px){:root{--rail:190px}.cards>button{padding:14px;gap:10px}.cards{gap:10px}.split{grid-template-columns:minmax(0,1.25fr) minmax(275px,1fr)}.bar,.entry{padding-left:15px;padding-right:15px}.entry{gap:9px}.entry .symbol{display:none}.stats button{padding:0 10px}}
+@media(max-width:960px){:root{--rail:0px}#menu{display:grid}aside{display:none}aside.open{display:flex;width:235px;box-shadow:0 0 0 100vw #10252166}.search{width:auto;flex:1}header{gap:8px}.top p{font-size:12px}}
+@media(max-width:735px){.split{grid-template-columns:minmax(0,1fr)}.cards,.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{row-gap:14px}.stats button:nth-child(3){border:none}.entry .symbol{display:grid}#screen{padding:20px 14px;gap:14px}header{height:60px;padding:0 10px}.search kbd,header>.row,.avatar{display:none}.top{align-items:start}.top p{max-width:46ch}.top select{padding:6px}.cards .between,.cards small,.stats .between,.stats small{font-size:11.5px}.cards>button{padding:12px;gap:6px}.entry{padding:13px 14px}.entry b{font-size:13px}.entry .meta .tag{font-size:10.5px}.stats strong{font-size:21px}.inner{padding:18px}.bar{padding:15px}.tag{font-size:11px}.entry small{font-size:11.5px}}
+@media(max-width:470px){.entry .symbol,.entry>svg,.cards .between svg,.stats svg{display:none}.search{padding:7px}.cards .between{line-height:1.3}.entry .meta{max-width:100px}.entry .meta small{white-space:normal}.panel h2{font-size:16px}.wrap{gap:6px}}
+</style>
+</head>
+<body>
+<aside id="rail">
+<div class="logo"><img src="../public/nestdesk.svg" alt=""><div>NestDesk<small>Company admin</small></div></div>
+<nav id="nav" aria-label="Console"></nav>
+<div class="foot"><div class="help"><b>Design walkthrough</b><p>Fictional records only. No live actions or account access.</p><button class="link" data-do="guide">Try a workflow →</button></div></div>
+</aside>
+<main>
+<header><button class="icon" id="menu" aria-label="Menu" data-do="menu"></button>
+<button class="search" id="search" data-do="search"><span>Search accounts, properties, receipts…</span><kbd>Ctrl K</kbd></button>
+<button class="tag warn" data-do="guide">Sample data</button>
+<div class="row"><span class="avatar">AD</span><div><b>Admin</b><small>Founder view</small></div></div>
+</header>
+<div id="screen"></div>
+</main>
+<dialog id="drawer" aria-label="Record details"></dialog>
+<dialog id="lookup" aria-label="Global search">
+<div class="row"><span id="magnifier"></span><input type="search" id="query" placeholder="Try Riya, ND-104, Cedar, or R-2001" aria-label="Search all demo records" autocomplete="off"><button class="icon" data-do="close" aria-label="Close search">✕</button></div>
+<div id="results"></div>
+</dialog>
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id)
+const paths={
+  home:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  inbox:"M3 13l4-9h10l4 9v7H3z M3 13h5l2 3h4l2-3h5",
+  owners:"M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M18 14q4 1 4 6",
+  tenants:"M4 21a8 8 0 0 1 16 0M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  properties:"M4 21V3h11v18M2 21h20M15 9h5v12M8 7h3M8 11h3M8 15h3",
+  billing:"M3 5h18v14H3z M3 10h18M7 15h4",
+  rent:"M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M9 9h6M9 14h4",
+  growth:"M3 17l7-7 4 4 7-9 M15 5h6v6",
+  health:"M2 12h5l3-8 4 16 3-8h5",
+  audit:"M12 2l8 3v7q0 6-8 10-8-4-8-10V5z M8 12l3 3 5-6",
+  search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",
+  menu:"M3 6h18M3 12h18M3 18h18",arrow:"M6 18L18 6M6 6h12v12",next:"M9 6l6 6-6 6",
+  clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",close:"M6 6l12 12M6 18L18 6"
+}
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`
+const money=n=>"₹"+n.toLocaleString("en-IN")
+const tag=(s,c="")=>`<span class="tag ${c}">${s}</span>`
+const btn=(a,s,c="link")=>`<button class="${c}" data-do="${a}">${s}</button>`
+const records={}, groups={owners:[],tenants:[],properties:[],billing:[],rent:[],inbox:[],health:[],growth:[],audit:[]}
+function add(kind,id,name,sub,status,tone="",facts={},related=[],events=[],note=""){
+  records[id]={kind,id,name,sub,status,tone,facts,related,events,note}
+  groups[kind].push(id)
+  return records[id]
+}
+const titles={home:"Company overview",inbox:"Inbox",owners:"Owners",tenants:"Tenants",properties:"Properties",billing:"Subscription billing",rent:"Rent & receipts",growth:"Growth",health:"System health",audit:"Audit trail"}
+const labels={owners:"Owner",tenants:"Tenant",properties:"Property",billing:"Order",rent:"Rent receipt",inbox:"Case",growth:"Lead",health:"Service",audit:"Audit event"}
+const rail=[["Workspace","home","inbox","growth"],["Customers","owners","properties","tenants"],["Money","billing","rent"],["Operations","health","audit"]]
+const cases=groups.inbox,owners=groups.owners,tenants=groups.tenants,properties=groups.properties,orders=groups.billing,rents=groups.rent
+const idOwner=i=>"ND-"+(100+i)
+const idProp=i=>"PH-"+(200+i)
+const idTenant=i=>"TN-"+(300+i)
+const idOrder=i=>"SO-"+(400+i)
+const idRent=i=>"R-"+(2000+i)
+const all=id=>records[id]
+const sum=(ids,k)=>ids.reduce((total,id)=>total+all(id)[k],0)
+const join=(id,other)=>{for(const [a,b] of [[id,other],[other,id]])if(!all(a).related.includes(b))all(a).related.push(b)}
+const ownerData=[
+  ["Asha Rao","Pro","10 Oct","26 Dec","Cash",3],
+  ["Kabir Shah","Micro","02 Dec","04 Jan","Cash",3],
+  ["Tara Iyer","Starter","08 Dec","11 Jan","Welcome credit",3],
+  ["Nikhil Das","Free","12 Dec","—","Payment review",1],
+  ["Maya Lal","Free","09 Dec","—","No order",0],
+  ["Vikram Sen","Pro","16 Dec","16 Jan","Cash",3],
+  ["Zoya Khan","Starter","19 Dec","19 Jan","Cash",3],
+  ["Dev Joshi","Micro","02 Nov","28 Dec","Cash",3]
+]
+ownerData.forEach(([name,plan,joined,end,fund,step],i)=>{
+  const state=step===3?"Activated":step?"No rooms":"No property"
+  const r=add("owners",idOwner(i+1),name,`${plan} · ${fund} · Joined ${joined}`,state,step===3?"":"warn",{
+    "Contact":`+91 •••••• ${4301+i}`,"Setup":state,"Current access":plan,"Funding":fund,"Term ends":end
+  },[],[`${joined} · Owner signed up`])
+  Object.assign(r,{step,plan,joined,end,fund})
+})
+const propertyData=[
+  [1,"Cedar House","Pune",4],[2,"Lakeview PG","Bengaluru",3],[3,"Palm Court","Chennai",2],
+  [4,"Orchid House","Pune",0],[6,"Willow Lodge","Mumbai",4],[7,"Maple Stay","Hyderabad",3],[8,"Sunrise PG","Delhi",4]
+]
+propertyData.forEach(([i,name,city,beds])=>{
+  const o=idOwner(i),id=idProp(i)
+  const r=add("properties",id,name,`${city} · ${all(o).name}`,beds?"Active":"Setup",""+(beds?"":"warn"),{"City":city,"Owner":all(o).name,"Sellable beds":beds})
+  Object.assign(r,{beds,owner:o});join(o,id);all(o).property=id
+})
+const tenantData=[
+  [1,"Riya Sen","204",6200],[1,"Aman Roy","201",5800],[1,"Ali Khan","202",6100],
+  [2,"Leena Pai","101",5500],[2,"Meera Shah","102",5500],[3,"Pari Rao","106",5300],
+  [6,"Zain Ali","301",7500],[6,"Rohit Jain","302",7500],[7,"Mina Das","12",4800],
+  [8,"Veda Lal","5B",5100],[8,"Arjun Verma","5A",5200],[8,"Noor Khan","6B",5100],
+  [1,"Ira Bose","—",0,"Pending"],[2,"Ravi Paul","—",0,"Moved out"]
+]
+tenantData.forEach(([i,name,room,amount,status="Active"],n)=>{
+  const id=idTenant(n+1),p=idProp(i),o=idOwner(i),active=status==="Active",paid=n===0||n===1||n===3||n===9
+  const through=paid?(n===0?"30 Nov":"31 Dec"):"—"
+  const r=add("tenants",id,name,`${all(p).name} · ${active?"Room "+room:status} · ${all(o).name}`,status,active?"":status==="Pending"?"warn":"neutral",{
+    "Contact":`+91 •••••• ${7101+n}`,"Login":active?"Linked & verified":status==="Pending"?"Invite pending":"Former resident","Property":all(p).name,"Room":room,
+    "Monthly rent":amount?money(amount):"—","Paid through":through,...(n===0?{"Due through 22 Dec":"₹4,400"}:{})
+  },[],n===0?["22 Dec · Asked about December balance","02 Dec · November receipt recorded","01 Nov · Move-in confirmed"]:[],n===0?"The 2 December receipt covers November. December 1–22 is unpaid: ₹6,200 × 22 / 31 = ₹4,400. Ask the owner to verify any additional payment.":"")
+  Object.assign(r,{property:p,owner:o,room,through});join(id,p);join(id,o)
+  if(paid){
+    const day=({0:2,1:18,3:10,9:20})[n],rid=idRent(n+1)
+    const rc=add("rent",rid,`${money(amount)} · ${name}`,`${all(p).name} · ${day} Dec · ${n===0?"November":"December"} rent`,"Recorded","",{"Recorded on":day+" Dec","Amount":money(amount),"Covers":n===0?"1–30 Nov":"1–31 Dec","Method":n===1?"Cash":"UPI","Portfolio":"Owner rent, not NestDesk income"})
+    Object.assign(rc,{day,amount});join(id,rid);join(rid,p)
+  }
+})
+const active=tenants.filter(id=>all(id).status==="Active")
+properties.forEach(id=>{
+  const r=all(id),count=active.filter(t=>all(t).property===id).length
+  r.facts["Occupied beds"]=count;r.sub+=` · ${count}/${r.beds} beds`
+  const o=all(r.owner)
+  o.facts["Active stays"]=count
+  o.events.unshift(r.beds?"Inventory configured · First stay active":"Property created · No rooms configured")
+})
+const purchases=[[4,22,299,0,"Review"],[7,19,299,0],[6,16,1399,0],[3,11,0,299],[2,4,949,0],[8,-28,949,0],[1,-26,1399,0]]
+purchases.forEach(([i,day,amount,credit,status="Matched"])=>{
+  const id=idOrder(i),o=idOwner(i),owner=all(o),plan=i===4?"Starter":owner.plan,date=day<0?(-day)+" Nov":day+" Dec"
+  const r=add("billing",id,`${owner.name} · ${plan}`,`${date} · ${money(amount)} cash${credit?" + "+money(credit)+" credit":""}`,status,status==="Review"?"bad":"",{
+    "Reference":"PAY-"+(700+i),"Captured":amount?money(amount):"No gateway charge","Welcome credit":money(credit),"Plan price":money(amount+credit),"Term":i===4?"Not activated":date+" → "+owner.end
+  },[],i===4?["10:04 · Finance review opened","10:02 · Activation could not be confirmed","10:01 · Gateway capture verified"]:[],i===4?"Do not recharge. Finance should reconcile the captured amount with the term and credit history before confirming a resolution.":"")
+  Object.assign(r,{day,amount});join(o,id)
+})
+add("growth","LE-81","North Campus Homes","Institution · 4 properties · 220 beds","Demo due","warn",{"Assigned to":"Sales","Next step":"Confirm demo slot","Follow-up":"23 Dec"})
+add("growth","LE-82","Lakeview PG","Self-serve follow-up · Account linked","Converted","",{"First cash":"04 Dec","Account":"ND-102"})
+join("LE-82","ND-102")
+add("health","JOB-42","Rent reminders","22 Dec · 09:00 IST · 8 attempted","1 failed","warn",{"Attempted":8,"Accepted":7,"Failed":1,"Skipped":2,"Delivery":"Not confirmed"},[],[],"Inspect the provider outcome and duplicate-send rules before retrying. Accepted is not the same as delivered.")
+add("health","JOB-43","Subscription webhooks","22 Dec · Last processed 10:01 IST","Received","",{"Last event":"Payment captured","Downstream issue":"Activation under review"})
+join("JOB-43","SO-404")
+const scripts=[
+  ["CS-41","Payment captured, plan not active","Nikhil Das · ₹299 · Starter","Urgent","bad","Finance","14 min","Verify the captured order and missing term. Do not ask for a second payment.",["SO-404","ND-104"],"billing"],
+  ["CS-42","Rent still due after payment","Riya Sen · Cedar House / 204","Open","warn","Support","42 min","Compare receipt R-2001 with the tenant’s coverage dates and calculated dues.",["TN-301","R-2001","ND-101"],"rent"],
+  ["CS-43","Owner setup stalled","Maya Lal · No property created","Follow up","warn","Success","13 days","Check if help is needed creating the first property. Set a follow-up date.",["ND-105"],"owners"],
+  ["CS-44","Rent reminder failed","Scheduled run · 1 affected stay","Review","neutral","Platform","1h 15m","Review the job outcome and route this to messaging operations.",["JOB-42","TN-304"],"health"],
+  ["CS-45","Renewal approaching","Asha Rao · Pro ends 26 Dec","Upcoming","neutral","Success","4d left","Confirm whether the owner intends to continue. Check for a newer term first.",["ND-101","SO-401"],"clock"]
+]
+scripts.forEach(([id,title,sub,status,tone,team,age,note,links,symbol])=>{
+  const r=add("inbox",id,title,sub,status,tone,{"Team":team,"Assignee":"Unassigned","Timing":age},[],[],note)
+  Object.assign(r,{age,symbol});links.forEach(key=>join(id,key))
+})
+let sequence=0
+function log(action,id,details){
+  const key="EV-"+(++sequence)
+  add("audit",key,action,`Demo admin · ${id} · ${details}`,"Recorded","neutral",{"Actor":"Demo admin","Target":id,"Context":details})
+  join(key,id)
+}
+log("Payment review opened","SO-404","CS-41")
+log("Support case created","TN-301","CS-42")
+
+let page="home",start=1,subset="",trail=[],preview=null,timer
+const screen=$("screen"), drawer=$("drawer"),lookup=$("lookup"),railNode=$("rail")
+const period=()=>start===1?"1–22 Dec":"16–22 Dec"
+const navTo=(key,caption)=>btn("go:"+key,caption)
+const drill=(key,caption,css="link")=>btn("filter:"+key,caption,css)
+const entry=id=>{
+  const r=all(id)
+  return btn("record:"+id,`<span class="symbol ${r.tone}">${icon(r.symbol||r.kind)}</span><span><b>${r.name}</b><small>${r.sub}</small></span><span class="meta">${tag(r.status,r.tone)}<small>${r.age||id}</small></span>${icon("next")}`,"entry")
+}
+const list=ids=>ids.length?ids.map(entry).join(""):`<div class="empty">No matching sample records.</div>`
+const section=(t,desc="",action="")=>`<div class="bar"><div><h2>${t}</h2>${desc?`<small>${desc}</small>`:""}</div>${action}</div>`
+const heading=(t,d,periods=false)=>`<div class="top"><div><h1>${t}</h1><p>${d}</p></div>${periods?`<select id="period" aria-label="Activity period"><option value="1">1–22 Dec 2026</option><option value="16" ${start===16?"selected":""}>16–22 Dec 2026</option></select>`:""}</div>`
+const metric=(key,label,value,hint)=>drill(key,`<span class="between">${label}${icon("arrow")}</span><strong>${value}</strong><small>${hint}</small>`,"boxbutton")
+const mature=owners.filter(id=>all(id).joined.endsWith("Dec")&&parseInt(all(id).joined)<=15)
+const newer=owners.filter(id=>all(id).joined.endsWith("Dec")&&parseInt(all(id).joined)>15)
+const payers=owners.filter(id=>all(id).fund==="Cash")
+const renewal=payers.filter(id=>all(id).end.endsWith("Dec"))
+const supplying=properties.filter(id=>all(id).beds)
+const totalBeds=sum(supplying,"beds")
+const activation=["Owner signups","First property","Usable rooms","First active stay"]
+const cohort=activation.map((_,i)=>mature.filter(id=>all(id).step>=i))
+const rate=Math.round(100*cohort[3].length/mature.length)+"%"
+function filters(){
+  const matched=orders.filter(id=>all(id).day>=start&&all(id).status==="Matched"&&all(id).amount>0)
+  const paidRent=rents.filter(id=>all(id).day>=start)
+  return {
+    matched:["billing","Matched cash",matched,`${money(sum(matched,"amount"))} · ${period()} · Captures matched to a term. Credit-only and unresolved orders excluded.`],
+    review:["billing","Payment review",orders.filter(id=>all(id).status==="Review"),"Verified capture without confirmed access. Excluded from matched cash."],
+    credit:["billing","Credit only",orders.filter(id=>!all(id).amount),"Access activated without a new gateway payment."],
+    payers:["owners","Cash-paying",payers,"Current terms with a matched cash component as of 22 Dec."],
+    renewal:["owners","Renewing ≤7 days",renewal,"Cash-backed terms ending by 29 Dec with no confirmed renewal."],
+    stalled:["owners","Setup stalled",cohort[0].filter(id=>all(id).step<3),"Owners in the mature cohort who missed activation within 7 days."],
+    new:["owners","Still observing",newer,"These signups have not had 7 full days yet. Excluded from the activation rate."],
+    ...Object.fromEntries(cohort.map((ids,i)=>["stage"+i,["owners",activation[i],ids,`1–15 Dec signup cohort · ${ids.length} of ${mature.length} reached this stage within 7 days.`]])),
+    live:["properties","Live properties",supplying,"Active properties with usable beds as of 22 Dec."],
+    beds:["properties","Bed occupancy",supplying,`${active.length} of ${totalBeds} sellable beds occupied. Excludes blocked inventory.`],
+    active:["tenants","Active",active,"Only current active stays are counted as residents."],
+    pending:["tenants","Pending",tenants.filter(id=>all(id).status==="Pending"),"Awaiting registration or approval. No resident access assumed."],
+    past:["tenants","Moved out",tenants.filter(id=>all(id).status==="Moved out"),"Former stays are separate from current residents."],
+    rent:["rent","In period",paidRent,`${money(sum(paidRent,"amount"))} recorded ${period()} · By receipt date, not the month covered.`],
+    mine:["inbox","Mine",cases.filter(id=>all(id).facts.Assignee==="Demo admin"),"Assigned to you in this walkthrough."],
+    unassigned:["inbox","Unassigned",cases.filter(id=>all(id).facts.Assignee==="Unassigned"),"Open cases without a named assignee."],
+  }
+}
+function funnel(){
+  return `<div class="panel">${section("Owner activation","1–15 Dec signups · 7 days observed")}
+    ${activation.map((s,i)=>drill("stage"+i,`<div class="between"><span>${s}</span><b>${cohort[i].length}</b></div><div class="track"><div class="fill" style="width:${cohort[i].length/mature.length*100}%"></div></div>`,"step")).join("")}
+    <div class="hint inset">${drill("stalled","2 missed activation →")}<br>One never added a property. One has no rooms.</div></div>`
+}
+function render(){
+  $("nav").innerHTML=rail.map(([title,...items])=>`<div class="label">${title}</div>`+items.map(k=>btn("go:"+k,icon(k)+(k==="home"?"Overview":titles[k])+(k==="inbox"?`<span class="count">${cases.length}</span>`:""),"nav"+(page===k?" current":""))).join("")).join("")
+  const f=filters(),a=f.matched[2],rt=f.rent[2]
+  if(page==="home"){
+    screen.innerHTML=heading("Company overview","22 Dec 2026 · 10:15 IST  /  Activity filter applies to receipts only",true)+
+    `<div class="cards">
+    ${metric("matched","Subscription receipts",money(sum(a,"amount")),`${a.length} matched · ${period()}`)}
+    ${metric("payers","Cash-paying owners",payers.length,"Current · 1 more on credit")}
+    ${metric("stage3","7-day activation",rate,"2 of 4 eligible signups")}
+    ${metric("renewal","Renewals due",renewal.length,"Next 7 days · Cash-backed")}
+    </div>
+    <div class="split"><div class="panel">${section("Needs attention","Highest priority first · Open now",navTo("inbox","All 5 cases →"))}${list(cases.slice(0,4))}</div>${funnel()}</div>
+    <div class="panel">${section("Managed portfolio","Customer operations · Rent belongs to owners, not NestDesk",navTo("properties","Properties →"))}
+    <div class="stats">
+    ${metric("live","Live properties",supplying.length,"1 still in setup")}
+    ${metric("active","Active stays",active.length,"1 pending approval")}
+    ${metric("beds","Sellable occupancy",Math.round(active.length/totalBeds*100)+"%",`${active.length} of ${totalBeds} beds`)}
+    ${metric("rent","Rent recorded",money(sum(rt,"amount")),period()+" · Owner receipts")}
+    </div></div>`
+  }else if(page==="growth"){
+    screen.innerHTML=heading("Growth","Separate sales enquiries from product onboarding and paid conversion.")+`<div class="split"><div class="panel">${section("Sales pipeline","Next follow-up and conversion evidence")}${list(groups.growth)}<div class="hint inset">${drill("new","2 signups still being observed →")}<br>Too early to include in 7-day activation.</div></div>${funnel()}</div>`
+  }else{
+    const copy={
+      owners:"Setup, current access and payment source are separate signals.",
+      tenants:"Select a stay for rent coverage, portal status and linked records.",
+      properties:"See active assignments and capacity by property.",
+      billing:"Company orders · Includes credit-funded and unmatched transactions.",
+      rent:"Property receipts · Not company revenue.",
+      inbox:"Open a case to inspect its evidence, claim it or view the linked customer.",
+      audit:"Illustrative events, including any support previews opened in this tab.",
+      health:"Provider acceptance and customer delivery are different outcomes."
+    }
+    const ids=subset?f[subset][2]:page==="audit"?[...groups.audit].reverse():groups[page]
+    const keys=Object.keys(f).filter(k=>f[k][0]===page&&(!k.startsWith("stage")||k===subset))
+    screen.innerHTML=heading(titles[page],copy[page],(subset==="matched"||subset==="rent"))+
+    (keys.length?`<div class="wrap">${btn("go:"+page,"All ("+groups[page].length+")","chip"+(!subset?" current":""))}${keys.map(k=>drill(k,f[k][1]+" ("+f[k][2].length+")","chip"+(k===subset?" current":""))).join("")}</div>`:"")+
+    `<div class="panel">${section((subset?f[subset][1]:titles[page])+" · "+ids.length,subset?f[subset][3]:"22 Dec 2026 · Sample records",btn("search",icon("search")+" Search","link"))}${list(ids)}</div>`
+  }
+  $("period")?.addEventListener("change",e=>{start=Number(e.target.value);render()})
+}
+function navigate(k,filter=""){
+  closeAll();page=k;subset=filter;render();window.scrollTo(0,0)
+}
+const facts=obj=>`<dl class="facts">${Object.entries(obj).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`
+const detail=(title,body)=>`<section><h3>${title}</h3>${body}</section>`
+function panel(title,body){
+  lookup.close()
+  drawer.innerHTML=`<div class="between">${trail.length>1&&!preview?btn("back","← Back"):`<span class="label">${title}</span>`}<button class="icon" aria-label="Close details" data-do="close">${icon("close")}</button></div><div class="inner">${body}</div>`
+  if(!drawer.open)drawer.showModal()
+  drawer.scrollTop=0;drawer.querySelector("button").focus()
+}
+function show(id,push=true){
+  const r=all(id)
+  if(push)trail.push(id)
+  const eligible=(r.kind==="owners"&&r.property)||(r.kind==="tenants"&&r.status==="Active")
+  const related=r.related.filter(k=>all(k).kind!=="audit")
+  const priority=["inbox","billing","rent","properties","owners","tenants"]
+  if(r.kind!=="inbox")related.sort((a,b)=>priority.indexOf(all(a).kind)-priority.indexOf(all(b).kind))
+  panel("Record details",`<div><div class="between"><span class="label">${labels[r.kind]} · ${r.id}</span>${tag(r.status,r.tone)}</div><h2>${r.name}</h2><p class="muted">${r.sub}</p></div>
+    ${r.note?`<div class="hint"><b>${r.kind==="inbox"?"Next step":"Diagnosis"}</b><br>${r.note}</div>`:""}
+    ${r.kind==="inbox"?btn("claim:"+id,r.facts.Assignee==="Unassigned"?"Assign to me":"Release assignment","action"):""}
+    ${eligible?btn("view:"+id,"View as "+labels[r.kind].toLowerCase()+" · Read only →","action"):""}
+    ${r.kind==="tenants"&&!eligible?`<div class="hint">No active portal for this stay. Diagnostics only.</div>`:""}
+    ${facts(r.facts)}
+    ${r.events.length?detail("Timeline",r.events.map(s=>`<div class="item">${s}</div>`).join("")):""}
+    ${related.length?detail("Linked records",list(related)):""}`)
+}
+function review(id){
+  const r=all(id)
+  trail.push("review")
+  const linked=r.related.find(k=>all(k).kind==="inbox")
+  const scope=all(r.property).name+(r.room?" · "+r.room:"")
+  panel("Review support access",`<div><span class="label">Support access · Simulation</span><h2>View as ${r.name}</h2><p class="muted">Preview only. No real session or identity change.</p></div>
+    ${facts({"Scope":scope,"Access":"Read only · 10 minutes","Case":linked||"New sample case","Administrator":"Demo admin"})}
+    <label>Reason<select id="reason"><option value="">Choose a reason</option><option>Investigate a billing discrepancy</option><option>Check portal access</option><option>Reproduce a display issue</option></select></label>
+    <div class="hint">Production would require a verified case, support authorization and fresh MFA. Access is logged. No edits, sends, downloads or credentials.</div>
+    <div><p id="warning" role="alert" style="color:var(--red)"></p>${btn("start:"+id,"Simulate checked access →","action")}</div>`)
+}
+function startView(id){
+  const reason=$("reason").value
+  if(!reason){$("warning").textContent="Select a support reason first.";return}
+  const r=all(id),p=all(r.property),owner=r.kind==="owners",supportCase=r.related.find(k=>all(k).kind==="inbox")||"Demo case"
+  preview={id,at:Date.now(),context:supportCase+" · "+reason}
+  log("Read-only preview started",id,preview.context)
+  panel("Support preview",`<div class="banner"><div class="between"><b>Viewing ${r.name}</b><b id="clock">10:00</b></div>${p.name} · Read only · Simulation</div>
+    ${btn("exit","← Exit preview","action")}
+    <div><span class="label">${owner?"Owner dashboard":"My stay"}</span><h2>${p.name}</h2><small>${owner?"Property overview":"Resident portal · Room "+r.room}</small></div>
+    ${facts(owner?{"Plan":r.plan,"Term ends":r.end,"Occupied beds":p.facts["Occupied beds"]+" / "+p.beds,"Property status":p.status}:{"Status":r.status,"Monthly rent":r.facts["Monthly rent"],"Paid through":r.through,...(id==="TN-301"?{"Due through 22 Dec":"₹4,400"}:{})})}
+    ${!owner?detail("My receipts",r.related.filter(k=>all(k).kind==="rent").map(k=>`<div class="hint">${all(k).sub}<br>${money(all(k).amount)} · ${k}</div>`).join("")||'<span class="muted">No sample receipts.</span>'):""}
+    <div class="muted">Screen sketch · Personal files and actions excluded. The audit trail records this simulation only in this tab.</div>`)
+  timer=setInterval(()=>{
+    const s=600-Math.floor((Date.now()-preview.at)/1000)
+    if(s<=0)return endView("Expired")
+    $("clock").textContent=[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,"0")).join(":")
+  },1000)
+}
+function endView(outcome){
+  clearInterval(timer)
+  log("Read-only preview ended",preview.id,outcome+" · "+preview.context)
+  preview=null;trail.pop();show(trail.at(-1),false);render()
+}
+function closeAll(){
+  if(preview)endView("Closed")
+  drawer.close();lookup.close();trail=[];railNode.classList.remove("open")
+}
+function search(){
+  const query=$("query").value.trim().toLowerCase()
+  const ids=query?Object.values(records).filter(r=>[r.id,r.name,r.sub,r.status,...Object.values(r.facts)].join(" ").toLowerCase().includes(query)).sort((a,b)=>Number(b.id.toLowerCase()===query)-Number(a.id.toLowerCase()===query)).map(r=>r.id):["TN-301","ND-104","PH-201","R-2001","CS-41"]
+  $("results").innerHTML=`<div class="label">${query?ids.length+" matches":"Try these records"}</div>`+list(ids)
+}
+document.addEventListener("click",e=>{
+  const action=e.target.closest("[data-do]")?.dataset.do
+  if(railNode.classList.contains("open")&&!railNode.contains(e.target)&&action!=="menu"){railNode.classList.remove("open");return}
+  if(!action)return
+  const [key,id]=action.split(":")
+  switch(key){
+    case "go":navigate(id);break
+    case "filter":navigate(filters()[id][0],id);break
+    case "menu":railNode.classList.toggle("open");break
+    case "record":show(id);break
+    case "close":if(preview)endView("Exited");else closeAll();break
+    case "search":closeAll();$("query").value="";search();lookup.showModal();$("query").focus();break
+    case "back":trail.pop();show(trail.at(-1),false);break
+    case "view":review(id);break
+    case "start":startView(id);break
+    case "exit":endView("Exited");break
+    case "claim":{
+      const assignment=all(id).facts
+      assignment.Assignee=assignment.Assignee==="Unassigned"?"Demo admin":"Unassigned"
+      all(id).age=assignment.Assignee==="Unassigned"?assignment.Timing:"Mine"
+      log("Assignment changed",id,assignment.Assignee);show(id,false);render();break
+    }
+    case "guide":closeAll();panel("Walkthrough",`<div><h2>Try three everyday tasks</h2><p>These are sample records, not real company data. Changes reset on refresh.</p></div>
+    ${detail("1 · A payment has not activated a plan",btn("record:CS-41","Open the urgent case →")+"<p>Claim it, then open the linked order to compare money received and activation status.</p>")}
+    ${detail("2 · A tenant says she already paid",btn("record:TN-301","Open Riya Sen →")+"<p>Check receipt dates, then try View as tenant. Exit and check Audit trail.</p>")}
+    ${detail("3 · An owner is stuck",btn("record:ND-104","Open Nikhil Das →")+"<p>Compare the active plan with the pending order, or preview the owner dashboard.</p>")}
+    ${btn("go:home","Explore the overview","action")}`);break
+  }
+})
+$("query").addEventListener("input",search)
+$("query").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){
+    e.preventDefault()
+    $("results").querySelector("button")?.click()
+  }
+})
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();if(!preview)$("search").click()}
+  if(e.key==="Escape"){
+    e.preventDefault()
+    if(preview)endView("Exited")
+    else closeAll()
+  }
+})
+for(const el of [drawer,lookup]){
+  el.addEventListener("cancel",e=>{e.preventDefault();if(preview)endView("Exited");else closeAll()})
+  el.addEventListener("click",e=>{if(e.target!==el)return;const b=el.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeAll()})
+}
+$("search").insertAdjacentHTML("afterbegin",icon("search"))
+$("magnifier").innerHTML=icon("search")
+$("menu").innerHTML=icon("menu")
+render()
+
+</script>
+</body>
+</html>

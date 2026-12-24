@@ -9,7 +9,10 @@ import { AdminSidebar } from "../admin/AdminSidebar";
 import { Sidebar, type PortalType } from "./Sidebar";
 import type { OwnerPlan } from "../../lib/subscriptions";
 
+import type { AdminPermission } from "../../lib/admin/permissions";
+
 interface MobileNavProps {
+  permissions?: readonly AdminPermission[];
   isPhoneVerified?: boolean;
   portal: PortalType | "admin";
   tabs: readonly { href: string }[];
@@ -21,7 +24,7 @@ interface MobileNavProps {
 }
 
 export function MobileNav({
-  isPhoneVerified = true,
+  permissions, isPhoneVerified = true,
   portal,
   tabs,
   currentPlan,
@@ -73,7 +76,7 @@ export function MobileNav({
         sheetDescription="Open the mobile navigation menu to access dashboard sections"
       >
         {portal === "admin" ? (
-          <AdminSidebar mobile onNavigate={() => onOpenChange(false)} />
+          <AdminSidebar permissions={permissions ?? []} mobile onNavigate={() => onOpenChange(false)} />
         ) : (
           <Sidebar
             mobile
