@@ -16,6 +16,7 @@ type Lead = {
   property_count: number | null;
   tenant_count: number | null;
   preferred_timeline: string | null;
+  request_type: string;
   status: string;
   created_at: string;
   updated_at: string;
@@ -84,7 +85,7 @@ export function Leads({ initial, manage }: { initial: string; manage: boolean })
     <div className="space-y-5">
       <Heading
         title="Sales leads"
-        description="Institution enquiries, assignments and follow-ups."
+        description="Demo requests, institution enquiries, assignments and follow-ups."
         help="A closed enquiry is not necessarily a paying account. Lead counts include every page, not just visible records."
       >
         <button className={input} onClick={load}>
@@ -128,16 +129,17 @@ export function Leads({ initial, manage }: { initial: string; manage: boolean })
                     </span>
                   </div>
                   <div className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="mb-1 font-medium text-primary">{lead.request_type === "demo" ? "Demo request" : "Institution enquiry"}</p>
                     <p>
                       {lead.contact_name} · {formatDateInIndia(lead.created_at)}
                     </p>
                     <p>
                       {lead.contact_email} · {lead.contact_phone}
                     </p>
-                    <p>
+                    {lead.request_type !== "demo" && <p>
                       {lead.property_count ?? "—"} properties · {lead.tenant_count ?? "—"} tenants ·{" "}
                       {lead.preferred_timeline || "No timeline"}
-                    </p>
+                    </p>}
                   </div>
                   {lead.follow_up_on && lead.follow_up_on < toIndianDateString() && (
                     <span className="text-xs font-medium text-destructive">Follow-up overdue</span>

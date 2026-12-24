@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
           let q = admin
             .from("sales_leads")
             .select(
-              "id, contact_name, contact_email, contact_phone, institution_name, property_count, tenant_count, preferred_timeline, status, created_at, updated_at, assigned_to, follow_up_on",
+              "id, contact_name, contact_email, contact_phone, institution_name, property_count, tenant_count, preferred_timeline, request_type, status, created_at, updated_at, assigned_to, follow_up_on",
               { count: "exact" },
             );
           if (status) q = q.eq("status", status);
