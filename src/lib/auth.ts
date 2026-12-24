@@ -6,6 +6,7 @@ import { normalizeIndianPhone } from "./phone";
 import { createEmailVerificationToken, readVerifiedEmail } from "./otp/token";
 import { validateSupabaseEnv } from "./supabase/env-check";
 import { createAdminClient } from "./supabase/admin";
+import { getAdminRole } from "./admin/staff";
 
 type SupabaseCookie = {
   name: string;
@@ -405,7 +406,7 @@ export async function getOwnerAccount(userId: string) {
 
 // Callers pass the user returned by Supabase Auth, not session-cookie contents.
 export async function resolveUserAccountRole(user: User) {
-  if (user.email === "support@nestdesk.in") {
+  if (await getAdminRole(user)) {
     return {
       role: "owner" as const,
       redirectPath: "/admin",

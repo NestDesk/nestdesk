@@ -1,24 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "../../../../../lib/supabase/server";
+import { requireAdmin } from "../../../../../lib/admin/access";
 import { createAdminClient } from "../../../../../lib/supabase/admin";
-
-const COMPANY_ADMIN_EMAIL = "support@nestdesk.in";
-
-async function requireAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user || user.email !== COMPANY_ADMIN_EMAIL) {
-    return {
-      user: null,
-      denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
-    };
-  }
-  return { user, denied: null };
-}
 
 const planCreateSchema = z.object({
   name: z.string().min(2).max(100),
@@ -42,7 +25,7 @@ const planIdSchema = z.object({
 });
 
 export async function GET() {
-  const { denied } = await requireAdmin();
+  const { denied } = await requireAdmin("plans");
   if (denied) return denied;
 
   const admin = createAdminClient();
@@ -85,7 +68,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const { user, denied } = await requireAdmin();
+  const { user, denied } = await requireAdmin("plans");
   if (denied) return denied;
 
   let body: unknown;
@@ -151,7 +134,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const { user, denied } = await requireAdmin();
+  const { user, denied } = await requireAdmin("plans");
   if (denied) return denied;
 
   const url = new URL(request.url);
@@ -217,8 +200,7 @@ export async function PATCH(request: NextRequest) {
     name: parsed.data.name.trim(),
     is_active: parsed.data.isActive,
   };
-  const statusChanged =
-    existingPlan && existingPlan.is_active !== parsed.data.isActive;
+  const statusChanged = existingPlan && existingPlan.is_active !== parsed.data.isActive;
 
   await admin.from("audit_logs").insert({
     owner_id: null,
@@ -244,7 +226,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const { user, denied } = await requireAdmin();
+  const { user, denied } = await requireAdmin("plans");
   if (denied) return denied;
 
   const url = new URL(request.url);
@@ -265,13 +247,19 @@ export async function DELETE(request: NextRequest) {
     .eq("id", parsedId.data.planId)
     .maybeSingle<{ id: string; name: string; is_active: boolean }>();
 
-  const { error } = await admin
-    .from("custom_institution_plans")
-    .delete()
-    .eq("id", parsedId.data.planId);
+  if (!existingPlan) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
+  const { error } = await admin.from("custom_institution_plans").delete().eq("id", parsedId.data.planId);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(
+      {
+        error:
+          error.message === "referenced plan"
+            ? "This plan has offer or purchase history. Deactivate it instead."
+            : "Could not delete this plan.",
+      },
+      { status: 409 },
+    );
   }
 
   await admin.from("audit_logs").insert({

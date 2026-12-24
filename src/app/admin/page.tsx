@@ -1,472 +1,358 @@
-import { ValueInfo } from "../../components/ui/value-info";
 import Link from "next/link";
-import { createAdminClient } from "../../lib/supabase/admin";
 import {
-  normalizeOwnerPlan,
-  PLAN_BADGE_CLASSES,
-  type OwnerPlan,
-} from "../../lib/subscriptions";
-import { formatDateInIndia } from "../../lib/date";
-import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
-import {
-  Users,
-  Building2,
-  CreditCard,
-  TrendingUp,
-  Wrench,
-  IndianRupee,
-  Coins,
-  ShieldCheck,
   ArrowRight,
-  AlertCircle,
+  Banknote,
+  BellRing,
+  ChevronRight,
+  CircleDollarSign,
+  Inbox,
+  Receipt,
+  TrendingUp,
 } from "lucide-react";
-import { Button } from "../../components/ui/button";
-
-function fmt(paise: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(paise / 100);
-}
-
-function fmtRupees(rupees: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(rupees);
-}
-
-const LEAD_STATUS_COLORS: Record<string, string> = {
-  fresh: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  contacted: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  closed: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
-  rejected: "bg-red-500/10 text-red-700 dark:text-red-400",
-};
-
-function toLocalISO(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+import { createAdminClient } from "../../lib/supabase/admin";
+import { requireAdminPage } from "../../lib/admin/access";
+import { loadOverview } from "../../lib/admin/overview";
+import { formatDateTimeInIndia } from "../../lib/date";
+import { rangeLabel } from "../../lib/reports/period";
+import { ActivationPanel, activationHelp } from "../../components/admin/ActivationPanel";
+import { Heading, Metric, panel, SectionTitle } from "../../components/admin/AdminUI";
+import { AdminInfo } from "../../components/admin/AdminInfo";
+import { cn } from "../../lib/utils";
 
 export const dynamic = "force-dynamic";
+const inr = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 
-export default async function AdminOverviewPage() {
-  const admin = createAdminClient();
-  const now = new Date();
-  const monthStart = toLocalISO(new Date(now.getFullYear(), now.getMonth(), 1));
-  const monthEnd = toLocalISO(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-  const sevenDaysAgo = new Date(
-    now.getTime() - 7 * 24 * 60 * 60 * 1000,
-  ).toISOString();
-  const thirtyDaysAgo = new Date(
-    now.getTime() - 30 * 24 * 60 * 60 * 1000,
-  ).toISOString();
-
-  const [
-    { count: ownerCount },
-    { count: ownerLast7d },
-    { count: activeHostelCount },
-    { count: totalHostelCount },
-    { count: activeTenantCount },
-    { count: pendingTenantCount },
-    { count: openMaintenanceCount },
-    { count: leadLast7d },
-    { count: leadLast30d },
-    { count: activeSubCount },
-    { count: disputedCount },
-    { data: ownersForCredits },
-    { data: ownersForPlan },
-    { data: paymentsThisMonth },
-    { data: recentLeads },
-    { data: recentOwners },
-  ] = await Promise.all([
-    admin.from("owners").select("*", { count: "exact", head: true }),
-    admin
-      .from("owners")
-      .select("*", { count: "exact", head: true })
-      .gte("created_at", sevenDaysAgo),
-    admin
-      .from("hostels")
-      .select("*", { count: "exact", head: true })
-      .eq("is_active", true),
-    admin.from("hostels").select("*", { count: "exact", head: true }),
-    admin
-      .from("tenants")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "active")
-      .is("deleted_at", null),
-    admin
-      .from("tenants")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "pending")
-      .is("deleted_at", null),
-    admin
-      .from("maintenance_requests")
-      .select("*", { count: "exact", head: true })
-      .in("status", ["open", "in_progress"])
-      .is("deleted_at", null),
-    admin
-      .from("sales_leads")
-      .select("*", { count: "exact", head: true })
-      .gte("created_at", sevenDaysAgo),
-    admin
-      .from("sales_leads")
-      .select("*", { count: "exact", head: true })
-      .gte("created_at", thirtyDaysAgo),
-    admin
-      .from("subscriptions")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "active"),
-    admin
-      .from("payments")
-      .select("*", { count: "exact", head: true })
-      .eq("status", "disputed"),
-    admin.from("owners").select("unused_credit_paise"),
-    admin.from("owners").select("plan"),
-    admin
-      .from("payments")
-      .select("amount, status")
-      .gte("paid_on", monthStart)
-      .lte("paid_on", monthEnd),
-    admin
-      .from("sales_leads")
-      .select(
-        "contact_name, contact_email, institution_name, property_count, tenant_count, status, created_at",
-      )
-      .order("created_at", { ascending: false })
-      .limit(6),
-    admin
-      .from("owners")
-      .select("id, full_name, email, plan, created_at")
-      .order("created_at", { ascending: false })
-      .limit(6),
-  ]);
-
-  const monthlyCollected = (paymentsThisMonth ?? [])
-    .filter((p) => p.status === "paid")
-    .reduce((sum, p) => sum + Number(p.amount), 0);
-
-  const monthlyOverdue = (paymentsThisMonth ?? [])
-    .filter((p) => p.status === "overdue")
-    .reduce((sum, p) => sum + Number(p.amount), 0);
-
-  const totalUnusedCreditPaise = (ownersForCredits ?? []).reduce(
-    (sum, o) => sum + (o.unused_credit_paise ?? 0),
-    0,
-  );
-
-  const planCounts: Record<string, number> = {
-    free: 0,
-    starter: 0,
-    micro: 0,
-    pro: 0,
-    institution: 0,
-  };
-  for (const o of ownersForPlan ?? []) {
-    const plan = normalizeOwnerPlan(o.plan);
-    planCounts[plan] = (planCounts[plan] ?? 0) + 1;
-  }
-
-  const topKpis = [
+export default async function AdminOverview({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string }>;
+}) {
+  const { role, permissions } = await requireAdminPage();
+  if (role === "auditor")
+    return (
+      <section className={panel}>
+        <SectionTitle
+          title="Audit workspace"
+          help="Your role can review platform activity but cannot change customer records."
+        />
+        <Link
+          href="/admin/audit"
+          className="flex items-center gap-2 px-5 pb-5 text-sm font-medium text-primary"
+        >
+          Review the audit trail <ArrowRight className="size-4" />
+        </Link>
+      </section>
+    );
+  const data = await loadOverview(createAdminClient(), role, (await searchParams).period);
+  const { billing, rent, inventory, activation, period, range } = data;
+  const finance = permissions.includes("billing"),
+    sales = permissions.includes("leads"),
+    ops = permissions.includes("operations");
+  const dates = `&start=${period.start}&end=${period.end}`;
+  const alerts = [
     {
-      label: "Total Accounts",
-      value: String(ownerCount ?? 0),
-      sub: `+${ownerLast7d ?? 0} this week`,
-      icon: Users,
-      color: "text-blue-500",
-      bg: "bg-blue-500/10",
+      show: finance,
+      title: "Payment needs review",
+      count: billing?.reviewCount,
+      href: "/admin/subscriptions?view=review",
+      icon: Banknote,
+      note: "Capture recorded without confirmed access",
+      urgent: true,
     },
     {
-      label: "Active Properties",
-      value: String(activeHostelCount ?? 0),
-      sub: `${totalHostelCount ?? 0} total`,
-      icon: Building2,
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10",
+      show: permissions.includes("inbox"),
+      title: "Open cases",
+      count: data.inbox,
+      href: "/admin/inbox",
+      icon: Inbox,
+      note: "Claim a case or check the next step",
     },
     {
-      label: "Active Tenants",
-      value: String(activeTenantCount ?? 0),
-      sub: `${pendingTenantCount ?? 0} pending`,
-      icon: Users,
-      color: "text-teal-500",
-      bg: "bg-teal-500/10",
+      show: ops,
+      title: "Disputed rent receipts",
+      count: rent?.disputeCount,
+      href: "/admin/payments?view=disputes",
+      icon: Receipt,
+      note: "Verify the stay and billing dates",
     },
     {
-      label: `Total Properties Payments`,
-      value: fmtRupees(monthlyCollected),
-      sub:
-        monthlyOverdue > 0
-          ? `₹${monthlyOverdue.toLocaleString("en-IN")} overdue`
-          : "No overdue",
-      icon: IndianRupee,
-      color: monthlyOverdue > 0 ? "text-amber-500" : "text-emerald-500",
-      bg: monthlyOverdue > 0 ? "bg-amber-500/10" : "bg-emerald-500/10",
+      show: ops,
+      title: "Reminder failures",
+      count: data.failures,
+      href: "/admin/health?status=failed",
+      icon: BellRing,
+      note: "Failed rent reminders today · IST",
     },
     {
-      label: "Open Maintenance",
-      value: String(openMaintenanceCount ?? 0),
-      sub: "Requests that are open or in progress.", detailOnly: true,
-      icon: Wrench,
-      color:
-        openMaintenanceCount && openMaintenanceCount > 0
-          ? "text-amber-500"
-          : "text-zinc-400",
-      bg:
-        openMaintenanceCount && openMaintenanceCount > 0
-          ? "bg-amber-500/10"
-          : "bg-zinc-500/10",
-    },
-    {
-      label: "System Credits",
-      value: fmt(totalUnusedCreditPaise),
-      sub: "Total unused credit balance across owner accounts.", detailOnly: true,
-      icon: Coins,
-      color: "text-teal-500",
-      bg: "bg-teal-500/10",
-    },
-  ];
-
-  const lowerKpis = [
-    {
-      label: "New Leads (7d)",
-      value: String(leadLast7d ?? 0),
-      sub: `${leadLast30d ?? 0} in 30 days`,
+      show: sales,
+      title: "New sales enquiries",
+      count: data.fresh,
+      href: "/admin/leads?status=fresh",
       icon: TrendingUp,
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10",
+      note: "Institution leads awaiting contact",
     },
     {
-      label: "Active Subscriptions",
-      value: String(activeSubCount ?? 0),
-      sub: "Active paid subscriptions.", detailOnly: true,
-      icon: CreditCard,
-      color: "text-teal-500",
-      bg: "bg-teal-500/10",
+      show: finance,
+      title: "Upcoming renewals",
+      count: billing?.renewalsDue,
+      href: "/admin/subscriptions?view=renewals",
+      icon: CircleDollarSign,
+      note: "Cash-backed terms ending within 7 days",
     },
-    {
-      label: "Disputed Payments",
-      value: String(disputedCount ?? 0),
-      sub: "need review",
-      icon: AlertCircle,
-      color: disputedCount && disputedCount > 0 ? "text-red-500" : "text-zinc-400",
-      bg: disputedCount && disputedCount > 0 ? "bg-red-500/10" : "bg-zinc-500/10",
-    },
-    {
-      label: "New Signups (7d)",
-      value: String(ownerLast7d ?? 0),
-      sub: "New owner accounts created in the last seven days.", detailOnly: true,
-      icon: Users,
-      color: "text-blue-500",
-      bg: "bg-blue-500/10",
-    },
-  ];
-
-  const [accounts, properties, tenants, payments, maintenance, credits] = topKpis;
-  const [leads, subscriptions, disputes, signups] = lowerKpis;
-  const groups = [
-    { title: "Accounts & growth", rows: [accounts, signups, leads, subscriptions] },
-    { title: "Property operations", rows: [properties, tenants, maintenance] },
-    { title: "Payments & credits", rows: [payments, disputes, credits] },
-  ];
-
+  ]
+    .filter((row) => row.show)
+    .sort((a, b) => Number(!!b.count) - Number(!!a.count));
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start gap-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent">
-          <ShieldCheck className="size-5 text-primary" />
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-            NestDesk Admin
-          </p>
-          <h1 className="mt-1 text-[1.65rem] font-semibold leading-tight tracking-[-.04em] text-foreground">
-            Company Overview
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Live snapshot of the NestDesk platform across all accounts, properties,
-            and tenants.
-          </p>
-        </div>
-      </div>
-
-      <div className="admin-overview">
-        {groups.map(({ title, rows }) => (
-          <section key={title}>
-            <h2>{title}</h2>
-            <dl>
-              {rows.map(({ label, value, sub, icon: Icon, color, detailOnly }) => (
-                <div key={label}>
-                  <dt><Icon aria-hidden="true" className={color} /><span>{label}{!detailOnly && <small>{sub}</small>}</span></dt>
-                  <dd>{detailOnly ? <ValueInfo label={label} detail={sub}>{value}</ValueInfo> : value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Plan distribution */}
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold">
-                Plan Distribution
-              </CardTitle>
-              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/owners">View owners <ArrowRight className="h-3 w-3" /></Link></Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 pb-5">
-            {Object.entries(planCounts).map(([plan, count]) => {
-              const total = ownerCount ?? 1;
-              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-              return (
-                <div key={plan} className="flex items-center gap-3">
-                  <span
-                    className={`inline-flex h-5 w-20 items-center justify-center rounded-full text-[10px] font-semibold uppercase tracking-wide plan-badge ${PLAN_BADGE_CLASSES[plan as OwnerPlan] ?? ""}`}
-                  >
-                    {plan}
-                  </span>
-                  <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-brand transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span className="w-8 text-right text-xs font-semibold text-foreground">
-                    {count}
-                  </span>
-                  <span className="w-8 text-right text-[11px] text-muted-foreground">
-                    {pct}%
-                  </span>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-
-        {/* Recent Leads */}
-        <Card className="rounded-2xl border-border bg-card">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold">Recent Leads</CardTitle>
-              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/leads">All leads <ArrowRight className="h-3 w-3" /></Link></Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2 pb-5">
-            {(recentLeads ?? []).length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                No leads yet.
-              </p>
-            ) : (
-              (recentLeads ?? []).map((lead, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between rounded-xl bg-muted/40 px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {lead.contact_name}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {lead.institution_name ?? lead.contact_email}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${LEAD_STATUS_COLORS[lead.status] ?? ""}`}
-                    >
-                      {lead.status}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">
-                      {formatDateInIndia(lead.created_at, {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Recent Owner Signups */}
-        <Card className="rounded-2xl border-border bg-card lg:col-span-2">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold">
-                Recent Owner Signups
-              </CardTitle>
-              <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs"><Link href="/admin/owners">All owners <ArrowRight className="h-3 w-3" /></Link></Button>
-            </div>
-          </CardHeader>
-          <CardContent className="pb-5">
-            <div tabIndex={0} className="overflow-x-auto">
-              <table className="data-records w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border/60">
-                    <th className="pb-2 text-left text-xs font-medium text-muted-foreground">
-                      Name
-                    </th>
-                    <th className="pb-2 text-left text-xs font-medium text-muted-foreground">
-                      Email
-                    </th>
-                    <th className="pb-2 text-left text-xs font-medium text-muted-foreground">
-                      Plan
-                    </th>
-                    <th className="pb-2 text-right text-xs font-medium text-muted-foreground">
-                      Joined
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40">
-                  {(recentOwners ?? []).length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={4}
-                        className="py-4 text-center text-xs text-muted-foreground"
-                      >
-                        No owners yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    (recentOwners ?? []).map((owner) => (
-                      <tr key={owner.id} className="group">
-                        <td data-label="Name" className="py-2.5 font-medium text-foreground">
-                          {owner.full_name}
-                        </td>
-                        <td data-label="Email" className="py-2.5 text-muted-foreground">
-                          {owner.email ?? "—"}
-                        </td>
-                        <td data-label="Plan" className="py-2.5">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase plan-badge ${PLAN_BADGE_CLASSES[normalizeOwnerPlan(owner.plan)] ?? ""}`}
-                          >
-                            {normalizeOwnerPlan(owner.plan)}
-                          </span>
-                        </td>
-                        <td data-label="Joined" className="py-2.5 text-right text-xs text-muted-foreground">
-                          {formatDateInIndia(owner.created_at, {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </td>
-                      </tr>
-                    ))
+    <div className="space-y-5">
+      <Heading
+        title="Company overview"
+        description={`As of ${formatDateTimeInIndia(data.asOf)} IST · ${role}`}
+        help="Company receipts are payments to NestDesk. The managed portfolio below is customer activity. A dash means unavailable, not zero. Open a metric to inspect its records."
+      >
+        {(finance || ops) && (
+          <div className="flex items-center gap-1">
+            <div className="inline-flex rounded-xl border bg-card p-1">
+              {(
+                [
+                  ["month", "This month"],
+                  ["7", "7 days"],
+                  ["30", "30 days"],
+                ] as const
+              ).map(([key, label]) => (
+                <Link
+                  key={key}
+                  href={`/admin?period=${key}`}
+                  aria-current={period.filter === key ? "true" : undefined}
+                  className={cn(
+                    "rounded-lg px-3 py-2 text-xs font-medium",
+                    period.filter === key
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-muted",
                   )}
-                </tbody>
-              </table>
+                >
+                  {label}
+                </Link>
+              ))}
             </div>
-          </CardContent>
-        </Card>
+            <AdminInfo
+              label="Receipt period"
+              text="Filters company receipts and recorded rent through today, using India calendar dates. Account status, open issues, activation and renewals use their own labeled windows."
+            />
+          </div>
+        )}
+      </Heading>
+
+      {(finance || sales) && (
+        <div
+          className={cn(
+            "grid grid-cols-2 gap-3 sm:gap-4",
+            finance && sales ? "xl:grid-cols-4" : finance ? "lg:grid-cols-3" : "grid-cols-1",
+          )}
+        >
+          {finance && (
+            <>
+              <Metric
+                label="Subscription receipts"
+                accent
+                value={billing && inr.format(billing.receiptsPaise / 100)}
+                detail={
+                  billing ? `${billing.receiptCount} paid orders · By order date` : "Billing unavailable"
+                }
+                help="Gross gateway payments on paid orders created in the selected period with one matching subscription term. Excludes credits and unmatched captures. This is not net revenue or bank settlement."
+                href={"/admin/subscriptions?view=receipts" + dates}
+              />
+              <Metric
+                label="Cash-paying owners"
+                value={billing?.payingOwners}
+                help="Distinct current owners whose effective term has a matched cash payment. A term fully funded by credits is not a cash sale."
+                detail={
+                  billing ? `${billing.creditOnlyOwners} other credit-only owners` : "Billing unavailable"
+                }
+                href="/admin/subscriptions?view=paying"
+              />
+            </>
+          )}
+          {sales && (
+            <Metric
+              label="7-day activation"
+              value={activation?.rate != null ? activation.rate + "%" : null}
+              help={activationHelp}
+              detail={
+                activation
+                  ? `${activation.activated} of ${activation.eligible} known outcomes`
+                  : "Cohort unavailable"
+              }
+              href="/admin/growth?stage=activated"
+            />
+          )}
+          {finance && (
+            <Metric
+              label="Renewals due"
+              value={billing?.renewalsDue}
+              detail="Next 7 days · Cash-backed"
+              href="/admin/subscriptions?view=renewals"
+              help="Cash-backed terms approaching expiry. Review the account before outreach. These are opportunities, not guaranteed income."
+            />
+          )}
+        </div>
+      )}
+
+      <div className={cn("grid gap-5", sales && "lg:grid-cols-[1.35fr_minmax(19rem,1fr)]")}>
+        <section className={panel}>
+          <SectionTitle
+            title="Needs attention"
+            help="Open the underlying records to investigate. Badges count different kinds of work and must not be added together."
+          >
+            {permissions.includes("inbox") && (
+              <Link href="/admin/inbox?new=1" className="text-xs font-semibold text-primary">
+                + New case
+              </Link>
+            )}
+          </SectionTitle>
+          {alerts.map(({ title, count, href, note, icon: Icon, urgent }) => (
+            <Link
+              key={href}
+              href={href}
+              prefetch={false}
+              className="flex items-center gap-3 border-t px-4 py-3 hover:bg-accent/40 sm:px-5"
+            >
+              <span
+                className={cn(
+                  "grid size-9 shrink-0 place-items-center rounded-xl",
+                  count && urgent
+                    ? "bg-destructive/10 text-destructive"
+                    : count
+                      ? "bg-accent text-primary"
+                      : "bg-muted text-muted-foreground",
+                )}
+              >
+                <Icon className="size-[17px]" />
+              </span>
+              <div className="flex-1">
+                <p className="text-[13px] font-semibold">{title}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>
+              </div>
+              <span className="rounded-lg bg-muted px-2 py-1 text-xs font-semibold tabular-nums">
+                {count ?? "Unavailable"}
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
+          ))}
+        </section>
+        {sales && <ActivationPanel data={activation} range={range} />}
       </div>
+      {billing && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className={panel}>
+            <SectionTitle
+              title="Matched subscription receipts"
+              help="Compares gross matched payments over the same number of calendar days. Today is partial. Each row opens the matching receipt dates in India."
+            />
+            <div className="space-y-4 px-5 pb-5">
+              {[
+                { startDate: period.start, endDate: period.end, amount: billing.receiptsPaise },
+                { ...billing.prior, amount: billing.previousPaise },
+              ].map(({ startDate, endDate, amount }, i) => (
+                <Link
+                  key={startDate}
+                  prefetch={false}
+                  className="block text-[13px] hover:text-primary"
+                  href={`/admin/subscriptions?view=receipts&start=${startDate}&end=${endDate}`}
+                >
+                  <div className="mb-2 flex flex-wrap justify-between gap-1">
+                    <span>{rangeLabel({ startDate, endDate })}</span>
+                    <strong>{inr.format(amount / 100)}</strong>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn("h-full rounded-full bg-brand", i === 1 && "opacity-50")}
+                      style={{
+                        width:
+                          (100 * amount) / Math.max(1, billing.receiptsPaise, billing.previousPaise) + "%",
+                      }}
+                    />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+          <section className={panel}>
+            <SectionTitle
+              title="Paying owners by plan"
+              help="Current cash-paying owners grouped by plan. Each owner appears once. Free, credit-only, grace and unmatched terms are excluded."
+            >
+              <Link className="text-xs font-semibold text-primary" href="/admin/credits">
+                Credits →
+              </Link>
+            </SectionTitle>
+            <div className="grid grid-cols-2 gap-2 px-5 pb-5">
+              {billing.mix.map(({ plan, count }) => (
+                <Link
+                  key={plan}
+                  prefetch={false}
+                  href={`/admin/subscriptions?view=paying&plan=${plan}`}
+                  className="flex flex-wrap justify-between gap-1 rounded-xl bg-muted/60 px-3 py-3 text-[13px] capitalize hover:bg-accent"
+                >
+                  {plan}
+                  <strong>{count}</strong>
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+      {ops && (
+        <section className="space-y-2">
+          <div className="flex items-center gap-1">
+            <h2 className="font-semibold tracking-tight">Managed portfolio</h2>
+            <AdminInfo
+              label="Managed portfolio"
+              text="Customer operations only. Rent is collected by property owners and is not NestDesk income."
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <Metric
+              label="Active properties"
+              value={inventory?.properties}
+              detail="Current inventory"
+              href="/admin/properties?status=active"
+              help="Properties currently marked active, including those that have not finished configuring rooms."
+            />
+            <Metric
+              label="Active stays"
+              value={inventory?.active}
+              detail={inventory ? `${inventory.pending} pending approval` : "Inventory unavailable"}
+              href="/admin/tenants?status=active"
+              help="Non-deleted active tenant records across all owners. A stay can be active even if not assigned to a usable bed."
+            />
+            <Metric
+              label="Bed occupancy"
+              value={
+                inventory?.capacity ? Math.round((inventory.occupied / inventory.capacity) * 100) + "%" : null
+              }
+              detail={
+                inventory
+                  ? `${inventory.occupied} of ${inventory.capacity} beds · ${inventory.exceptions} uncounted stays`
+                  : "Inventory unavailable"
+              }
+              href="/admin/properties?status=active"
+              help="Active stays assigned to usable beds at active properties divided by sellable capacity. Blocked, over-capacity and unassigned stays are excluded."
+            />
+            <Metric
+              label="Rent recorded"
+              value={rent && inr.format(rent.rentRupees)}
+              detail={rent ? `${rent.receiptCount} owner receipts` : "Rent unavailable"}
+              href={"/admin/payments?view=receipts" + dates}
+              help="Paid tenant receipts by payment date, including advances and late payments. Not a measure of how much rent was due."
+            />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

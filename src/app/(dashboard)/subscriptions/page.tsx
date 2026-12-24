@@ -44,12 +44,25 @@ export default async function SubscriptionsPage() {
     .eq("owner_id", owner.id)
     .or("status.eq.paid,and(status.eq.created,notes->>payment_review.eq.true)")
     .order("created_at", { ascending: false }).order("id");
+  const creditFields = "id, event_type, amount_paise, balance_before, balance_after, note, payment_order_id, created_at, welcome_credit_paise:metadata->welcome_credit_paise";
+  const creditPage = async (from: number, to: number) => {
+    const result = await admin.from("credit_transactions").select(`${creditFields}, reversal_of`)
+      .eq("owner_id", owner.id)
+      .order("created_at", { ascending: false }).order("id").range(from, to);
+    // Older deployments have no reversal column or reversal events. Keep the
+    // owner ledger visible during rollout, but never mask other query errors.
+    if (result.error?.code !== "42703" || !result.error.message.includes("reversal_of")) return result;
+    const legacy = await admin.from("credit_transactions").select(creditFields)
+      .eq("owner_id", owner.id)
+      .order("created_at", { ascending: false }).order("id").range(from, to);
+    return { data: legacy.data?.map((row) => ({ ...row, reversal_of: null })) ?? null, error: legacy.error };
+  };
   const [
     { data: subscriptionHistory },
     { count: propertyCount },
     { count: tenantCount },
     paymentHistory,
-    { data: creditHistory },
+    creditHistory,
     welcomeCredit,
     plans,
   ] = await Promise.all([
@@ -61,10 +74,7 @@ export default async function SubscriptionsPage() {
     admin.from("tenants").select("id", { count: "exact", head: true })
       .eq("owner_id", owner.id).eq("status", "active").is("deleted_at", null),
     readAllPages((from, to) => orders.range(from, to)).catch(() => null),
-    admin.from("credit_transactions")
-      .select("id, event_type, amount_paise, balance_before, balance_after, note, payment_order_id, created_at, welcome_credit_paise:metadata->welcome_credit_paise")
-      .eq("owner_id", owner.id)
-      .order("created_at", { ascending: false }),
+    readAllPages(creditPage).catch(() => null),
     getWelcomeCredit(admin, owner.id).catch(() => undefined),
     getActivePlanCatalog(admin, owner.id),
   ]);

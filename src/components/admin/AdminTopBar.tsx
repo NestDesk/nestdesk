@@ -16,14 +16,19 @@ import {
 } from "../ui/dropdown-menu";
 import { createClient as createBrowserClient } from "../../lib/supabase/client";
 import { BrandHomeLink } from "../layout/BrandHomeLink";
-import { Badge } from "../ui/badge";
+import { AdminSearch } from "./AdminSearch";
+import type { AdminPermission, AdminRole } from "../../lib/admin/permissions";
 
 interface AdminTopBarProps {
+  role: AdminRole;
+  permissions: readonly AdminPermission[];
   isSidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
 }
 
 export function AdminTopBar({
+  role,
+  permissions,
   isSidebarCollapsed = false,
   onToggleSidebar,
 }: AdminTopBarProps) {
@@ -37,7 +42,7 @@ export function AdminTopBar({
 
     const supabase = createBrowserClient();
     supabase.auth.getUser().then(({ data }) => {
-      setEmail(data.user?.email ?? "support@nestdesk.in");
+      setEmail(data.user?.email ?? "");
     });
   }, []);
 
@@ -75,20 +80,17 @@ export function AdminTopBar({
               onClick={onToggleSidebar}
               aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              {isSidebarCollapsed ? (
-                <PanelRight className="h-4 w-4" />
-              ) : (
-                <PanelLeft className="h-4 w-4" />
-              )}
+              {isSidebarCollapsed ? <PanelRight className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
             </Button>
           ) : null}
-          <Badge
-            variant="outline"
-            className="gap-1.5 border-primary/20 bg-accent text-primary"
-          >
-            <ShieldCheck className="h-3 w-3" />
-            Admin Console
-          </Badge>
+          {permissions.includes("customers") || permissions.includes("billing") ? (
+            <AdminSearch />
+          ) : (
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <ShieldCheck className="size-4 text-primary" />
+              Admin console
+            </span>
+          )}
         </>
       }
       right={
@@ -110,12 +112,10 @@ export function AdminTopBar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 rounded-xl">
               <DropdownMenuLabel className="px-2 py-1.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Signed in as
-                </p>
+                <p className="text-xs font-medium text-muted-foreground">Signed in as</p>
                 <p className="truncate text-sm font-semibold">{email}</p>
                 <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
-                  Company Admin
+                  {role}
                 </p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

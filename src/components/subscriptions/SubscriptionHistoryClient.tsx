@@ -42,7 +42,8 @@ type PaymentOrderEntry = {
 
 type CreditTransactionEntry = {
   id: string;
-  event_type: "admin_credit_added" | "credit_used" | "downgrade_credit_added";
+  event_type: "admin_credit_added" | "admin_credit_reversed" | "credit_used" | "downgrade_credit_added";
+  reversal_of: string | null;
   amount_paise: number;
   balance_before: number;
   balance_after: number;
@@ -124,10 +125,14 @@ function WelcomeRow({ credit, available }: { credit: WelcomeCredit; available: b
   );
 }
 
-function CreditRow({ transaction }: { transaction: CreditTransactionEntry }) {
-  const used = transaction.event_type === "credit_used";
-  const label = used ? "Credits used" : transaction.event_type === "admin_credit_added"
-    ? "Credits added" : "Downgrade credit added";
+function CreditRow({ transaction, reversed }: { transaction: CreditTransactionEntry; reversed: boolean }) {
+  const debit = transaction.event_type === "credit_used" || transaction.event_type === "admin_credit_reversed";
+  const label = {
+    credit_used: "Credits used",
+    admin_credit_added: reversed ? "Credits added (later reversed)" : "Credits added",
+    admin_credit_reversed: "Credit adjustment reversed",
+    downgrade_credit_added: "Downgrade credit added",
+  }[transaction.event_type];
   return (
     <div className="billing-record">
       <Wallet aria-hidden="true" />
@@ -142,11 +147,13 @@ function CreditRow({ transaction }: { transaction: CreditTransactionEntry }) {
           )}
           <p>Balance before: {formatPlanAmount(transaction.balance_before)}</p>
           <p>Balance after: {formatPlanAmount(transaction.balance_after)}</p>
+          {transaction.reversal_of && <p>Reverses credit reference: {transaction.reversal_of}</p>}
+          {transaction.event_type === "admin_credit_added" && <p>Credit reference: {transaction.id}</p>}
           {transaction.note && <p>{transaction.note}</p>}
           {transaction.payment_order_id && <p>Payment order: {transaction.payment_order_id}</p>}
         </div>
       </details>
-      <strong>{used ? "−" : "+"}{formatPlanAmount(Math.abs(transaction.amount_paise))}</strong>
+      <strong>{debit ? "−" : "+"}{formatPlanAmount(Math.abs(transaction.amount_paise))}</strong>
     </div>
   );
 }
@@ -155,6 +162,7 @@ export function SubscriptionHistoryClient({
   subscriptionHistory, paymentHistory, creditHistory, welcomeCredit, welcomeCreditPaise,
 }: SubscriptionHistoryClientProps) {
   const [showPlans, setShowPlans] = useState(false);
+  const reversed = new Set(creditHistory.map((row) => row.reversal_of).filter(Boolean));
   const transactionHistory = [
     ...(welcomeCredit ? [{
       type: "welcome" as const,
@@ -203,7 +211,7 @@ export function SubscriptionHistoryClient({
           ? <WelcomeRow key="welcome" credit={entry.credit} available={welcomeCreditPaise > 0} />
           : entry.type === "payment"
             ? <PaymentRow key={entry.order.id} order={entry.order} />
-            : <CreditRow key={entry.transaction.id} transaction={entry.transaction} />
+            : <CreditRow key={entry.transaction.id} transaction={entry.transaction} reversed={reversed.has(entry.transaction.id)} />
       ) : (
         <p className="billing-empty">Your invoices and credit transactions will appear here.</p>
       )}
